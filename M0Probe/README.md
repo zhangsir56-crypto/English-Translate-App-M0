@@ -32,7 +32,7 @@ xcodebuild -project M0Probe.xcodeproj -scheme M0Probe -destination 'platform=iOS
 swift test
 ```
 
-该命令只测试 Core/Timeline.swift，不编译 SwiftUI/PDFKit/AVPlayer 页面。不要把纯逻辑测试通过记为 iOS App 编译通过。Xcode 测试目标复用相同 XCTest 文件。
+该命令只测试 Core 中的时间轴和格式判断，不编译 SwiftUI/PDFKit/AVPlayer 页面。不要把纯逻辑测试通过记为 iOS App 编译通过。Xcode 测试目标复用相同 XCTest 文件。
 
 ## 真机检查清单（当前全部未验证）
 
@@ -94,3 +94,12 @@ Windows 中已生成源码、原生工程/共享 Scheme、Info.plist、Swift Pac
 新增MediaFormatTests：支持格式与扩展名保留、不支持格式拒绝；仅在iOS测试宿主中运行的损坏MP3检查，验证文本改后缀不会成功导入、原文件不变、复制失败后临时文件清理。Core可运行5项测试，iOS测试宿主共6项；通过情况以本轮实际运行日志为准。
 
 个人test-data仅本地检查，未作为测试资源打包或上传。损坏MP3由测试自身写入临时目录，明确不是用户音频；这些测试不代表用户MP3的有效音频已解码、播放、拖动或听感验证。旧的3项通过结果不覆盖本次新增实现。
+
+
+## MP3复验及私有真实样本（2026-11-05，当前检查点）
+
+[运行#4](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/41977542346)验证提交f441b258826a80f8551ad7a38f3a1e34718aae79：Xcode16.4/Swift6.1.2，5项Core和6项iOS hosted XCTest全部通过。此前MP3增补的待验证描述以本检查点为准；有效真实音频尚未在该轮测试。
+
+用户另行批准两份指定学习样本进入私库Git历史，放在Fixtures，只加入XCTest资源，不加入App资源。SampleImportTests在iOS宿主中检查真实MP3导入副本、完整时长和暂停定位，以及真实PDF的8页文本和程序化选区；Swift Package不运行这两项原生测试。两项测试已准备，下一轮预期为5项Core/8项hosted，实际通过结果须以运行日志为准。
+
+当前本地静态检查不代表新增Swift已编译。用户已手动上传两份样本。远端提交ebbec9f5393132c443d45067f16d328018dd8ae7中的文件字节数与Git blob哈希均与本地一致；下一步运行本次已授权的一次模拟器测试。没有测试触屏长按、耳机听感、锁屏、真机或真实API。

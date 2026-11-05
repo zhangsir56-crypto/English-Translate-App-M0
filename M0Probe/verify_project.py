@@ -22,6 +22,15 @@ assert {frozenset(paths) for paths in phase_paths} == {
     frozenset(p for p in actual if p.startswith(('App/', 'Core/'))),
     frozenset(p for p in actual if p.startswith('Tests/'))
 }, 'Incorrect app/test source membership'
+resource_refs = dict(re.findall(r'([A-F0-9]{24}) = \{ isa = PBXFileReference; lastKnownFileType = (?:audio.mp3|image.pdf); path = "([^"]+)";', project))
+expected_fixtures = {'Fixtures/englishpod_C0010pb.mp3', 'Fixtures/010 - Driving Sales.pdf'}
+assert set(resource_refs.values()) == expected_fixtures
+for path in expected_fixtures:
+    assert (root / path).is_file(), f'Missing private fixture: {path}'
+resource_phases = re.findall(r'isa = PBXResourcesBuildPhase;.*?files = \((.*?)\);', project)
+assert len(resource_phases) == 2
+assert not re.findall(r'[A-F0-9]{24}', resource_phases[0]), 'Samples must not ship in the application'
+assert {resource_refs[build_refs[ref]] for ref in re.findall(r'[A-F0-9]{24}', resource_phases[1])} == expected_fixtures
 assert project.count('IPHONEOS_DEPLOYMENT_TARGET = 18.0;') == 2
 assert 'ENABLE_TESTABILITY = YES' in project
 assert '$(BUILT_PRODUCTS_DIR)/M0Probe.app/M0Probe' in project
