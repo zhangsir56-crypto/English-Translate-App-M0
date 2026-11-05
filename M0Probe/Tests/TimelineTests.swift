@@ -30,3 +30,42 @@ final class TimelineTests: XCTestCase {
         }
     }
 }
+
+final class MediaFormatTests: XCTestCase {
+    func testMP3AndMP4KeepTheirOwnExtension() {
+        XCTAssertEqual(MediaFormat(fileExtension: "MP3")?.rawValue, "mp3")
+        XCTAssertEqual(MediaFormat(fileExtension: "mp4")?.rawValue, "mp4")
+        XCTAssertEqual(MediaFormat(fileExtension: "PDF")?.rawValue, "pdf")
+        XCTAssertTrue(MediaFormat.mp3.isMedia)
+        XCTAssertTrue(MediaFormat.mp4.isMedia)
+        XCTAssertFalse(MediaFormat.pdf.isMedia)
+    }
+
+    func testUnsupportedFormatsAreNotSilentlyRenamed() {
+        for ext in ["", "txt", "wav", "m4a", ".mp3", "mp3.exe"] {
+            XCTAssertNil(MediaFormat(fileExtension: ext))
+        }
+    }
+
+    #if !SWIFT_PACKAGE
+    func testInvalidMP3KeepsOriginalAndCleansTemporaryCopy() async throws {
+        let manager = FileManager.default
+        let folder = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? manager.removeItem(at: folder) }
+        let source = folder.appendingPathComponent("broken.mp3")
+        let contents = Data("This is text, not MP3 audio.".utf8)
+        try contents.write(to: source)
+        let imports = manager.temporaryDirectory.appendingPathComponent("M0Imports", isDirectory: true)
+        let before = Set((try? manager.contentsOfDirectory(atPath: imports.path)) ?? [])
+        do {
+            let result = try await ImportFile.copy(source, media: true)
+            try? manager.removeItem(at: result.url)
+            XCTFail("Text renamed to MP3 must not be imported as audio")
+        } catch {
+            XCTAssertEqual(try Data(contentsOf: source), contents)
+            XCTAssertEqual(Set((try? manager.contentsOfDirectory(atPath: imports.path)) ?? []), before)
+        }
+    }
+    #endif
+}

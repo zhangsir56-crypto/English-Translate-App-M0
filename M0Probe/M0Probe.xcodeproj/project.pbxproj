@@ -1,5 +1,7 @@
 // !$*UTF8*$!
 { archiveVersion = 1; classes = {}; objectVersion = 56; objects = {
+CD32E707812651EBAF953CAE = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Core/MediaFormat.swift"; sourceTree = "<group>"; };
+29CAB9E14C4C59DEB74DDFB5 = { isa = PBXBuildFile; fileRef = CD32E707812651EBAF953CAE; };
 CDE25D6275BA55BFAF5622D6 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/ImportFile.swift"; sourceTree = "<group>"; };
 A12007811F925773BD50C8D4 = { isa = PBXBuildFile; fileRef = CDE25D6275BA55BFAF5622D6; };
 80AED111A1C95AEAB92A4376 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/M0ProbeApp.swift"; sourceTree = "<group>"; };
@@ -17,8 +19,8 @@ D4769ECB4161560EAD92B48B = { isa = PBXFileReference; lastKnownFileType = sourcec
 20E825A30D4E5F6EAB5E86FC = { isa = PBXFileReference; explicitFileType = wrapper.application; path = M0Probe.app; sourceTree = BUILT_PRODUCTS_DIR; };
 65AD53980C3A5990B967A9A7 = { isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = M0ProbeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 EA87CD2BC6CE5E6BBB47BEFA = { isa = PBXGroup; children = (20E825A30D4E5F6EAB5E86FC, 65AD53980C3A5990B967A9A7); name = Products; sourceTree = "<group>"; };
-2FAC3A1472EF59ECA99BDEE9 = { isa = PBXGroup; children = (CDE25D6275BA55BFAF5622D6, 80AED111A1C95AEAB92A4376, CD2D66DA93E35746883EB411, D4769ECB4161560EAD92B48B, 86E865C039005887AFB5A070, 9940533EB4C458068A4899F7, 000235E2912C5DBDBF7D6E2A, EA87CD2BC6CE5E6BBB47BEFA); sourceTree = "<group>"; };
-8D70B8CE181F5E40940AFF2E = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A12007811F925773BD50C8D4, FD7782D76B8D5774AB3F262C, 7D9296AEE8415631A205C890, 535E6EF5543D55768E87C749, 397E7347BD6C527A97E0AAD2, 8E9A7AABAC99585E959D9220); runOnlyForDeploymentPostprocessing = 0; };
+2FAC3A1472EF59ECA99BDEE9 = { isa = PBXGroup; children = (CD32E707812651EBAF953CAE, CDE25D6275BA55BFAF5622D6, 80AED111A1C95AEAB92A4376, CD2D66DA93E35746883EB411, D4769ECB4161560EAD92B48B, 86E865C039005887AFB5A070, 9940533EB4C458068A4899F7, 000235E2912C5DBDBF7D6E2A, EA87CD2BC6CE5E6BBB47BEFA); sourceTree = "<group>"; };
+8D70B8CE181F5E40940AFF2E = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (29CAB9E14C4C59DEB74DDFB5, A12007811F925773BD50C8D4, FD7782D76B8D5774AB3F262C, 7D9296AEE8415631A205C890, 535E6EF5543D55768E87C749, 397E7347BD6C527A97E0AAD2, 8E9A7AABAC99585E959D9220); runOnlyForDeploymentPostprocessing = 0; };
 AB8C2059AC475B8B8B953CC4 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 A34DF5EC2F3852CD9C5C469A = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 03D624593D4F56E99E0CCC66 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (586593BD9F1B592E983CE246); runOnlyForDeploymentPostprocessing = 0; };

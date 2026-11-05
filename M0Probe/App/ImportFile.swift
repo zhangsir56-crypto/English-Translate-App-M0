@@ -4,11 +4,15 @@ import AVFoundation
 struct ImportedFile: Sendable {
     let url: URL
     let duration: Double?
+    let hasVideo: Bool
 }
 
 enum ImportFile {
-    static func copy(_ source: URL, video: Bool) async throws -> ImportedFile {
+    static func copy(_ source: URL, media: Bool) async throws -> ImportedFile {
         try await Task.detached(priority: .userInitiated) {
+            guard let format = MediaFormat(fileExtension: source.pathExtension), format.isMedia == media else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
             let access = source.startAccessingSecurityScopedResource()
             defer { if access { source.stopAccessingSecurityScopedResource() } }
             let manager = FileManager.default
@@ -19,10 +23,10 @@ enum ImportFile {
             try manager.createDirectory(at: directory, withIntermediateDirectories: true)
             let capacity = try directory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage
             if let capacity, capacity < Int64(size) + 1_000_000 { throw CocoaError(.fileWriteOutOfSpace) }
-            let destination = directory.appendingPathComponent(UUID().uuidString).appendingPathExtension(video ? "mp4" : "pdf")
+            let destination = directory.appendingPathComponent(UUID().uuidString).appendingPathExtension(format.rawValue)
             do {
                 try manager.copyItem(at: source, to: destination)
-                if video {
+                if media {
                     let asset = AVURLAsset(url: destination)
                     let playable = try await asset.load(.isPlayable)
                     let duration = try await asset.load(.duration).seconds
@@ -30,9 +34,10 @@ enum ImportFile {
                     guard playable, duration.isFinite, duration > 0, !tracks.isEmpty else {
                         throw CocoaError(.fileReadCorruptFile)
                     }
-                    return ImportedFile(url: destination, duration: duration)
+                    let videoTracks = try await asset.loadTracks(withMediaType: .video)
+                    return ImportedFile(url: destination, duration: duration, hasVideo: format == .mp4 && !videoTracks.isEmpty)
                 }
-                return ImportedFile(url: destination, duration: nil)
+                return ImportedFile(url: destination, duration: nil, hasVideo: false)
             } catch {
                 try? manager.removeItem(at: destination)
                 throw error

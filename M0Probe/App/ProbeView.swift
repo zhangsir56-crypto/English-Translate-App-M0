@@ -11,9 +11,11 @@ private struct Query: Identifiable {
 struct ProbeView: View {
     @StateObject private var playback = Playback()
     @State private var importing = false
-    @State private var importVideo = true
+    @State private var importMedia = true
     @State private var busy = false
-    @State private var videoURL: URL?
+    @State private var mediaURL: URL?
+    @State private var mediaHasVideo = false
+    @State private var mediaName = ""
     @State private var pdfURL: URL?
     @State private var pdf: PDFDocument?
     @State private var page = 0
@@ -29,21 +31,27 @@ struct ProbeView: View {
             VStack(spacing: 8) {
                 Text("M0 验证 · 测试字幕，不是真实转写").font(.caption).foregroundStyle(.secondary)
                 HStack {
-                    Button("导入 MP4") { importVideo = true; importing = true }
-                    Button("导入 PDF") { importVideo = false; importing = true }
+                    Button("导入 MP3 / MP4") { importMedia = true; importing = true }
+                    Button("导入 PDF") { importMedia = false; importing = true }
                     if busy { ProgressView().accessibilityLabel("正在导入") }
                 }.disabled(busy)
-                if videoURL != nil {
-                    VideoSurface(player: playback.player).frame(height: 150)
+                if mediaURL != nil {
+                    if mediaHasVideo {
+                        VideoSurface(player: playback.player).frame(height: 150)
+                    } else {
+                        Label(mediaName, systemImage: "speaker.wave.2.fill")
+                            .font(.headline).lineLimit(2)
+                            .accessibilityLabel("音频播放：\(mediaName)")
+                    }
                     controls
-                } else { Text("请选择本地 MP4；也可以先阅读 PDF。").font(.callout) }
+                } else { Text("请选择本地 MP3 或 MP4；也可以先阅读 PDF。").font(.callout) }
                 Picker("阅读内容", selection: $page) {
                     Text("测试字幕").tag(0)
                     Text("PDF").tag(1)
                 }.pickerStyle(.segmented)
                 ZStack {
                     CaptionReader(active: playback.position >= playback.duration ? nil : Timeline.activeIndex(at: playback.position, captions: Timeline.fixture), onQuery: openQuery, onSelection: { captionSelection = $0 }, onSeek: playback.seek)
-                        .id(videoURL)
+                        .id(mediaURL)
                         .opacity(page == 0 ? 1 : 0).allowsHitTesting(page == 0).accessibilityHidden(page != 0)
                     if let pdf {
                         PDFReader(document: pdf, onSelection: { pdfSelection = $0 })
@@ -56,7 +64,7 @@ struct ProbeView: View {
                     HStack {
                         ForEach(Array(Timeline.fixture.enumerated()), id: \.offset) { index, caption in
                             Button("定位句 \(index + 1)") { playback.seek(to: caption.start) }
-                                .disabled(videoURL == nil)
+                                .disabled(mediaURL == nil)
                         }
                     }.font(.caption)
                 }
@@ -75,22 +83,24 @@ struct ProbeView: View {
                 if let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
                    AVAudioSession.RouteChangeReason(rawValue: raw) == .oldDeviceUnavailable { playback.pause(); playback.speech.stopSpeaking(at: .immediate) }
             }
-            .fileImporter(isPresented: $importing, allowedContentTypes: importVideo ? [.mpeg4Movie] : [.pdf]) { result in
+            .fileImporter(isPresented: $importing, allowedContentTypes: importMedia ? [.mp3, .mpeg4Movie] : [.pdf]) { result in
                 switch result {
                 case .failure(let failure): error = "未导入：\(failure.localizedDescription)"
                 case .success(let url):
-                    let video = importVideo
+                    let media = importMedia
                     busy = true
                     Task {
                         defer { busy = false }
                         var copied: URL?
                         do {
-                            let imported = try await ImportFile.copy(url, video: video)
+                            let imported = try await ImportFile.copy(url, media: media)
                             copied = imported.url
-                            if video, let duration = imported.duration {
-                                let old = videoURL
+                            if media, let duration = imported.duration {
+                                let old = mediaURL
                                 playback.load(imported.url, duration: duration)
-                                videoURL = imported.url
+                                mediaURL = imported.url
+                                mediaHasVideo = imported.hasVideo
+                                mediaName = url.lastPathComponent
                                 captionSelection = ""
                                 if let old { try? FileManager.default.removeItem(at: old) }
                             } else {
