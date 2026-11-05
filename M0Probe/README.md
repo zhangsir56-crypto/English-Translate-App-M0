@@ -103,3 +103,10 @@ Windows 中已生成源码、原生工程/共享 Scheme、Info.plist、Swift Pac
 用户另行批准两份指定学习样本进入私库Git历史，放在Fixtures，只加入XCTest资源，不加入App资源。SampleImportTests在iOS宿主中检查真实MP3导入副本、完整时长和暂停定位，以及真实PDF的8页文本和程序化选区；Swift Package不运行这两项原生测试。两项测试已准备，下一轮预期为5项Core/8项hosted，实际通过结果须以运行日志为准。
 
 当前本地静态检查不代表新增Swift已编译。用户已手动上传两份样本。远端提交ebbec9f5393132c443d45067f16d328018dd8ae7中的文件字节数与Git blob哈希均与本地一致；下一步运行本次已授权的一次模拟器测试。没有测试触屏长按、耳机听感、锁屏、真机或真实API。
+
+
+## 真实样本通过（2026-11-05，当前结果）
+
+[运行#5](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/41986189937)验证提交b9badfa4b4408bb30810ea8036db627bb274b369，在Xcode16.4/Swift6.1.2、iPhone16/iOS18.5上通过5项Core/8项hosted XCTest，0失败、TEST SUCCEEDED。两项SampleImportTests均实际通过：MP3副本一致，时长985.1036734693878秒，915/15/0秒暂停定位通过；PDF副本一致，PDFKit识别8页并逐页取得程序化文字选区。上方“尚未执行”描述是历史状态。
+
+没有验证系统文件选择器UI、长按手势、同屏布局、听感、五档实际播放速度、锁屏、真机或真实API。样本只加入测试资源，不打包进App；没有可直接安装到iPhone的签名IPA。M0未完成，M1未开始。
