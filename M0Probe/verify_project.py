@@ -1,0 +1,43 @@
+"""Check local project references/configuration; does NOT compile Swift or run XCTest."""
+from pathlib import Path
+import plistlib
+import re
+import xml.etree.ElementTree as ET
+
+root = Path(__file__).resolve().parent
+project = (root / 'M0Probe.xcodeproj/project.pbxproj').read_text(encoding='utf-8')
+objects = re.findall(r'(?m)^([A-F0-9]{24}) = \{', project)
+assert len(objects) == len(set(objects)), 'Duplicate PBX object ID'
+assert set(re.findall(r'\b[A-F0-9]{24}\b', project)) == set(objects), 'Unresolved PBX object'
+source_refs = dict(re.findall(
+    r'([A-F0-9]{24}) = \{ isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "([^"]+)";', project))
+actual = {p.relative_to(root).as_posix() for folder in ('App', 'Core', 'Tests') for p in (root / folder).glob('*.swift')}
+assert set(source_refs.values()) == actual, 'Swift source set differs from project'
+assert len(source_refs) == len(actual), 'Duplicate source reference'
+build_refs = dict(re.findall(r'([A-F0-9]{24}) = \{ isa = PBXBuildFile; fileRef = ([A-F0-9]{24});', project))
+phases = re.findall(r'isa = PBXSourcesBuildPhase;.*?files = \((.*?)\);', project)
+assert len(phases) == 2, 'Expected app and hosted test source phases'
+phase_paths = [{source_refs[build_refs[ref]] for ref in re.findall(r'[A-F0-9]{24}', phase)} for phase in phases]
+assert {frozenset(paths) for paths in phase_paths} == {
+    frozenset(p for p in actual if p.startswith(('App/', 'Core/'))),
+    frozenset(p for p in actual if p.startswith('Tests/'))
+}, 'Incorrect app/test source membership'
+assert project.count('IPHONEOS_DEPLOYMENT_TARGET = 18.0;') == 2
+assert 'ENABLE_TESTABILITY = YES' in project
+assert '$(BUILT_PRODUCTS_DIR)/M0Probe.app/M0Probe' in project
+info = plistlib.loads((root / 'App/Info.plist').read_bytes())
+assert info['UIBackgroundModes'] == ['audio']
+assert info['UIApplicationSceneManifest']['UIApplicationSupportsMultipleScenes'] is False
+assert not any('UsageDescription' in key for key in info), 'Unexpected privacy permission'
+scheme = ET.parse(root / 'M0Probe.xcodeproj/xcshareddata/xcschemes/M0Probe.xcscheme')
+assert len(scheme.findall('.//TestableReference')) == 1
+for ref in scheme.findall('.//BuildableReference'):
+    assert ref.attrib['BlueprintIdentifier'] in objects
+for relative in actual | {'Package.swift', 'App/Info.plist', 'README.md'}:
+    text = (root / relative).read_text(encoding='utf-8-sig')
+    assert '\ufffd' not in text, f'Encoding error in {relative}'
+    assert not any(line.rstrip() != line for line in text.splitlines()), f'Trailing whitespace in {relative}'
+assert len(re.findall(r'func test\w+\(', (root / 'Tests/TimelineTests.swift').read_text())) >= 3
+print(f'PASS: {len(objects)} PBX objects, {len(actual)} Swift references, app/test source membership.')
+print('PASS: iOS18 configuration, hosted test path, plist, shared scheme and UTF-8 files.')
+print('NOT VERIFIED: Swift syntax/types, XCTest execution, simulator, device or real APIs.')

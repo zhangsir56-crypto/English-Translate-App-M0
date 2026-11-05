@@ -1,0 +1,66 @@
+# M0 原生交互验证工程
+
+仅用于已批准的 M0；最低 iOS 18，面向 iPhone。无第三方依赖、账号、网络调用或收费接口，不是 M1 完整 App。
+
+## 内容与运行边界
+
+- 系统文件选择器导入 MP4/PDF，复制到 App 临时目录；检查空文件、空间、MP4 可播放性/有效时长/音轨、PDF 可打开/未加密。失败保留已有文件，替换成功清理旧副本，不更改外部源文件。
+- 一次保留一个视频和一个 PDF 的当前会话，不保存课程、播放位置或收藏；退出后没有重开资料保证。临时副本可能被系统回收。完整持久化留待 M1，不把此限制推广到产品需求。
+- 视频画面使用 AVPlayerLayer，仅保留一组播放控件以避免状态竞争；视频和阅读同屏；五档倍速、进度、±15秒、点句定位；暂停时定位不自动播放。音频会话及 audio 后台模式已配置，锁屏实际表现未验证，未加入锁屏元数据/远程按钮。
+- PDF 用原生长按选区，再点下方查询按钮；转写测试区长按后可用系统菜单中的查询项。也可用公共查询按钮。阅读页签保留各自视图；暂无 PDF/字幕自动滚动和 OCR。
+- 查询卡暂停视频，关闭后手动继续。仅显示所选原文和明确的 API 占位说明。系统 en-US 朗读不等于词典音频，不产生译文/IPA/评分；语音资源可用性需实机检查。
+- 测试字幕始终明确标记，不随导入音频生成、也不与其语音匹配。0–3秒为第一句，3–4秒静音，4–8秒第二句，8–12秒第三句，12秒后无高亮。适合至少15秒的测试 MP4；短视频只验证其时长内部分。
+- 不含转写任务、云端上传/推送、收藏、四种导出、费用控制、课程库；这些均未声称完成。
+
+## 在可用 Mac 上构建
+
+需要支持 iOS 18 SDK 的 Xcode（16或以上，并以实际工具兼容表为准），不在 Windows 上安装 Xcode。无需 XcodeGen、CocoaPods 或其他工程生成器。
+
+1. 打开 M0Probe.xcodeproj，选 M0Probe Scheme。模拟器运行无需购买会员；真实设备在 Signing & Capabilities 中由用户选择自己的 Team，并按需要更改 Bundle Identifier。
+2. 先运行构建/单元测试，再在目标 iPhone 上验证交互。以下命令在 M0Probe 目录执行；SIMULATOR_UDID 需替换为 xcrun simctl list devices available 中实际设备 ID。
+
+```sh
+xcodebuild -version
+xcodebuild -list -project M0Probe.xcodeproj
+xcodebuild -project M0Probe.xcodeproj -scheme M0Probe -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+xcodebuild -project M0Probe.xcodeproj -scheme M0Probe -destination 'platform=iOS Simulator,id=SIMULATOR_UDID' CODE_SIGNING_ALLOWED=NO test
+```
+
+时间轴逻辑还可以在具备 Swift 5.9 以上工具链的环境中单独运行：
+
+```sh
+swift test
+```
+
+该命令只测试 Core/Timeline.swift，不编译 SwiftUI/PDFKit/AVPlayer 页面。不要把纯逻辑测试通过记为 iOS App 编译通过。Xcode 测试目标复用相同 XCTest 文件。
+
+## 真机检查清单（当前全部未验证）
+
+记录设备/系统、Xcode、输入文件大小/时长、实际结果和证据；不要只勾选“设计支持”。
+
+| 检查 | 预期 |
+| --- | --- |
+| 正常 MP4、无音轨、损坏 MP4 | 正常可播；无效输入报错且旧内容保留 |
+| 文字 PDF、扫描/加密/损坏 PDF | 文字可选；扫描可读但无选文；无效输入报错 |
+| 前后15秒，0/末尾限界 | 不越界，暂停时不开始播放 |
+| 五档倍速、快速反复拖动 | 位置/高亮使用媒体时间，旧 seek 不覆盖新位置 |
+| 测试句边界、静音、播放结束 | [start,end)；间隙和结束无高亮 |
+| 点句、长按、跨句选文 | 点句定位，长按选区，查询原文完整；操作冲突单独记录 |
+| PDF 缩放、选词、切页签/关闭卡 | 页码/缩放保留，选区可用；查询后手动恢复播放 |
+| 系统美式朗读、播放互斥、缺语音资源 | 明确 en-US 来源；不与视频叠音；不可用给出错误 |
+| 锁屏、来电、耳机拔出、旋转、大字号/VoiceOver | 验证实际中断与后台行为、按钮可访问性和布局；不以配置值代替结果 |
+| 文件取消、空间不足、替换期间失败 | 不删除外部原件，不清空已有有效内容 |
+
+原生菜单与 PDF 选区依据：[UITextView 编辑菜单](https://developer.apple.com/documentation/uikit/uitextviewdelegate/textview(_:editmenufortextin:suggestedactions:))、[PDF 选区通知](https://developer.apple.com/documentation/foundation/nsnotification/name-swift.struct/pdfviewselectionchanged)。
+
+## 本轮证据（2026-11-05）
+
+Windows 中已生成源码、原生工程/共享 Scheme、Info.plist、Swift Package 和 XCTest。已做工程静态引用与配置检查（具体结果见 docs/M0_STATUS.md）。没有 Swift/Xcode，因此 XCTest、原生编译、模拟器、真机和真实 API 均未运行。M0 尚未通过。
+
+## 继续 M0：可重复静态检查与远程构建草案
+
+在项目根目录运行 `python M0Probe/verify_project.py`，或在本目录运行 `python verify_project.py`。只使用 Python 标准库；断言检查 PBX 引用、源文件归属、Scheme、plist 与目标配置，不检查 Swift 语法、类型或实际运行结果。
+
+阅读页签分别保存各自选文，查询按钮随当前页签使用正确的原文；重新导入视频时重新建立测试字幕选区。媒体错误回调校验当前媒体身份，旧文件的迟到错误不应覆盖新文件。
+
+下一步 macOS 编译的本地审阅草案见 [BuildSupport](BuildSupport/README.md)。草案未放入工作流目录、未启用、未推送，也未运行。当前没有 YAML 解析器，因此没有声称完成其远程平台语法验证。实际操作前需指定私有仓库、取得推送与运行许可并核实免费额度及禁止超额收费设置。
