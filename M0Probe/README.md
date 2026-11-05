@@ -119,3 +119,10 @@ Windows 中已生成源码、原生工程/共享 Scheme、Info.plist、Swift Pac
 XLSXProbeTests用自造1000行/13列写probe.xlsx及expected.json；工作流只收集它们和verify_xlsx.py报告，产物m0-xlsx-probe保留1天，不包含音频/PDF或App。校验器自检命令：python verify_xlsx.py --self-test。实际表格检查命令：python verify_xlsx.py build/xlsx-probe/probe.xlsx build/xlsx-probe/expected.json。
 
 XML逐格一致和无公式不等于Excel/WPS已打开、字体显示或分页通过；本实验不实现生词本、分享或其他三种导出。
+
+
+## XLSX运行#6未通过（2026-11-05，当前状态）
+
+[运行#6](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/41990564940)在Swift测试编译处失败：tmpdir需要UnsafePointer<CChar>，本次测试却多做了UnsafeMutablePointer转换。已删除转换，直接赋temporaryPath，修正尚未再次编译。Core5项、工程检查及校验器自检通过，但没有执行hosted XCTest或生成XLSX，产物列表为空。
+
+本轮只运行一次，不自动重试。下一次复验须单独确认；工作流与实验范围保持上述约束。不能把Python校验器自检或旧hosted结果当作新XLSX通过。

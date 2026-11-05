@@ -186,7 +186,7 @@ Apple开发者会员费属于独立支出，明确不计入日常运行每月100
 
 ## XLSX候选准备（2026-11-05）
 
-M0已完成文档级候选选择，见[M0_XLSX_DECISION.md](M0_XLSX_DECISION.md)。后续获准接入时优先验证libxlsxwriter精确v1.2.4；尚未加入工程，不因本记录提前开始M4或宣称导出通过。
+M0已完成文档级候选选择，见[M0_XLSX_DECISION.md](M0_XLSX_DECISION.md)。libxlsxwriter精确v1.2.4后续已获准仅接入测试目标；运行#6在Swift指针赋值处编译失败，单行修正待复验。未生成XLSX，不提前开始M4或宣称导出通过。
 
 ## MP3增补的实施边界（2026-11-05）
 

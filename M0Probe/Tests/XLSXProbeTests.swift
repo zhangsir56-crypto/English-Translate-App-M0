@@ -20,7 +20,7 @@ final class XLSXProbeTests: XCTestCase {
         let started = Date()
         try manager.temporaryDirectory.path.withCString { temporaryPath in
             var options = lxw_workbook_options()
-            options.tmpdir = UnsafeMutablePointer(mutating: temporaryPath)
+            options.tmpdir = temporaryPath
             let workbook = try XCTUnwrap(workbook_new_opt(output.path, &options))
             var closed = false
             defer { if !closed { _ = workbook_close(workbook) } }
