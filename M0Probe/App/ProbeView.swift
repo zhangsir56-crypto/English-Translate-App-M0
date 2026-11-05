@@ -109,23 +109,27 @@ struct ProbeView: View {
                     }
                 }
             }
-            .sheet(item: $query, onDismiss: { playback.speech.stopSpeaking(at: .immediate) }) { query in
-                NavigationStack {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 20) {
-                            Text(query.text).textSelection(.enabled)
-                            Text("查询占位：未连接柯林斯或有道。没有生成译文、词性或音标。").foregroundStyle(.secondary)
-                            Button("系统美式朗读（en-US）") { playback.speak(query.text) }
-                            Button("停止朗读") { playback.speech.stopSpeaking(at: .immediate) }
-                            Text("关闭后由你手动继续播客。本验证工程不保存收藏或导出。")
-                        }.padding()
-                    }.navigationTitle("查询验证")
-                        .toolbar { Button("关闭") { query = nil } }
-                }
+            .sheet(item: $query, onDismiss: { playback.speech.stopSpeaking(at: .immediate) }) { item in
+                queryCard(item)
             }
             .alert("操作未完成", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("好") { error = nil }
             } message: { Text(error ?? "") }
+        }
+    }
+
+    private func queryCard(_ item: Query) -> some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Text(item.text).textSelection(.enabled)
+                    Text("查询占位：未连接柯林斯或有道。没有生成译文、词性或音标。").foregroundStyle(.secondary)
+                    Button("系统美式朗读（en-US）") { playback.speak(item.text) }
+                    Button("停止朗读") { playback.speech.stopSpeaking(at: .immediate) }
+                    Text("关闭后由你手动继续播客。本验证工程不保存收藏或导出。")
+                }.padding()
+            }.navigationTitle("查询验证")
+                .toolbar { Button("关闭") { query = nil } }
         }
     }
 
