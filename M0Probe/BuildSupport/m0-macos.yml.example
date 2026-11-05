@@ -1,0 +1,63 @@
+# M0 manual verification. No deployment, signing keys or automatic triggers.
+name: M0 unsigned verification
+'on':
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: M0Probe
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Record toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+      - name: Check project references
+        run: python3 verify_project.py
+      - name: Check XLSX validator
+        run: python3 verify_xlsx.py --self-test
+      - name: Run core XCTest
+        run: swift test
+      - name: Record available simulators
+        run: xcrun simctl list devices available
+      - name: Run hosted XCTest on iOS 18.5
+        run: >-
+          xcodebuild -project M0Probe.xcodeproj -scheme M0Probe
+          -destination 'platform=iOS Simulator,name=iPhone 16,OS=18.5'
+          -destination-timeout 120 -parallel-testing-enabled NO
+          -onlyUsePackageVersionsFromResolvedFile
+          CODE_SIGNING_ALLOWED=NO test
+      - name: Collect synthetic XLSX files
+        id: xlsx_files
+        shell: bash
+        run: |
+          set -euo pipefail
+          device_id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; devices=[d["udid"] for runtime,items in json.load(sys.stdin)["devices"].items() if runtime.endswith("iOS-18-5") for d in items if d["name"] == "iPhone 16"]; assert len(devices)==1, devices; print(devices[0])')
+          container=$(xcrun simctl get_app_container "$device_id" local.englishlearning.M0Probe data)
+          mkdir -p build/xlsx-probe
+          cp "$container/Documents/M0XLSXProbe/probe.xlsx" build/xlsx-probe/
+          cp "$container/Documents/M0XLSXProbe/expected.json" build/xlsx-probe/
+      - name: Verify XLSX XML and text
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 verify_project.py
+          python3 verify_xlsx.py build/xlsx-probe/probe.xlsx build/xlsx-probe/expected.json | tee build/xlsx-probe/report.json
+      - name: Retain synthetic XLSX evidence for one day
+        if: ${{ !cancelled() && steps.xlsx_files.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: m0-xlsx-probe
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            M0Probe/build/xlsx-probe/probe.xlsx
+            M0Probe/build/xlsx-probe/expected.json
+            M0Probe/build/xlsx-probe/report.json

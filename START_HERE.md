@@ -10,6 +10,7 @@
 4. [费用核算](docs/COST_ESTIMATE.md)：付费决定前阅读，区分首次实付、日常运行及年费摊销。
 5. [M0执行记录](docs/M0_STATUS.md)：已做检查与未完成项；历史状态不能覆盖产品基线。
 6. [XLSX候选方案](docs/M0_XLSX_DECISION.md)：准备导出接入时阅读，文档级选择不等于平台验证通过。
+7. 准备真实转写接入前阅读 [M0_TRANSCRIPTION_GATE.md](docs/M0_TRANSCRIPTION_GATE.md)：时间戳契约、计费及第三方留存的准入证据。
 
 ## 已确认摘要
 

@@ -1,5 +1,7 @@
 """Check local project references/configuration; does NOT compile Swift or run XCTest."""
 from pathlib import Path
+import json
+import hashlib
 import plistlib
 import re
 import xml.etree.ElementTree as ET
@@ -31,6 +33,17 @@ resource_phases = re.findall(r'isa = PBXResourcesBuildPhase;.*?files = \((.*?)\)
 assert len(resource_phases) == 2
 assert not re.findall(r'[A-F0-9]{24}', resource_phases[0]), 'Samples must not ship in the application'
 assert {resource_refs[build_refs[ref]] for ref in re.findall(r'[A-F0-9]{24}', resource_phases[1])} == expected_fixtures
+assert project.count('isa = XCRemoteSwiftPackageReference;') == 1
+assert 'kind = exactVersion; version = 1.2.4;' in project
+app_target = re.search(r'E5A566A298025F1BB343ADD4 = \{ isa = PBXNativeTarget;.*', project)[0]
+assert 'packageProductDependencies' not in app_target, 'XLSX must remain test-only'
+frameworks = re.findall(r'isa = PBXFrameworksBuildPhase;.*?files = \((.*?)\);', project)
+assert not frameworks[0] and len(re.findall(r'[A-F0-9]{24}', frameworks[1])) == 1
+pins = json.loads((root / 'M0Probe.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved').read_text())['pins']
+assert len(pins) == 1 and pins[0]['identity'] == 'libxlsxwriter'
+assert pins[0]['state'] == {'revision': '2894634d65cee6021901a165bfc2bb0fad6da193', 'version': '1.2.4'}
+license_bytes = (root / 'ThirdPartyNotices/libxlsxwriter-v1.2.4-License.txt').read_bytes()
+assert hashlib.sha1(b'blob ' + str(len(license_bytes)).encode() + b'\0' + license_bytes).hexdigest() == '50010a345abea9e3082f3c7fd89cf7bcf5f9c1ef'
 assert project.count('IPHONEOS_DEPLOYMENT_TARGET = 18.0;') == 2
 assert 'ENABLE_TESTABILITY = YES' in project
 assert '$(BUILT_PRODUCTS_DIR)/M0Probe.app/M0Probe' in project

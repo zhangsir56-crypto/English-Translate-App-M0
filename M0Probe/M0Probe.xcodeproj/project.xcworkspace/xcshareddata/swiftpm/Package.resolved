@@ -1,0 +1,14 @@
+{
+  "pins": [
+    {
+      "identity": "libxlsxwriter",
+      "kind": "remoteSourceControl",
+      "location": "https://github.com/jmcnamara/libxlsxwriter.git",
+      "state": {
+        "revision": "2894634d65cee6021901a165bfc2bb0fad6da193",
+        "version": "1.2.4"
+      }
+    }
+  ],
+  "version": 2
+}

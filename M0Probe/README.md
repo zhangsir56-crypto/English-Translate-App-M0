@@ -110,3 +110,12 @@ Windows 中已生成源码、原生工程/共享 Scheme、Info.plist、Swift Pac
 [运行#5](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/41986189937)验证提交b9badfa4b4408bb30810ea8036db627bb274b369，在Xcode16.4/Swift6.1.2、iPhone16/iOS18.5上通过5项Core/8项hosted XCTest，0失败、TEST SUCCEEDED。两项SampleImportTests均实际通过：MP3副本一致，时长985.1036734693878秒，915/15/0秒暂停定位通过；PDF副本一致，PDFKit识别8页并逐页取得程序化文字选区。上方“尚未执行”描述是历史状态。
 
 没有验证系统文件选择器UI、长按手势、同屏布局、听感、五档实际播放速度、锁屏、真机或真实API。样本只加入测试资源，不打包进App；没有可直接安装到iPhone的签名IPA。M0未完成，M1未开始。
+
+
+## XLSX独立兼容性实验（2026-11-05，已获准，待执行）
+
+仅hosted XCTest接入libxlsxwriter v1.2.4；App功能源码/运行依赖与Core包不变。锁文件位于Xcode工程共享SwiftPM目录，许可证在ThirdPartyNotices。原生新增2项测试，预期共10项hosted；Core仍5项。真实通过情况以本次云运行日志为准。
+
+XLSXProbeTests用自造1000行/13列写probe.xlsx及expected.json；工作流只收集它们和verify_xlsx.py报告，产物m0-xlsx-probe保留1天，不包含音频/PDF或App。校验器自检命令：python verify_xlsx.py --self-test。实际表格检查命令：python verify_xlsx.py build/xlsx-probe/probe.xlsx build/xlsx-probe/expected.json。
+
+XML逐格一致和无公式不等于Excel/WPS已打开、字体显示或分页通过；本实验不实现生词本、分享或其他三种导出。
