@@ -140,3 +140,10 @@ XML逐格一致和无公式不等于Excel/WPS已打开、字体显示或分页�
 [运行#8](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/41998291947)实际通过Core5项/hosted10项，写出50,299字节XLSX并验证无效目标保存错误；编译/链接问题已消除。整体工作流因模拟器已关闭、simctl容器查询失败，XML与上传skipped，产物为空。文件内容及Excel/WPS打开仍未验收。
 
 已准备使用命名keepAlways XCTest附件与build/M0Probe.xcresult，xcresulttool导出后用collect_xlsx.py选择两份自造文件，再交给原XML校验器。collect_xlsx.py --self-test只验证附件选择/重复/路径检查，不生成真实表格。只上传probe.xlsx/expected.json/report.json一天，完整结果包不上传。新收集流程待单独获准的云复验，不自动重试。
+
+
+## XLSX运行#9整体通过（2026-11-05，当前状态）
+
+[运行#9](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/42001380616)验证01b4c973，Xcode16.4/Swift6.1.2、iPhone16/iOS18.5：5项Core/10项hosted均通过；keepAlways附件、xcresult导出、两文件收集、XML逐格检查及一天产物上传成功。实际XLSX 50,299字节，1000条/13列、13,013个文本单元格逐字一致、0公式。
+
+本地下载副本位于build/run9/probe.xlsx，ZIP摘要已匹配GitHub产物API；构建输出已被Git忽略。WPS/Excel未打开：本机UI焦点/缓存与截图错误阻断查看，报告viewer_opened=false保持原样。不将自动化成功当成字体/修复提示/分页或真机通过，不进入M1/M4。

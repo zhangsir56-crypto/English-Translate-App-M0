@@ -8,13 +8,13 @@
 | --- | --- | --- |
 | 独立验证工程 | 本地源码、Xcode 工程、测试及说明存在 | 代码准备完成 |
 | 项目静态检查 | XLSX实验后51对象、10源文件；引用/归属/依赖锁/许可证哈希通过 | 仅静态通过 |
-| Swift/XCTest/iOS 编译 | 运行#8 Core5项/hosted10项通过，XLSX真实生成；收集失败导致整体failure | 原生通过，收集修正未复验，非UI验收 |
+| Swift/XCTest/iOS 编译 | 运行#9 Core5项/hosted10项、附件导出及XML逐格通过，整体success | 原生/自动文件校验通过，非UI验收 |
 | iPhone/PDF/锁屏交互 | 真实MP3导入及暂停定位、PDF8页程序化选区通过；无MP4/触屏/真机记录 | 部分原生检查通过，非UI/听感/锁屏验收 |
-| XLSX写入候选 | libxlsxwriter v1.2.4已固定并仅接入测试目标；运行#8原生链接/写入通过，生成50,299字节表格 | XML逐格/WPS未验收，产物收集修正待复验 |
+| XLSX写入候选 | libxlsxwriter v1.2.4已固定并仅接入测试目标；运行#9生成/收集50,299字节表格，13,013文本单元格逐字匹配、0公式 | iOS实验与文件校验通过，WPS/Excel未验证 |
 | 柯林斯 | 公开条款限制某些存储/缓存，英汉产品和导出许可未取得 | 需服务方明确许可 |
 | 有道/转写及通知 | 无账号、密钥、真实响应或 APNs 证据 | 未验证 |
 
-当前已按用户分别许可上传私有仓库并运行八次云验证；没有注册服务账号、联系服务方、付费开通或进入M1。下方旧状态是历史时点，不覆盖本检查点。
+当前已按用户分别许可上传私有仓库并运行九次云验证；没有注册服务账号、联系服务方、付费开通或进入M1。下方旧状态是历史时点，不覆盖本检查点。
 
 ## 本轮范围及修改
 
@@ -312,3 +312,19 @@ Xcode16.4/Swift6.1.2：工程检查、校验器自检、5项Core测试通过；�
 依据：[Apple XCTAttachment](https://developer.apple.com/documentation/xctest/xctattachment)、[Xcode16.3 release notes中的export attachments命令](https://developer.apple.com/documentation/xcode-release-notes/xcode-16_3-release-notes)；manifest选择结构参考[Chromium官方集成源码](https://chromium.googlesource.com/chromium/src/+/593522265d07b3c658d0250306f2564b1d332a8b/ios/build/bots/scripts/xcode_log_parser.py)。这只是明确来源，不代表本项目的新收集步骤已经执行。
 
 本地51对象/10源文件静态检查、原XML校验器自检和新附件选择/重复项/路径安全自检通过。自检夹具只是文本，不冒充真实XLSX；新附件代码、结果导出及manifest的实际配合尚未原生复验。App、包版本和表格内容保持；只修复当前实验收集故障，M0未完成，M1未开始。
+
+
+## 第九次：XLSX完整自动化链路通过（2026-11-05，当前结果）
+
+用户单独允许对01b4c973再复验一次。本轮只触发[运行#9](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/42001380616)：run_id=42001380616，job_id=127157182845，attempt=1，整体success；测试提交01b4c973bc3dd7044dc164dd69486725ec35054d。UTC09:19:08–09:25:01，中国时间17:19:08–17:25:01，约5分53秒。
+
+- Xcode16.4/Swift6.1.2，iPhone16/iOS18.5；Core5项和hosted10项均0失败，TEST SUCCEEDED。同一组Core在两层复用，不合计成15种不同测试。
+- libxlsxwriter精确1.2.4，仅测试目标链接；真实生成1000条/13列表格，50,299字节。无效目标路径按预期返回创建错误。原生测试记录本次写入/附件准备耗时0.074298秒，不作为完整UI或真机性能保证。
+- keepAlways附件成功写入显式xcresult，导出及collect_xlsx.py实际选取两份自造文件通过；不再依赖模拟器运行状态。原来收集失败的修正已被本次实际执行验证。
+- ZIP/OOXML检查通过：1000条数据加表头，13,013个文本单元格逐字匹配；中文/IPA/Emoji/换行/引号/首尾空格完整，无用户公式节点，公式样式文本仍是字符串；wrapText存在。报告viewer_opened=false，自动检查不等于实际查看器打开。
+- Actions产物m0-xlsx-probe，artifact_id=13402174383，ZIP 25,677字节；API记录2026-11-06 17:24:54（中国时间）到期，留存1天。仅含probe.xlsx、expected.json、report.json，无App/完整xcresult/原始MP3或PDF。
+- 通过GitHub连接器下载产物并在E盘核对ZIP摘要与API一致：sha256=7b4b2f925b2b010f78763f2811c34d80244976c863e89fbfeb01e0afc0325d46。实际probe.xlsx sha256=818b1d53fb3b109c59f66eca93d4bcb729e0a4e2378844d4e7d62c22b518ef31。文件位于M0Probe/build/run9，build已忽略，不把二进制追加到Git历史。
+
+WPS手测仍未完成：尝试通过现有文件资源管理器打开表格，但本机界面工具出现焦点/元素缓存及FrameArrived截图超时；已停止输入，未进入WPS查看该文件，没有修改或重存表格。不能宣称无修复提示、中文/IPA/Emoji视觉显示或分页已经通过。可由用户打开实际本地probe.xlsx补充查看器证据。
+
+M0仍缺真实MP4、触屏长按/同屏/听感/倍率/锁屏与真机、签名安装、词典英汉及保存/导出许可、有道/转写真实接口与时间戳、后端/APNs。XLSX自动化成功不消除这些缺口，也不意味着M4生词本/四种导出已实现；M1未开始。
