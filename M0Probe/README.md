@@ -76,3 +76,12 @@ Windows 中已生成源码、原生工程/共享 Scheme、Info.plist、Swift Pac
 [运行 #2](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/41972659123)验证代码提交9557fe01129019e934469116ba20b721de015f84：Xcode16.4/Swift6.1.2，3个Core XCTest全部通过，未签名iOS模拟器目标App编译成功（BUILD SUCCEEDED）。上一节记录的是旧提交首次失败，本次已验证修正有效。
 
 范围仅为Core单元测试与App编译；未执行hosted XCTest、启动模拟器、验证真实文件操作或运行真机/真实API。工作流不上传App产物，没有可直接安装到iPhone的签名IPA。M0仍未完成，原生交互与服务授权需后续补齐。除新改动或新问题外，不重复执行已通过的检查。
+
+
+## iOS 模拟器测试实测（2026-11-05，当前结果）
+
+[运行 #3](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/41974107059)在iPhone16/iOS18.5模拟器的App测试宿主中运行现有3个TimelineTests，0失败，TEST SUCCEEDED。macOS纯逻辑测试也通过；两次执行的是同一组测试，不记为6个不同测试。
+
+当前手动工作流已改为 `xcodebuild test -destination 'platform=iOS Simulator,name=iPhone 16,OS=18.5' -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO`，启动原生测试宿主，不再仅做generic build。依赖云镜像中存在该runtime；环境改变后须先看实际可用模拟器，不默默改用其他系统。应用功能源码未改变。
+
+这证明编译与测试宿主启动，未证明播放、PDF长按、朗读或锁屏交互。日志出现系统语音资源查询提示，朗读仍未测试。真机和真实API仍未验证，没有可装到iPhone的签名IPA。
