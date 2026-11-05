@@ -1,4 +1,4 @@
-# Local review draft. Activate only after repository and compute approval.
+# M0 manual verification. No deployment, signing keys or automatic triggers.
 name: M0 unsigned verification
 'on':
   workflow_dispatch:
@@ -23,8 +23,11 @@ jobs:
         run: python3 verify_project.py
       - name: Run core XCTest
         run: swift test
-      - name: Compile unsigned iOS simulator app
+      - name: Record available simulators
+        run: xcrun simctl list devices available
+      - name: Run hosted XCTest on iOS 18.5
         run: >-
           xcodebuild -project M0Probe.xcodeproj -scheme M0Probe
-          -destination 'generic/platform=iOS Simulator'
-          CODE_SIGNING_ALLOWED=NO build
+          -destination 'platform=iOS Simulator,name=iPhone 16,OS=18.5'
+          -destination-timeout 120 -parallel-testing-enabled NO
+          CODE_SIGNING_ALLOWED=NO test
