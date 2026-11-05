@@ -64,3 +64,15 @@ Windows 中已生成源码、原生工程/共享 Scheme、Info.plist、Swift Pac
 阅读页签分别保存各自选文，查询按钮随当前页签使用正确的原文；重新导入视频时重新建立测试字幕选区。媒体错误回调校验当前媒体身份，旧文件的迟到错误不应覆盖新文件。
 
 下一步 macOS 编译的本地审阅草案见 [BuildSupport](BuildSupport/README.md)。草案未放入工作流目录、未启用、未推送，也未运行。当前没有 YAML 解析器，因此没有声称完成其远程平台语法验证。实际操作前需指定私有仓库、取得推送与运行许可并核实免费额度及禁止超额收费设置。
+
+
+## 首次云构建实测（2026-11-05，取代上方未运行的历史状态）
+
+[运行 #1](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/41966614640)在 Xcode16.4/Swift6.1.2 上完成静态检查及3个Core XCTest（0失败）；App模拟器构建在 ProbeView.swift 的视图表达式类型检查处失败（exit65）。已消除查询卡参数遮蔽状态问题并抽出queryCard子视图，提交9557fe01；修正尚未再次编译。没有运行hosted XCTest、模拟器交互或真机。当前仍不代表M0通过，见项目docs/M0_STATUS.md中的运行证据。
+
+
+## 第二次云构建通过（2026-11-05，当前结果）
+
+[运行 #2](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/41972659123)验证代码提交9557fe01129019e934469116ba20b721de015f84：Xcode16.4/Swift6.1.2，3个Core XCTest全部通过，未签名iOS模拟器目标App编译成功（BUILD SUCCEEDED）。上一节记录的是旧提交首次失败，本次已验证修正有效。
+
+范围仅为Core单元测试与App编译；未执行hosted XCTest、启动模拟器、验证真实文件操作或运行真机/真实API。工作流不上传App产物，没有可直接安装到iPhone的签名IPA。M0仍未完成，原生交互与服务授权需后续补齐。除新改动或新问题外，不重复执行已通过的检查。
