@@ -1,6 +1,6 @@
 # M0：XLSX 写入方案决定
 
-核实日期：2026-11-05。范围：iOS 18、Swift、约1000条学习词句，只写真正的.xlsx。初次仅查文档；后续已获准接入测试目标并执行运行#6及单独获准的#7；第7次链接架构不一致，Debug修正待复验。尚未生成XLSX，当前结果见末尾。
+核实日期：2026-11-05。范围：iOS 18、Swift、约1000条学习词句，只写真正的.xlsx。初次仅查文档；后续已获准接入测试目标并执行运行#6至#8；第8次原生链接/写入通过，但工作流产物收集失败。XML/WPS未验收，当前结果见末尾。
 
 ## 文档级决定
 
@@ -68,3 +68,12 @@
 [复验](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/41996375869)使用805156de，Core5项和校验器自检通过；指针赋值不再编译报错。链接器明确忽略仅arm64的libxlsxwriter.o，因为M0测试还构建x86_64；未解析的C符号来自此不匹配。原生测试和XLSX生成仍未执行，产物为空。
 
 已补齐项目Debug的ONLY_ACTIVE_ARCH=YES，按当前destination构建，与包的活动架构一致；[Apple建议](https://developer.apple.com/documentation/technotes/tn3117-resolving-build-errors-for-apple-silicon)也区分Debug为Yes、Release为No。未改Release、Swift测试、固定包版本或工作流；未排除任何CPU。现有静态检查覆盖该Debug设置，本地通过，实际链接及写入修正仍需另一次获准复验。
+
+
+### 运行#8：iOS原生通过，完整文件验收仍开放
+
+[运行#8](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/41998291947)在cf1b3fe2上通过5项Core/10项hosted，iPhone16/iOS18.5实际写出50,299字节XLSX，1000行/13列写入及关闭检查通过，无效目标保存错误用例通过。指针与Debug架构问题已在本次原生执行中验证消除。
+
+整体仍失败：simctl查询已关闭的模拟器容器失败，文件未收集，XML逐格和产物上传未执行，无下载产物。不能将“成功写入字符串”当成已逐格恢复Unicode/公式样式文本，更不能声称WPS打开通过。
+
+已准备改用XCTest keepAlways附件、显式xcresult和xcresulttool导出；新collect_xlsx.py只选取自造表格/期望数据，原XML检查和一天留存范围不变。附件收集自检及原静态检查通过，新收集流程尚未原生复验；下一步只申请一次相同实验复验。

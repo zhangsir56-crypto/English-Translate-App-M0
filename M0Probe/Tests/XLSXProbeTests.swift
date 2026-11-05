@@ -39,7 +39,15 @@ final class XLSXProbeTests: XCTestCase {
         }
         let bytes = try Data(contentsOf: output)
         XCTAssertEqual(Array(bytes.prefix(2)), [0x50, 0x4b])
-        try JSONSerialization.data(withJSONObject: values).write(to: directory.appendingPathComponent("expected.json"), options: .atomic)
+        let expected = try JSONSerialization.data(withJSONObject: values)
+        try expected.write(to: directory.appendingPathComponent("expected.json"), options: .atomic)
+        for (name, data, type) in [("m0-probe-workbook", bytes, "org.openxmlformats.spreadsheetml.sheet"),
+                                   ("m0-probe-expected", expected, "public.json")] {
+            let attachment = XCTAttachment(data: data, uniformTypeIdentifier: type)
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
         print("M0_XLSX rows=1000 columns=13 bytes=\(bytes.count) seconds=\(Date().timeIntervalSince(started))")
     }
 

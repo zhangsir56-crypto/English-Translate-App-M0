@@ -8,13 +8,13 @@
 | --- | --- | --- |
 | 独立验证工程 | 本地源码、Xcode 工程、测试及说明存在 | 代码准备完成 |
 | 项目静态检查 | XLSX实验后51对象、10源文件；引用/归属/依赖锁/许可证哈希通过 | 仅静态通过 |
-| Swift/XCTest/iOS 编译 | 运行#5真实样本通过；运行#7 Core5项通过，XLSX测试在x86_64链接失败，Debug架构修正待复验 | 最新配置未完成原生复验，非UI验收 |
+| Swift/XCTest/iOS 编译 | 运行#8 Core5项/hosted10项通过，XLSX真实生成；收集失败导致整体failure | 原生通过，收集修正未复验，非UI验收 |
 | iPhone/PDF/锁屏交互 | 真实MP3导入及暂停定位、PDF8页程序化选区通过；无MP4/触屏/真机记录 | 部分原生检查通过，非UI/听感/锁屏验收 |
-| XLSX写入候选 | libxlsxwriter v1.2.4已固定并仅接入测试目标；运行#7解析成功；包为arm64，测试额外链接x86_64而失败 | 修正待复验，未生成XLSX |
+| XLSX写入候选 | libxlsxwriter v1.2.4已固定并仅接入测试目标；运行#8原生链接/写入通过，生成50,299字节表格 | XML逐格/WPS未验收，产物收集修正待复验 |
 | 柯林斯 | 公开条款限制某些存储/缓存，英汉产品和导出许可未取得 | 需服务方明确许可 |
 | 有道/转写及通知 | 无账号、密钥、真实响应或 APNs 证据 | 未验证 |
 
-当前已按用户分别许可上传私有仓库并运行七次云验证；没有注册服务账号、联系服务方、付费开通或进入M1。下方旧状态是历史时点，不覆盖本检查点。
+当前已按用户分别许可上传私有仓库并运行八次云验证；没有注册服务账号、联系服务方、付费开通或进入M1。下方旧状态是历史时点，不覆盖本检查点。
 
 ## 本轮范围及修改
 
@@ -295,3 +295,20 @@ Xcode16.4/Swift6.1.2：工程检查、校验器自检、5项Core测试通过；�
 相应静态检查已加入现有verify_project.py；本地51对象/10源文件、依赖锁/许可证和校验器自检通过。这只能证明配置已写入，不能证明下一次链接或运行通过。Swift测试代码与第7次输入相同，XLSX原生写入仍未执行、文件未生成、XML校验/收集/上传步骤skipped，Artifacts为空。
 
 本次获准复验已用完。已完成可审阅的配置修正，下一次仍须用户批准同范围云运行；M0保持进行中，UI/真机/真实API及内容授权缺口不变。
+
+
+## 第八次：原生写入通过，产物收集失败（2026-11-05，当前状态）
+
+- 用户单独允许对cf1b3fe2复验一次。[运行#8](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/41998291947)，run_id=41998291947，job_id=127146840220，attempt=1；输入cf1b3fe2b3397a87ecbbab2b1a2723d915703175。UTC08:56:07–09:01:18，中国时间16:56:07–17:01:18，约5分11秒。整体failure，不标成工作流成功；未触发第9次。
+- Xcode16.4/Swift6.1.2、iPhone16/iOS18.5。Debug活动架构配置有效：编译/链接和5项Core、10项hosted XCTest均通过，0失败，TEST SUCCEEDED。新增两项XLSX测试实际执行，并非只有校验器自检。
+- testWritesThousandRowsAsText在模拟器中成功写出50,299字节probe.xlsx及expected.json，写入1000行/13列字符串、所有写入和关闭返回值成功，记录操作耗时0.036808秒；该数字不是完整导出UI或真机性能指标。无效父目录用例按预期拒绝保存。
+- 真实MP3/PDF检查也通过（MP3时长985.1036734693878秒，PDF8页程序化选区）；系统语音提示仍存在，未执行TTS或触屏操作。
+- Collect synthetic XLSX files步骤失败：simctl get_app_container报Unable to lookup in current state: Shutdown，SimError405、exit149。测试产物确实在测试宿主中生成，但原收集脚本依赖已关闭的模拟器状态，不能取得文件。后续XML逐格检查和上传均skipped，Artifacts为空；没有可下载或本地可打开的实际表格。
+
+### 已准备的收集修正，尚未原生执行
+
+仅调整测试证据交付：把自造probe.xlsx和expected.json作为命名XCTAttachment并设keepAlways；工作流指定build/M0Probe.xcresult，用xcresulttool export attachments导出。collect_xlsx.py从导出的manifest选取m0-probe-workbook与m0-probe-expected各一份，复制成固定文件名，再执行原有逐格校验。仅这两份及report.json留存1天，不上传完整xcresult、App或学习MP3/PDF。
+
+依据：[Apple XCTAttachment](https://developer.apple.com/documentation/xctest/xctattachment)、[Xcode16.3 release notes中的export attachments命令](https://developer.apple.com/documentation/xcode-release-notes/xcode-16_3-release-notes)；manifest选择结构参考[Chromium官方集成源码](https://chromium.googlesource.com/chromium/src/+/593522265d07b3c658d0250306f2564b1d332a8b/ios/build/bots/scripts/xcode_log_parser.py)。这只是明确来源，不代表本项目的新收集步骤已经执行。
+
+本地51对象/10源文件静态检查、原XML校验器自检和新附件选择/重复项/路径安全自检通过。自检夹具只是文本，不冒充真实XLSX；新附件代码、结果导出及manifest的实际配合尚未原生复验。App、包版本和表格内容保持；只修复当前实验收集故障，M0未完成，M1未开始。

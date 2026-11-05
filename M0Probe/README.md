@@ -133,3 +133,10 @@ XML逐格一致和无公式不等于Excel/WPS已打开、字体显示或分页�
 [运行#7](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/41996375869)已越过tmpdir指针编译错误，但测试目标额外链接x86_64，SwiftPM的libxlsxwriter.o仅含arm64，链接器忽略该对象后报C符号缺失。Core5项及校验器自检通过；hosted未运行、XLSX未生成、无产物。
 
 已在项目Debug补齐ONLY_ACTIVE_ARCH=YES，使用当前目标架构；Release及Swift源码/固定依赖/工作流不变。该修正的静态检查通过，尚未再次原生验证。本次获准的一次复验已用完，不自动重跑。
+
+
+## XLSX运行#8原生通过，收集未通过（2026-11-05，当前状态）
+
+[运行#8](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/41998291947)实际通过Core5项/hosted10项，写出50,299字节XLSX并验证无效目标保存错误；编译/链接问题已消除。整体工作流因模拟器已关闭、simctl容器查询失败，XML与上传skipped，产物为空。文件内容及Excel/WPS打开仍未验收。
+
+已准备使用命名keepAlways XCTest附件与build/M0Probe.xcresult，xcresulttool导出后用collect_xlsx.py选择两份自造文件，再交给原XML校验器。collect_xlsx.py --self-test只验证附件选择/重复/路径检查，不生成真实表格。只上传probe.xlsx/expected.json/report.json一天，完整结果包不上传。新收集流程待单独获准的云复验，不自动重试。
