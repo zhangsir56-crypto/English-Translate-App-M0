@@ -1,6 +1,6 @@
 # M0：XLSX 写入方案决定
 
-核实日期：2026-11-05。范围：iOS 18、Swift、约1000条学习词句，只写真正的.xlsx。初次仅查文档；后续已获准接入测试目标并执行运行#6，编译失败、修正待复验。尚未生成XLSX，当前结果见末尾。
+核实日期：2026-11-05。范围：iOS 18、Swift、约1000条学习词句，只写真正的.xlsx。初次仅查文档；后续已获准接入测试目标并执行运行#6及单独获准的#7；第7次链接架构不一致，Debug修正待复验。尚未生成XLSX，当前结果见末尾。
 
 ## 文档级决定
 
@@ -61,3 +61,10 @@
 [实际运行](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/41990564940)使用提交87ea1d5415ead7fa0a29a497f24c2e5c57c4ae69，Xcode16.4/Swift6.1.2。固定1.2.4解析成功；Core5项、静态检查和校验器自检通过。XLSXProbeTests第23行将const指针错误转为可变指针，Swift编译失败，hosted测试未运行，未生成文件，XML检查及产物留存均跳过。
 
 已把该行改为options.tmpdir = temporaryPath；仍在同一withCString闭包内完成所有C调用，借用生命周期不变。修正后的本地静态/校验器自检通过，但尚未再次原生编译。下一次只复验同范围，不增加用量；需用户确认另一次20分钟上限云运行，禁止自动重试。实际表格/字体与Excel或WPS打开仍无证据。
+
+
+### 运行#7：Swift编译错误消除，架构链接失败
+
+[复验](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/41996375869)使用805156de，Core5项和校验器自检通过；指针赋值不再编译报错。链接器明确忽略仅arm64的libxlsxwriter.o，因为M0测试还构建x86_64；未解析的C符号来自此不匹配。原生测试和XLSX生成仍未执行，产物为空。
+
+已补齐项目Debug的ONLY_ACTIVE_ARCH=YES，按当前destination构建，与包的活动架构一致；[Apple建议](https://developer.apple.com/documentation/technotes/tn3117-resolving-build-errors-for-apple-silicon)也区分Debug为Yes、Release为No。未改Release、Swift测试、固定包版本或工作流；未排除任何CPU。现有静态检查覆盖该Debug设置，本地通过，实际链接及写入修正仍需另一次获准复验。

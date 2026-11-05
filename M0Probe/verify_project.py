@@ -46,6 +46,8 @@ license_bytes = (root / 'ThirdPartyNotices/libxlsxwriter-v1.2.4-License.txt').re
 assert hashlib.sha1(b'blob ' + str(len(license_bytes)).encode() + b'\0' + license_bytes).hexdigest() == '50010a345abea9e3082f3c7fd89cf7bcf5f9c1ef'
 assert project.count('IPHONEOS_DEPLOYMENT_TARGET = 18.0;') == 2
 assert 'ENABLE_TESTABILITY = YES' in project
+debug_config = re.search(r'D91913B8039A54DA811E39DE = \{ isa = XCBuildConfiguration;.*', project)[0]
+assert 'ONLY_ACTIVE_ARCH = YES;' in debug_config, 'Debug and SwiftPM must use the same destination architecture'
 assert '$(BUILT_PRODUCTS_DIR)/M0Probe.app/M0Probe' in project
 info = plistlib.loads((root / 'App/Info.plist').read_bytes())
 assert info['UIBackgroundModes'] == ['audio']

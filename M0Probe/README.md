@@ -126,3 +126,10 @@ XML逐格一致和无公式不等于Excel/WPS已打开、字体显示或分页�
 [运行#6](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/41990564940)在Swift测试编译处失败：tmpdir需要UnsafePointer<CChar>，本次测试却多做了UnsafeMutablePointer转换。已删除转换，直接赋temporaryPath，修正尚未再次编译。Core5项、工程检查及校验器自检通过，但没有执行hosted XCTest或生成XLSX，产物列表为空。
 
 本轮只运行一次，不自动重试。下一次复验须单独确认；工作流与实验范围保持上述约束。不能把Python校验器自检或旧hosted结果当作新XLSX通过。
+
+
+## XLSX运行#7链接失败（2026-11-05，当前状态）
+
+[运行#7](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/41996375869)已越过tmpdir指针编译错误，但测试目标额外链接x86_64，SwiftPM的libxlsxwriter.o仅含arm64，链接器忽略该对象后报C符号缺失。Core5项及校验器自检通过；hosted未运行、XLSX未生成、无产物。
+
+已在项目Debug补齐ONLY_ACTIVE_ARCH=YES，使用当前目标架构；Release及Swift源码/固定依赖/工作流不变。该修正的静态检查通过，尚未再次原生验证。本次获准的一次复验已用完，不自动重跑。

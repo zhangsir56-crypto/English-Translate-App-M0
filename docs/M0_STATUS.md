@@ -8,13 +8,13 @@
 | --- | --- | --- |
 | 独立验证工程 | 本地源码、Xcode 工程、测试及说明存在 | 代码准备完成 |
 | 项目静态检查 | XLSX实验后51对象、10源文件；引用/归属/依赖锁/许可证哈希通过 | 仅静态通过 |
-| Swift/XCTest/iOS 编译 | 运行#5真实样本通过；运行#6 Core5项通过，新增XLSX测试编译失败，单行修正待复验 | 当前测试代码未完成原生复验，非UI验收 |
+| Swift/XCTest/iOS 编译 | 运行#5真实样本通过；运行#7 Core5项通过，XLSX测试在x86_64链接失败，Debug架构修正待复验 | 最新配置未完成原生复验，非UI验收 |
 | iPhone/PDF/锁屏交互 | 真实MP3导入及暂停定位、PDF8页程序化选区通过；无MP4/触屏/真机记录 | 部分原生检查通过，非UI/听感/锁屏验收 |
-| XLSX写入候选 | libxlsxwriter v1.2.4已固定并仅接入测试目标；运行#6解析成功，Swift调用处编译失败 | 修正待复验，未生成XLSX |
+| XLSX写入候选 | libxlsxwriter v1.2.4已固定并仅接入测试目标；运行#7解析成功；包为arm64，测试额外链接x86_64而失败 | 修正待复验，未生成XLSX |
 | 柯林斯 | 公开条款限制某些存储/缓存，英汉产品和导出许可未取得 | 需服务方明确许可 |
 | 有道/转写及通知 | 无账号、密钥、真实响应或 APNs 证据 | 未验证 |
 
-当前已按用户分别许可上传私有仓库并运行六次云验证；没有注册服务账号、联系服务方、付费开通或进入M1。下方旧状态是历史时点，不覆盖本检查点。
+当前已按用户分别许可上传私有仓库并运行七次云验证；没有注册服务账号、联系服务方、付费开通或进入M1。下方旧状态是历史时点，不覆盖本检查点。
 
 ## 本轮范围及修改
 
@@ -282,3 +282,16 @@ M0仍进行中，未进入M1。后续证据缺口：模拟器/真机的真实文
 - 本轮没有运行hosted XCTest，未生成probe.xlsx，ZIP/XML逐格检查与产物步骤均skipped；Artifacts API返回空数组。不能声称1000行或公式/中文的实际文件已经通过，Excel/WPS也未打开。
 
 已完成修正及记录，下一步仅申请一次同范围复验，不新增实验功能/学习数据上传或付费。M0保持进行中，真实API/第三方内容授权和真机缺口不变。
+
+
+## 第七次：XLSX复验链接失败及Debug架构修正（2026-11-05）
+
+用户明确允许对805156de再复验一次。只触发[M0 unsigned verification #7](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/41996375869)，run_id=41996375869，job_id=127140447195，attempt=1，failure；输入提交805156de1c4f0c414be01f4fed0e39c4adfa3aa7。UTC08:41:07–08:42:58，中国时间16:41:07–16:42:58，约111秒。没有第8次自动重跑。
+
+Xcode16.4/Swift6.1.2：工程检查、校验器自检、5项Core测试通过；依赖仍为1.2.4。先前tmpdir指针类型错误不再出现，Swift编译进入链接阶段。日志的明确根因是：ignoring file libxlsxwriter.o: found architecture arm64, required architecture x86_64。随后_workbook_new/_worksheet_write_string等C符号不可解析，并非没有配置测试目标的包产品链接。
+
+检查项目确认Debug未设置ONLY_ACTIVE_ARCH；M0测试目标同时生成arm64和x86_64，而SwiftPM产品只生成当前arm64。两次Ld调用及单架构库对象均有日志证据。按[Apple架构配置说明](https://developer.apple.com/documentation/technotes/tn3117-resolving-build-errors-for-apple-silicon)，已在项目Debug配置添加ONLY_ACTIVE_ARCH=YES，使宿主/测试与当前destination一致；不硬编码CPU、不排除模拟器架构、不改Release或上游包，也不增加App运行依赖。
+
+相应静态检查已加入现有verify_project.py；本地51对象/10源文件、依赖锁/许可证和校验器自检通过。这只能证明配置已写入，不能证明下一次链接或运行通过。Swift测试代码与第7次输入相同，XLSX原生写入仍未执行、文件未生成、XML校验/收集/上传步骤skipped，Artifacts为空。
+
+本次获准复验已用完。已完成可审阅的配置修正，下一次仍须用户批准同范围云运行；M0保持进行中，UI/真机/真实API及内容授权缺口不变。
