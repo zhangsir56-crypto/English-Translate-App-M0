@@ -1,6 +1,6 @@
 # 个人iOS英语学习App：开发入口
 
-更新日期：2026-11-05。M0第9次XLSX实验工作流整体通过：5项Core、10项iOS hosted、附件导出和1000行/13列逐格XML检查；实际表格已下载至M0Probe/build/run9。WPS/Excel打开、触屏交互、真机及真实API仍未验证，M0未完成，M1未开始。
+更新日期：2026-11-05。M0第9次XLSX实验工作流整体通过：5项Core、10项iOS hosted、附件导出和1000行/13列逐格XML检查；实际表格已下载至M0Probe/build/run9。用户已确认WPS正常打开、无修复提示及指定文字显示正常；Excel未单独测试。触屏交互、真机及真实API仍未验证，M0未完成，M1未开始。
 
 ## 阅读顺序
 
@@ -9,7 +9,7 @@
 3. [接口调研](docs/API_RESEARCH.md)：接入服务时阅读，公开资料不等于账户权限或真实验证。
 4. [费用核算](docs/COST_ESTIMATE.md)：付费决定前阅读，区分首次实付、日常运行及年费摊销。
 5. [M0执行记录](docs/M0_STATUS.md)：已做检查与未完成项；历史状态不能覆盖产品基线。
-6. [XLSX候选方案](docs/M0_XLSX_DECISION.md)：准备导出接入时阅读，文档级选择不等于平台验证通过。
+6. [XLSX候选方案](docs/M0_XLSX_DECISION.md)：准备导出接入时阅读；M0原生/XML实验与用户WPS检查已通过，产品四种导出仍待对应阶段实现。
 7. 准备真实转写接入前阅读 [M0_TRANSCRIPTION_GATE.md](docs/M0_TRANSCRIPTION_GATE.md)：时间戳契约、计费及第三方留存的准入证据。
 
 ## 已确认摘要
