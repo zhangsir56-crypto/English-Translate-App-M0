@@ -24,8 +24,8 @@ assert {frozenset(paths) for paths in phase_paths} == {
     frozenset(p for p in actual if p.startswith(('App/', 'Core/'))),
     frozenset(p for p in actual if p.startswith('Tests/'))
 }, 'Incorrect app/test source membership'
-resource_refs = dict(re.findall(r'([A-F0-9]{24}) = \{ isa = PBXFileReference; lastKnownFileType = (?:audio.mp3|image.pdf); path = "([^"]+)";', project))
-expected_fixtures = {'Fixtures/englishpod_C0010pb.mp3', 'Fixtures/010 - Driving Sales.pdf'}
+resource_refs = dict(re.findall(r'([A-F0-9]{24}) = \{ isa = PBXFileReference; lastKnownFileType = (?:audio\.mp3|image\.pdf|file); path = "([^"]+)";', project))
+expected_fixtures = {'Fixtures/englishpod_C0010pb.mp3', 'Fixtures/010 - Driving Sales.pdf', 'Fixtures/englishpod_C0010pb.generated.mp4'}
 assert set(resource_refs.values()) == expected_fixtures
 for path in expected_fixtures:
     assert (root / path).is_file(), f'Missing private fixture: {path}'

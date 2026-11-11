@@ -8,6 +8,17 @@ final class SampleImportTests: XCTestCase {
     @MainActor
     func testRealMP3ImportsWithoutTruncationAndSeeksWhilePaused() async throws {
         let source = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "englishpod_C0010pb", withExtension: "mp3"))
+        try await checkMedia(source, hasVideo: false, durationRange: 915...1100, positions: [915, 15, 0])
+    }
+
+    @MainActor
+    func testGeneratedMP4ImportsVideoAndSeeksWhilePaused() async throws {
+        let source = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "englishpod_C0010pb.generated", withExtension: "mp4"))
+        try await checkMedia(source, hasVideo: true, durationRange: 986.1...986.3, positions: [0, 15, 915, 984])
+    }
+
+    @MainActor
+    private func checkMedia(_ source: URL, hasVideo: Bool, durationRange: ClosedRange<Double>, positions: [Double]) async throws {
         let imported = try await ImportFile.copy(source, media: true)
         let playback = Playback()
         defer {
@@ -15,20 +26,19 @@ final class SampleImportTests: XCTestCase {
             playback.player.replaceCurrentItem(with: nil)
             try? FileManager.default.removeItem(at: imported.url)
         }
-        XCTAssertEqual(imported.url.pathExtension, "mp3")
-        XCTAssertFalse(imported.hasVideo)
+        XCTAssertEqual(imported.url.pathExtension, source.pathExtension)
+        XCTAssertEqual(imported.hasVideo, hasVideo)
         XCTAssertEqual(try Data(contentsOf: imported.url), try Data(contentsOf: source))
         let duration = try XCTUnwrap(imported.duration)
-        XCTAssertGreaterThan(duration, 915, "The sample must retain content beyond 15 minutes")
-        XCTAssertLessThan(duration, 1100)
-        print("M0_SAMPLE MP3 duration=\(duration) bytes=\((try Data(contentsOf: source)).count)")
+        XCTAssertTrue(durationRange.contains(duration), "Unexpected imported duration: \(duration)")
+        print("M0_SAMPLE \(source.pathExtension.uppercased()) duration=\(duration) bytes=\((try Data(contentsOf: source)).count)")
         playback.load(imported.url, duration: duration)
         for _ in 0..<100 {
             if playback.player.currentItem?.status != .unknown { break }
             try await Task.sleep(nanoseconds: 100_000_000)
         }
         XCTAssertEqual(playback.player.currentItem?.status, .readyToPlay)
-        for target in [915.0, 15.0, 0.0] {
+        for target in positions {
             playback.seek(to: target)
             for _ in 0..<100 {
                 if abs(playback.position - target) < 0.25,
