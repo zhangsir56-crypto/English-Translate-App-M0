@@ -6,11 +6,19 @@ import XCTest
 #endif
 
 final class TimelineTests: XCTestCase {
-    func testHalfOpenBoundariesAndSilence() {
-        let captions = [Caption(start: 0, end: 1, text: "a"), Caption(start: 1.5, end: 2.5, text: "b")]
-        for time in [0.0, 0.999] { XCTAssertEqual(Timeline.activeIndex(at: time, captions: captions), 0) }
-        for time in [-1.0, 1, 1.499, 2.5, .nan, .infinity] { XCTAssertNil(Timeline.activeIndex(at: time, captions: captions)) }
-        XCTAssertEqual(Timeline.activeIndex(at: 1.5, captions: captions), 1)
+    func testHighlightPreviewsFirstCaptionAndFollowsPlaybackPosition() {
+        let captions = [Caption(start: 0.5, end: 1, text: "a"), Caption(start: 1.5, end: 2.5, text: "b")]
+        for time in [0.0, 0.499, 0.5, 0.999, 1.0, 1.499] {
+            XCTAssertEqual(Timeline.activeIndex(at: time, captions: captions), 0)
+        }
+        for time in [1.5, 2.5, 3.0] {
+            XCTAssertEqual(Timeline.activeIndex(at: time, captions: captions), 1)
+        }
+        XCTAssertEqual(Timeline.activeIndex(at: 0.499, captions: captions), 0)
+        for time in [-1.0, .nan, .infinity] {
+            XCTAssertNil(Timeline.activeIndex(at: time, captions: captions))
+        }
+        XCTAssertNil(Timeline.activeIndex(at: 0, captions: []))
     }
     func testSeekClampsBothEndsAndInvalidInputs() {
         XCTAssertEqual(Timeline.clamped(3 - 15, duration: 20), 0)
