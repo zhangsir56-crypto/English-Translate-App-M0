@@ -1,0 +1,45 @@
+name: M0 unsigned iPhone device build
+'on':
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build unsigned iPhone Release app
+        working-directory: M0Probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          xcodebuild -project M0Probe.xcodeproj -scheme M0Probe \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/m0-device" -onlyUsePackageVersionsFromResolvedFile \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Verify device build
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/m0-device/Build/Products/Release-iphoneos/M0Probe.app"
+          binary="$app/M0Probe"
+          arch="$(xcrun lipo -archs "$binary")"
+          platform="$(plutil -extract DTPlatformName raw -o - "$app/Info.plist")"
+          minimum="$(plutil -extract MinimumOSVersion raw -o - "$app/Info.plist")"
+          build_info="$(xcrun vtool -show-build "$binary")"
+          printf 'Architecture: %s\nPlatform: %s\nMinimum iOS: %s\n%s\n' "$arch" "$platform" "$minimum" "$build_info"
+          [[ "$arch" == arm64 && "$platform" == iphoneos && "$minimum" == 18.0 ]]
+          [[ "$(awk '$1 == "minos" { print $2 }' <<< "$build_info")" == 18.0 ]]
+          [[ ! -e "$app/embedded.mobileprovision" ]]
+          if codesign --display "$app" >/dev/null 2>&1; then
+            echo 'Unexpected code signature'
+            exit 1
+          fi
+          echo 'PASS: unsigned arm64 iPhone Release build, minimum iOS 18.0'
