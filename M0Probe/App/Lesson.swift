@@ -1,0 +1,55 @@
+import Foundation
+import SwiftData
+import CryptoKit
+
+@Model
+final class Lesson {
+    @Attribute(.unique) var id: UUID
+    var title: String
+    var mediaPath: String?
+    var mediaFingerprint: String?
+    var pdfPath: String?
+    var pdfFingerprint: String?
+    var duration: Double
+    var hasVideo: Bool
+    var position: Double
+    var pdfPage: Int
+    var createdAt: Date
+
+    init(title: String) {
+        id = UUID()
+        self.title = title
+        duration = 0
+        hasVideo = false
+        position = 0
+        pdfPage = 0
+        createdAt = Date()
+    }
+}
+
+enum LessonFiles {
+    static var directory: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Lessons", isDirectory: true)
+    }
+
+    static func url(_ path: String) -> URL { directory.appendingPathComponent(path) }
+
+    static func removeUnreferenced(in directory: URL, keeping paths: Set<String>) throws {
+        let manager = FileManager.default
+        guard manager.fileExists(atPath: directory.path) else { return }
+        for url in try manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isRegularFileKey]) {
+            if !paths.contains(url.lastPathComponent), try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true {
+                try manager.removeItem(at: url)
+            }
+        }
+    }
+
+    static func fingerprint(_ url: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hash = SHA256()
+        while let data = try handle.read(upToCount: 1_048_576), !data.isEmpty { hash.update(data: data) }
+        return hash.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+}

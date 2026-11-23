@@ -1,0 +1,213 @@
+import SwiftUI
+import SwiftData
+import AVFoundation
+import PDFKit
+import UniformTypeIdentifiers
+
+struct LearningView: View {
+    @Bindable var lesson: Lesson
+    @Environment(\.modelContext) private var context
+    @Environment(\.scenePhase) private var scenePhase
+    @StateObject private var playback = Playback()
+    @AppStorage("playbackRate") private var savedRate = 1.0
+    @State private var document: PDFDocument?
+    @State private var reader = 1
+    @State private var blind = false
+    @State private var collapsed = false
+    @State private var dragging = false
+    @State private var slider = 0.0
+    @State private var importing = false
+    @State private var busy = false
+    @State private var importMedia = false
+    @State private var error: String?
+    @State private var loaded = false
+
+    var body: some View {
+        VStack(spacing: 12) {
+            if lesson.mediaPath != nil {
+                if lesson.hasVideo {
+                    if !collapsed { VideoSurface(player: playback.player).frame(height: 170) }
+                    Button(collapsed ? "展开视频" : "收起视频") { collapsed.toggle() }
+                } else { Label("音频", systemImage: "speaker.wave.2") }
+                controls
+                Toggle("盲听", isOn: $blind)
+            }
+            ZStack {
+                VStack {
+                    Picker("阅读内容", selection: $reader) {
+                        Text("转写").tag(0)
+                        Text("PDF").tag(1)
+                    }.pickerStyle(.segmented)
+                    ZStack {
+                        if let document {
+                            LessonPDFReader(document: document, initialPage: lesson.pdfPage) { page in
+                                lesson.pdfPage = page
+                                persist()
+                            }
+                            .opacity(reader == 1 ? 1 : 0)
+                            .allowsHitTesting(reader == 1)
+                            .accessibilityHidden(reader != 1)
+                        } else if reader == 1 { Text("通过右上角菜单关联 PDF") }
+                        if reader == 0 { Text("课程转写将在 M2 接入").foregroundStyle(.secondary) }
+                    }
+                }
+                .opacity(blind ? 0 : 1).allowsHitTesting(!blind).accessibilityHidden(blind)
+                if blind { Text("盲听中").foregroundStyle(.secondary) }
+            }.frame(maxHeight: .infinity)
+            if busy { ProgressView("正在导入 PDF…") }
+        }
+        .padding()
+        .navigationTitle(lesson.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(busy)
+        .toolbar {
+            Menu("关联文件") {
+                if lesson.mediaPath == nil {
+                    Button("关联 MP3 / MP4") { importMedia = true; importing = true }
+                }
+                Button(lesson.pdfPath == nil ? "关联 PDF" : "替换 PDF") { importMedia = false; importing = true }
+            }.disabled(busy)
+        }
+        .task {
+            guard !loaded else { return }
+            loaded = true
+            playback.rate = Float(savedRate)
+            if let path = lesson.mediaPath {
+                playback.load(LessonFiles.url(path), duration: lesson.duration)
+                playback.setTitle(lesson.title)
+                playback.seek(to: lesson.position)
+            }
+            if let path = lesson.pdfPath {
+                document = PDFDocument(url: LessonFiles.url(path))
+                if document == nil { error = "无法打开已保存的 PDF。" }
+            }
+        }
+        .onChange(of: playback.position) { _, value in
+            lesson.position = value
+            if abs(value - lastSavedPosition) >= 1 { persist(); lastSavedPosition = value }
+        }
+        .onChange(of: playback.rate) { _, value in
+            savedRate = Double(value)
+            if playback.isPlaying { playback.player.rate = value }
+        }
+        .onChange(of: playback.error) { _, value in
+            if let value { error = value; playback.error = nil }
+        }
+        .onChange(of: scenePhase) { _, value in if value != .active { persist() } }
+        .onDisappear { persist(); playback.pause() }
+        .fileImporter(isPresented: $importing, allowedContentTypes: importMedia ? [.mp3, .mpeg4Movie] : [.pdf]) { result in
+            switch result {
+            case .failure(let failure): error = failure.localizedDescription
+            case .success(let source): attachFile(source)
+            }
+        }
+        .alert("操作未完成", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("好") { error = nil }
+        } message: { Text(error ?? "") }
+    }
+
+    @State private var lastSavedPosition = 0.0
+
+    private var controls: some View {
+        VStack {
+            Slider(value: Binding(get: { dragging ? slider : playback.position }, set: { slider = $0 }), in: 0...max(lesson.duration, 0.01)) { editing in
+                if editing { slider = playback.position; dragging = true }
+                else { playback.seek(to: slider); dragging = false }
+            }.accessibilityLabel("播放进度，秒")
+            Text("\(Int(playback.position)) / \(Int(lesson.duration)) 秒").monospacedDigit().font(.caption)
+            HStack {
+                Button("后退15秒") { playback.seek(to: playback.position - 15) }
+                Button(playback.isPlaying ? "暂停" : "播放") { playback.toggle() }
+                Button("前进15秒") { playback.seek(to: playback.position + 15) }
+            }
+            Picker("倍速", selection: $playback.rate) {
+                ForEach([Float(0.5), 0.75, 1, 1.25, 1.5], id: \.self) { rate in
+                    Text("\(rate, specifier: "%.2g")倍").tag(rate)
+                }
+            }.pickerStyle(.segmented)
+        }
+    }
+
+    private func persist() {
+        do { try context.save() }
+        catch { error = "进度保存失败：\(error.localizedDescription)" }
+    }
+
+    private func attachFile(_ source: URL) {
+        busy = true
+        let isMedia = importMedia
+        Task { @MainActor in
+            defer { busy = false }
+            var pending: URL?
+            do {
+                let imported = try await ImportFile.copy(source, media: isMedia, persistent: true)
+                pending = imported.url
+                let fingerprint = try await Task.detached { try LessonFiles.fingerprint(imported.url) }.value
+                if isMedia {
+                    let fingerprintToFind = fingerprint
+                    let existing = try context.fetch(FetchDescriptor<Lesson>(predicate: #Predicate { $0.mediaFingerprint == fingerprintToFind }))
+                    guard existing.isEmpty else {
+                        throw NSError(domain: "LessonImport", code: 1, userInfo: [NSLocalizedDescriptionKey: "该媒体已在课程库中，请打开已有课程。"])
+                    }
+                    lesson.mediaPath = imported.url.lastPathComponent
+                    lesson.mediaFingerprint = fingerprint
+                    lesson.duration = imported.duration ?? 0
+                    lesson.hasVideo = imported.hasVideo
+                    lesson.position = 0
+                    try context.save()
+                    pending = nil
+                    playback.load(imported.url, duration: lesson.duration)
+                    playback.setTitle(lesson.title)
+                    return
+                }
+                guard let pdf = PDFDocument(url: imported.url) else { throw CocoaError(.fileReadCorruptFile) }
+                let old = lesson.pdfPath
+                lesson.pdfPath = imported.url.lastPathComponent
+                lesson.pdfFingerprint = fingerprint
+                lesson.pdfPage = 0
+                try context.save()
+                pending = nil
+                document = pdf
+                reader = 1
+                if let old { try FileManager.default.removeItem(at: LessonFiles.url(old)) }
+            } catch {
+                if pending != nil { context.rollback() }
+                if let pending { try? FileManager.default.removeItem(at: pending) }
+                self.error = "文件操作未全部完成：\(error.localizedDescription)"
+            }
+        }
+    }
+}
+
+struct LessonPDFReader: UIViewRepresentable {
+    let document: PDFDocument
+    let initialPage: Int
+    let onPage: (Int) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onPage: onPage) }
+    func makeUIView(context: Context) -> PDFView {
+        let view = PDFView()
+        view.autoScales = true
+        view.displayMode = .singlePageContinuous
+        view.document = document
+        if let page = document.page(at: min(max(initialPage, 0), document.pageCount - 1)) { view.go(to: page) }
+        NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.changed(_:)), name: .PDFViewPageChanged, object: view)
+        return view
+    }
+    func updateUIView(_ view: PDFView, context: Context) {
+        context.coordinator.onPage = onPage
+        if view.document !== document {
+            view.document = document
+            if let page = document.page(at: min(max(initialPage, 0), document.pageCount - 1)) { view.go(to: page) }
+        }
+    }
+    final class Coordinator: NSObject {
+        var onPage: (Int) -> Void
+        init(onPage: @escaping (Int) -> Void) { self.onPage = onPage }
+        @objc func changed(_ note: Notification) {
+            guard let view = note.object as? PDFView, let page = view.currentPage, let document = view.document else { return }
+            onPage(document.index(for: page))
+        }
+        deinit { NotificationCenter.default.removeObserver(self) }
+    }
+}

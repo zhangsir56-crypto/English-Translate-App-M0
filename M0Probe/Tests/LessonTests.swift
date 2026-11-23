@@ -1,0 +1,81 @@
+#if !SWIFT_PACKAGE
+import XCTest
+import SwiftData
+import PDFKit
+@testable import M0Probe
+
+final class LessonTests: XCTestCase {
+    @MainActor
+    func testCourseSurvivesReopeningStoreWithProgressAndPDFPage() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let configuration = ModelConfiguration(url: directory.appendingPathComponent("test.store"))
+        let id: UUID
+        do {
+            let container = try ModelContainer(for: Lesson.self, configurations: configuration)
+            let lesson = Lesson(title: "课程一")
+            lesson.mediaPath = "sample.mp3"
+            lesson.mediaFingerprint = "abc"
+            lesson.position = 915
+            lesson.pdfPage = 7
+            id = lesson.id
+            container.mainContext.insert(lesson)
+            try container.mainContext.save()
+        }
+        let reopened = try ModelContainer(for: Lesson.self, configurations: configuration)
+        let lesson = try XCTUnwrap(reopened.mainContext.fetch(FetchDescriptor<Lesson>()).first)
+        XCTAssertEqual(lesson.id, id)
+        XCTAssertEqual(lesson.title, "课程一")
+        XCTAssertEqual(lesson.position, 915)
+        XCTAssertEqual(lesson.pdfPage, 7)
+        XCTAssertEqual(lesson.mediaPath, "sample.mp3")
+    }
+
+    func testRecoveryKeepsReferencedFilesAndRemovesOrphans() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let kept = directory.appendingPathComponent("saved.mp3")
+        let orphan = directory.appendingPathComponent("interrupted.mp4")
+        try Data("keep".utf8).write(to: kept)
+        try Data("orphan".utf8).write(to: orphan)
+        try LessonFiles.removeUnreferenced(in: directory, keeping: ["saved.mp3"])
+        XCTAssertEqual(try Data(contentsOf: kept), Data("keep".utf8))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: orphan.path))
+    }
+
+    func testFingerprintUsesBytesRegardlessOfName() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let first = folder.appendingPathComponent("one.mp3")
+        let second = folder.appendingPathComponent("renamed.mp3")
+        try Data("abc".utf8).write(to: first)
+        try FileManager.default.copyItem(at: first, to: second)
+        XCTAssertEqual(try LessonFiles.fingerprint(first), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        XCTAssertEqual(try LessonFiles.fingerprint(first), try LessonFiles.fingerprint(second))
+        try Data("abcd".utf8).write(to: second)
+        XCTAssertNotEqual(try LessonFiles.fingerprint(first), try LessonFiles.fingerprint(second))
+    }
+
+    func testPersistentImportAndInvalidPDFCleanup() async throws {
+        let source = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "010 - Driving Sales", withExtension: "pdf"))
+        let imported = try await ImportFile.copy(source, media: false, persistent: true)
+        defer { try? FileManager.default.removeItem(at: imported.url) }
+        XCTAssertEqual(imported.url.deletingLastPathComponent(), LessonFiles.directory)
+        XCTAssertEqual(try Data(contentsOf: source), try Data(contentsOf: imported.url))
+        let invalid = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pdf")
+        try Data("invalid".utf8).write(to: invalid)
+        defer { try? FileManager.default.removeItem(at: invalid) }
+        let before = try FileManager.default.contentsOfDirectory(atPath: LessonFiles.directory.path).sorted()
+        do {
+            _ = try await ImportFile.copy(invalid, media: false, persistent: true)
+            XCTFail("Corrupt PDF should fail")
+        } catch {
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: LessonFiles.directory.path).sorted(), before)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: invalid.path))
+        }
+    }
+}
+#endif
