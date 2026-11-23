@@ -22,23 +22,7 @@ struct LibraryView: View {
                 if busy { ProgressView("正在导入文件…") }
                 if lessons.isEmpty { Text("导入 MP3、MP4 或 PDF 开始学习") }
                 ForEach(lessons.filter { search.isEmpty || $0.title.localizedStandardContains(search) }) { lesson in
-                    Button { selected = lesson } label: {
-                        VStack(alignment: .leading) {
-                            Text(lesson.title).foregroundStyle(.primary)
-                            if lesson.mediaPath != nil {
-                                Text("\(Int(lesson.position)) / \(Int(lesson.duration)) 秒").font(.caption).foregroundStyle(.secondary)
-                            } else { Text("PDF 阅读").font(.caption).foregroundStyle(.secondary) }
-                        }
-                    }
-                    .disabled(busy)
-                    .contextMenu {
-                        Button("改名") { title = lesson.title; rename = lesson }
-                        Button("删除课程", role: .destructive) { deleting = lesson }.disabled(busy)
-                    }
-                    .swipeActions {
-                        Button("删除", role: .destructive) { deleting = lesson }
-                        Button("改名") { title = lesson.title; rename = lesson }
-                    }
+                    courseRow(lesson)
                 }
             }
             .navigationTitle("课程库")
@@ -87,7 +71,7 @@ struct LibraryView: View {
                         for path in paths { try FileManager.default.removeItem(at: LessonFiles.url(path)) }
                     } catch {
                         context.rollback()
-                        error = "删除未全部完成：\(error.localizedDescription)"
+                        self.error = "删除未全部完成：\(error.localizedDescription)"
                     }
                     deleting = nil
                 }
@@ -98,9 +82,29 @@ struct LibraryView: View {
         }
     }
 
+    private func courseRow(_ lesson: Lesson) -> some View {
+        Button { selected = lesson } label: {
+            VStack(alignment: .leading) {
+                Text(lesson.title).foregroundStyle(.primary)
+                if lesson.mediaPath != nil {
+                    Text("\(Int(lesson.position)) / \(Int(lesson.duration)) 秒").font(.caption).foregroundStyle(.secondary)
+                } else { Text("PDF 阅读").font(.caption).foregroundStyle(.secondary) }
+            }
+        }
+        .disabled(busy)
+        .contextMenu {
+            Button("改名") { title = lesson.title; rename = lesson }
+            Button("删除课程", role: .destructive) { deleting = lesson }.disabled(busy)
+        }
+        .swipeActions {
+            Button("删除", role: .destructive) { deleting = lesson }
+            Button("改名") { title = lesson.title; rename = lesson }
+        }
+    }
+
     private func save() {
         do { try context.save() }
-        catch { context.rollback(); error = "保存失败：\(error.localizedDescription)" }
+        catch { context.rollback(); self.error = "保存失败：\(error.localizedDescription)" }
     }
 
     private func importLesson(_ source: URL) {

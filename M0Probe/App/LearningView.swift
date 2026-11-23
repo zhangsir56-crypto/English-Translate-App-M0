@@ -130,7 +130,7 @@ struct LearningView: View {
 
     private func persist() {
         do { try context.save() }
-        catch { error = "进度保存失败：\(error.localizedDescription)" }
+        catch { self.error = "进度保存失败：\(error.localizedDescription)" }
     }
 
     private func attachFile(_ source: URL) {
