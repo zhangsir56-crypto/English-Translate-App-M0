@@ -1,0 +1,68 @@
+# M1 cloud verification on its dedicated development branch.
+name: M1 cloud verification
+'on':
+  workflow_dispatch:
+  push:
+    branches: [codex/m1-cloud]
+    paths:
+      - 'M0Probe/**'
+      - '.github/workflows/m1-macos.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: M0Probe
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Record toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+      - name: Check project references
+        run: python3 verify_project.py
+      - name: Check XLSX validators
+        run: |
+          python3 verify_xlsx.py --self-test
+          python3 collect_xlsx.py --self-test
+      - name: Run core XCTest
+        run: swift test
+      - name: Record available simulators
+        run: xcrun simctl list devices available
+      - name: Run hosted XCTest on iOS 18.5
+        run: |
+          mkdir -p build
+          xcodebuild -project M0Probe.xcodeproj -scheme M0Probe -destination 'platform=iOS Simulator,name=iPhone 16,OS=18.5' -destination-timeout 120 -parallel-testing-enabled NO -onlyUsePackageVersionsFromResolvedFile -resultBundlePath build/M0Probe.xcresult CODE_SIGNING_ALLOWED=NO test
+      - name: Build unsigned iPhone Release app
+        run: |
+          xcodebuild -project M0Probe.xcodeproj -scheme M0Probe -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build/device -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Collect synthetic XLSX files
+        id: xlsx_files
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcrun xcresulttool export attachments --path build/M0Probe.xcresult --output-path build/xlsx-attachments
+          python3 collect_xlsx.py build/xlsx-attachments build/xlsx-probe
+      - name: Verify XLSX XML and text
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 verify_project.py
+          python3 verify_xlsx.py build/xlsx-probe/probe.xlsx build/xlsx-probe/expected.json | tee build/xlsx-probe/report.json
+      - name: Retain synthetic XLSX evidence for one day
+        if: ${{ !cancelled() && steps.xlsx_files.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: m0-xlsx-probe
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            M0Probe/build/xlsx-probe/probe.xlsx
+            M0Probe/build/xlsx-probe/expected.json
+            M0Probe/build/xlsx-probe/report.json
+
