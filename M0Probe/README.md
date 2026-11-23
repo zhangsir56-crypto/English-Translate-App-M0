@@ -1,6 +1,6 @@
 # iOS 学习工程
 
-2026-11-23 已开始 M1。默认启动课程库，使用 SwiftData 和 Application Support/Lessons 持久化课程及文件，支持本地播放和 PDF 阅读。M1 原生编译、模拟器及真机验收待完成，详见 [执行记录](../docs/M1_STATUS.md)。Xcode 的 Arguments Passed On Launch 加入 `--m0-probe` 可进入原 M0 验证界面。
+2026-11-23 已开始 M1。默认启动课程库，使用 SwiftData 和 Application Support/Lessons 持久化课程及文件，支持本地播放和 PDF 阅读。M1 云端编译和自动化测试已通过，触屏及真机验收待完成，详见 [执行记录](../docs/M1_STATUS.md)。Xcode 的 Arguments Passed On Launch 加入 `--m0-probe` 可进入原 M0 验证界面。
 
 以下保留 M0 验证入口的原说明。共享播放器现已接入锁屏元数据、远程控制及音频中断处理，对应新增行为仍待原生验收。
 
