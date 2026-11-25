@@ -1,0 +1,96 @@
+import XCTest
+
+final class LibraryUITests: XCTestCase {
+    @MainActor
+    func testCourseLearningPaths() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        defer {
+            let image = XCTAttachment(screenshot: app.screenshot())
+            image.lifetime = .keepAlways
+            add(image)
+            let tree = XCTAttachment(string: app.debugDescription)
+            tree.lifetime = .keepAlways
+            add(tree)
+        }
+
+        func openPicker(_ type: String, attach: Bool = false) {
+            app.buttons[attach ? "关联文件" : "导入"].tap()
+            app.buttons[type].tap()
+            XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 15), app.debugDescription)
+        }
+
+        func choose(_ filename: String) {
+            // Files may reopen Recents. Browse through the actual local provider.
+            if app.buttons["Browse"].exists { app.buttons["Browse"].tap() }
+            let local = app.descendants(matching: .any)["On My iPhone"].firstMatch
+            if !local.exists && app.buttons["Browse"].exists { app.buttons["Browse"].tap() }
+            if local.waitForExistence(timeout: 5) { local.tap() }
+            let folder = app.descendants(matching: .any)["M0Probe"].firstMatch
+            if folder.waitForExistence(timeout: 5) { folder.tap() }
+            let file = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", filename)).firstMatch
+            XCTAssertTrue(file.waitForExistence(timeout: 15), app.debugDescription)
+            file.tap()
+            let open = app.buttons["Open"]
+            if open.exists { open.tap() }
+        }
+
+        func position() -> Int {
+            let label = app.staticTexts["playbackPosition"].label
+            return Int(label.components(separatedBy: " / ")[0]) ?? -1
+        }
+
+        XCTContext.runActivity(named: "Import cancel and duplicate via system Files") { _ in
+            openPicker("MP3 / MP4")
+            app.buttons["Cancel"].tap()
+            XCTAssertTrue(app.staticTexts["导入 MP3、MP4 或 PDF 开始学习"].waitForExistence(timeout: 5))
+            openPicker("MP3 / MP4")
+            choose("englishpod_C0010pb")
+            XCTAssertTrue(app.buttons["播放"].waitForExistence(timeout: 30), app.debugDescription)
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            openPicker("MP3 / MP4")
+            choose("englishpod_C0010pb")
+            XCTAssertTrue(app.buttons["播放"].waitForExistence(timeout: 30))
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "englishpod_C0010pb")).count, 1)
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "englishpod_C0010pb")).firstMatch.tap()
+        }
+
+        XCTContext.runActivity(named: "Paused seeking and blind reading") { _ in
+            app.buttons["播放"].tap()
+            XCTAssertTrue(app.buttons["暂停"].waitForExistence(timeout: 5))
+            app.buttons["暂停"].tap()
+            app.sliders["playbackSlider"].adjust(toNormalizedSliderPosition: 0.2)
+            XCTAssertTrue(app.buttons["播放"].exists)
+            XCTAssertGreaterThan(position(), 100)
+            app.switches["盲听"].tap()
+            XCTAssertTrue(app.staticTexts["盲听中"].exists)
+            app.switches["盲听"].tap()
+            XCTAssertTrue(app.buttons["播放"].exists)
+        }
+
+        XCTContext.runActivity(named: "PDF page and playback persistence after relaunch") { _ in
+            openPicker("关联 PDF", attach: true)
+            choose("010 - Driving Sales")
+            let pdf = app.otherElements["lessonPDF"]
+            XCTAssertTrue(pdf.waitForExistence(timeout: 20), app.debugDescription)
+            pdf.swipeUp()
+            pdf.swipeUp()
+            let page = pdf.value as? String
+            XCTAssertNotNil(page)
+            XCTAssertNotEqual(page, "0")
+            let saved = position()
+            XCTAssertGreaterThan(saved, 100)
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            app.terminate()
+            app.launch()
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "englishpod_C0010pb")).firstMatch.tap()
+            XCTAssertTrue(app.buttons["播放"].waitForExistence(timeout: 10))
+            let restored = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in abs(position() - saved) <= 2 }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 10), .completed)
+            XCTAssertEqual(pdf.value as? String, page)
+        }
+    }
+}

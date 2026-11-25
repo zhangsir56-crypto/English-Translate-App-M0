@@ -113,8 +113,8 @@ struct LearningView: View {
             Slider(value: Binding(get: { dragging ? slider : playback.position }, set: { slider = $0 }), in: 0...max(lesson.duration, 0.01)) { editing in
                 if editing { slider = playback.position; dragging = true }
                 else { playback.seek(to: slider); dragging = false }
-            }.accessibilityLabel("播放进度，秒")
-            Text("\(Int(playback.position)) / \(Int(lesson.duration)) 秒").monospacedDigit().font(.caption)
+            }.accessibilityLabel("播放进度，秒").accessibilityIdentifier("playbackSlider")
+            Text("\(Int(playback.position)) / \(Int(lesson.duration)) 秒").monospacedDigit().font(.caption).accessibilityIdentifier("playbackPosition")
             HStack {
                 Button("后退15秒") { playback.seek(to: playback.position - 15) }
                 Button(playback.isPlaying ? "暂停" : "播放") { playback.toggle() }
@@ -187,11 +187,13 @@ struct LessonPDFReader: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(onPage: onPage) }
     func makeUIView(context: Context) -> PDFView {
         let view = PDFView()
+        view.accessibilityIdentifier = "lessonPDF"
         view.autoScales = true
         view.displayMode = .singlePageContinuous
         view.document = document
         if let page = document.page(at: min(max(initialPage, 0), document.pageCount - 1)) { view.go(to: page) }
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.changed(_:)), name: .PDFViewPageChanged, object: view)
+        view.accessibilityValue = String(initialPage)
         return view
     }
     func updateUIView(_ view: PDFView, context: Context) {
@@ -206,6 +208,7 @@ struct LessonPDFReader: UIViewRepresentable {
         init(onPage: @escaping (Int) -> Void) { self.onPage = onPage }
         @objc func changed(_ note: Notification) {
             guard let view = note.object as? PDFView, let page = view.currentPage, let document = view.document else { return }
+            view.accessibilityValue = String(document.index(for: page))
             onPage(document.index(for: page))
         }
         deinit { NotificationCenter.default.removeObserver(self) }

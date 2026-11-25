@@ -13,16 +13,17 @@ assert len(objects) == len(set(objects)), 'Duplicate PBX object ID'
 assert set(re.findall(r'\b[A-F0-9]{24}\b', project)) == set(objects), 'Unresolved PBX object'
 source_refs = dict(re.findall(
     r'([A-F0-9]{24}) = \{ isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "([^"]+)";', project))
-actual = {p.relative_to(root).as_posix() for folder in ('App', 'Core', 'Tests') for p in (root / folder).glob('*.swift')}
+actual = {p.relative_to(root).as_posix() for folder in ('App', 'Core', 'Tests', 'UITests') for p in (root / folder).glob('*.swift')}
 assert set(source_refs.values()) == actual, 'Swift source set differs from project'
 assert len(source_refs) == len(actual), 'Duplicate source reference'
 build_refs = dict(re.findall(r'([A-F0-9]{24}) = \{ isa = PBXBuildFile; fileRef = ([A-F0-9]{24});', project))
 phases = re.findall(r'isa = PBXSourcesBuildPhase;.*?files = \((.*?)\);', project)
-assert len(phases) == 2, 'Expected app and hosted test source phases'
+assert len(phases) == 3, 'Expected app, hosted and UI test source phases'
 phase_paths = [{source_refs[build_refs[ref]] for ref in re.findall(r'[A-F0-9]{24}', phase)} for phase in phases]
 assert {frozenset(paths) for paths in phase_paths} == {
     frozenset(p for p in actual if p.startswith(('App/', 'Core/'))),
-    frozenset(p for p in actual if p.startswith('Tests/'))
+    frozenset(p for p in actual if p.startswith('Tests/')),
+    frozenset(p for p in actual if p.startswith('UITests/'))
 }, 'Incorrect app/test source membership'
 resource_refs = dict(re.findall(r'([A-F0-9]{24}) = \{ isa = PBXFileReference; lastKnownFileType = (?:audio\.mp3|image\.pdf|file); path = "([^"]+)";', project))
 expected_fixtures = {'Fixtures/englishpod_C0010pb.mp3', 'Fixtures/010 - Driving Sales.pdf', 'Fixtures/englishpod_C0010pb.generated.mp4'}
@@ -30,7 +31,8 @@ assert set(resource_refs.values()) == expected_fixtures
 for path in expected_fixtures:
     assert (root / path).is_file(), f'Missing private fixture: {path}'
 resource_phases = re.findall(r'isa = PBXResourcesBuildPhase;.*?files = \((.*?)\);', project)
-assert len(resource_phases) == 2
+assert len(resource_phases) == 3
+assert not re.findall(r'[A-F0-9]{24}', resource_phases[2])
 assert not re.findall(r'[A-F0-9]{24}', resource_phases[0]), 'Samples must not ship in the application'
 assert {resource_refs[build_refs[ref]] for ref in re.findall(r'[A-F0-9]{24}', resource_phases[1])} == expected_fixtures
 assert project.count('isa = XCRemoteSwiftPackageReference;') == 1
@@ -54,7 +56,7 @@ assert info['UIBackgroundModes'] == ['audio']
 assert info['UIApplicationSceneManifest']['UIApplicationSupportsMultipleScenes'] is False
 assert not any('UsageDescription' in key for key in info), 'Unexpected privacy permission'
 scheme = ET.parse(root / 'M0Probe.xcodeproj/xcshareddata/xcschemes/M0Probe.xcscheme')
-assert len(scheme.findall('.//TestableReference')) == 1
+assert len(scheme.findall('.//TestableReference')) == 2
 for ref in scheme.findall('.//BuildableReference'):
     assert ref.attrib['BlueprintIdentifier'] in objects
 for relative in actual | {'Package.swift', 'App/Info.plist', 'README.md'}:
