@@ -22,7 +22,7 @@ final class LibraryUITests: XCTestCase {
             // XCTest reports an invalid hit point for this visible SwiftUI toolbar item.
             menu.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             app.buttons[type].tap()
-            XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 15), app.debugDescription)
+            XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "取消"])).firstMatch.waitForExistence(timeout: 15), app.debugDescription)
         }
 
         func choose(_ filename: String) {
@@ -36,7 +36,7 @@ final class LibraryUITests: XCTestCase {
             let file = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", filename)).firstMatch
             XCTAssertTrue(file.waitForExistence(timeout: 15), app.debugDescription)
             file.tap()
-            let open = app.buttons["Open"]
+            let open = app.buttons.matching(NSPredicate(format: "label IN %@", ["Open", "打开"])).firstMatch
             if open.exists { open.tap() }
         }
 
@@ -47,7 +47,7 @@ final class LibraryUITests: XCTestCase {
 
         XCTContext.runActivity(named: "Import cancel and duplicate via system Files") { _ in
             openPicker("MP3 / MP4")
-            app.buttons["Cancel"].tap()
+            app.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "取消"])).firstMatch.tap()
             XCTAssertTrue(app.staticTexts["导入 MP3、MP4 或 PDF 开始学习"].waitForExistence(timeout: 5))
             openPicker("MP3 / MP4")
             choose("englishpod_C0010pb")
