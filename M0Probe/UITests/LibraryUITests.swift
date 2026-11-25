@@ -7,13 +7,13 @@ final class LibraryUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
-        defer {
+        addTeardownBlock {
             let image = XCTAttachment(screenshot: app.screenshot())
             image.lifetime = .keepAlways
-            add(image)
+            self.add(image)
             let tree = XCTAttachment(string: app.debugDescription)
             tree.lifetime = .keepAlways
-            add(tree)
+            self.add(tree)
         }
 
         func openPicker(_ type: String, attach: Bool = false) {
@@ -69,9 +69,9 @@ final class LibraryUITests: XCTestCase {
             XCTAssertTrue(app.buttons["播放"].exists)
             let seeked = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in position() > 100 }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [seeked], timeout: 10), .completed)
-            app.switches["盲听"].tap()
-            XCTAssertTrue(app.staticTexts["盲听中"].exists)
-            app.switches["盲听"].tap()
+            app.switches["盲听"].coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+            XCTAssertTrue(app.staticTexts["盲听中"].waitForExistence(timeout: 10), app.debugDescription)
+            app.switches["盲听"].coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
             XCTAssertTrue(app.buttons["播放"].exists)
         }
 
