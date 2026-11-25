@@ -38,6 +38,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p build
           cp App/Info.plist build/UI-Info.plist
           /usr/libexec/PlistBuddy -c "Add :UIFileSharingEnabled bool true" build/UI-Info.plist
           /usr/libexec/PlistBuddy -c "Add :LSSupportsOpeningDocumentsInPlace bool true" build/UI-Info.plist
