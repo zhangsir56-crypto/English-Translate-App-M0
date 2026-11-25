@@ -44,6 +44,9 @@ struct LearningView: View {
                                 lesson.pdfPage = page
                                 persist()
                             }
+                            .accessibilityElement(children: .contain)
+                            .accessibilityIdentifier("lessonPDF")
+                            .accessibilityValue(String(lesson.pdfPage))
                             .opacity(reader == 1 ? 1 : 0)
                             .allowsHitTesting(reader == 1)
                             .accessibilityHidden(reader != 1)

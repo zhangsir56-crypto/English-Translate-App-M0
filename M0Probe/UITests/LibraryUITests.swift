@@ -33,11 +33,15 @@ final class LibraryUITests: XCTestCase {
             if local.waitForExistence(timeout: 5) { local.tap() }
             let folder = app.descendants(matching: .any)["M0Probe"].firstMatch
             if folder.waitForExistence(timeout: 5) { folder.tap() }
-            let file = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", filename)).firstMatch
+            let file = app.cells.matching(NSPredicate(format: "label BEGINSWITH %@", filename)).firstMatch
             XCTAssertTrue(file.waitForExistence(timeout: 15), app.debugDescription)
-            file.tap()
+            file.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
             let open = app.buttons.matching(NSPredicate(format: "label IN %@", ["Open", "打开"])).firstMatch
             if open.exists { open.tap() }
+            let closed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                !app.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "取消"])).firstMatch.exists
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 15), .completed, app.debugDescription)
         }
 
         func position() -> Int {
