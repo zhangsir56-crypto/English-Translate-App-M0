@@ -17,7 +17,10 @@ final class LibraryUITests: XCTestCase {
         }
 
         func openPicker(_ type: String, attach: Bool = false) {
-            app.buttons[attach ? "关联文件" : "导入"].tap()
+            let menu = app.buttons[attach ? "关联文件" : "导入"]
+            XCTAssertTrue(menu.waitForExistence(timeout: 10))
+            // XCTest reports an invalid hit point for this visible SwiftUI toolbar item.
+            menu.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             app.buttons[type].tap()
             XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 15), app.debugDescription)
         }
@@ -64,7 +67,8 @@ final class LibraryUITests: XCTestCase {
             app.buttons["暂停"].tap()
             app.sliders["playbackSlider"].adjust(toNormalizedSliderPosition: 0.2)
             XCTAssertTrue(app.buttons["播放"].exists)
-            XCTAssertGreaterThan(position(), 100)
+            let seeked = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in position() > 100 }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [seeked], timeout: 10), .completed)
             app.switches["盲听"].tap()
             XCTAssertTrue(app.staticTexts["盲听中"].exists)
             app.switches["盲听"].tap()
