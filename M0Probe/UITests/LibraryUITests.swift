@@ -51,7 +51,11 @@ final class LibraryUITests: XCTestCase {
                 self.add(tree)
             }
             capture("before tap")
-            file.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
+            if trace {
+                file.tap()
+            } else {
+                file.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
+            }
             let open = app.buttons.matching(NSPredicate(format: "label IN %@", ["Open", "打开"])).firstMatch
             capture("after tap")
             let cancel = app.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "取消"])).firstMatch
