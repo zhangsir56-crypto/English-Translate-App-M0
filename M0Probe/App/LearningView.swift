@@ -1,6 +1,7 @@
 import SwiftUI
 import SwiftData
 import AVFoundation
+import OSLog
 import PDFKit
 import UniformTypeIdentifiers
 
@@ -99,6 +100,13 @@ struct LearningView: View {
         .onChange(of: scenePhase) { _, value in if value != .active { persist() } }
         .onDisappear { persist(); playback.pause() }
         .fileImporter(isPresented: $importing, allowedContentTypes: importMedia ? [.mp3, .mpeg4Movie] : [.pdf]) { result in
+            if ProcessInfo.processInfo.arguments.contains("-M1PDFDiagnostic") {
+                let log = Logger(subsystem: "local.englishlearning.M0Probe", category: "PDFDiagnostic")
+                switch result {
+                case .success: log.notice("fileImporter success")
+                case .failure: log.notice("fileImporter failure")
+                }
+            }
             switch result {
             case .failure(let failure): error = failure.localizedDescription
             case .success(let source): attachFile(source)
@@ -170,6 +178,9 @@ struct LearningView: View {
                 lesson.pdfPage = 0
                 try context.save()
                 pending = nil
+                if ProcessInfo.processInfo.arguments.contains("-M1PDFDiagnostic") {
+                    Logger(subsystem: "local.englishlearning.M0Probe", category: "PDFDiagnostic").notice("PDF parsed and association saved")
+                }
                 document = pdf
                 reader = 1
                 if let old { try FileManager.default.removeItem(at: LessonFiles.url(old)) }

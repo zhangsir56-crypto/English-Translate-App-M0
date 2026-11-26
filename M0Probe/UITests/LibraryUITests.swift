@@ -2,10 +2,17 @@ import XCTest
 
 final class LibraryUITests: XCTestCase {
     @MainActor
-    func testCourseLearningPaths() throws {
+    func testCourseLearningPaths() throws { try verifyPaths(pdfOnly: false) }
+
+    @MainActor
+    func testPDFAttachment() throws { try verifyPaths(pdfOnly: true) }
+
+    @MainActor
+    private func verifyPaths(pdfOnly: Bool) throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        if pdfOnly { app.launchArguments.append("-M1PDFDiagnostic") }
         app.launch()
         addTeardownBlock {
             let image = XCTAttachment(screenshot: app.screenshot())
@@ -35,9 +42,24 @@ final class LibraryUITests: XCTestCase {
             if folder.waitForExistence(timeout: 5) { folder.tap() }
             let file = app.cells.matching(NSPredicate(format: "label BEGINSWITH %@", filename)).firstMatch
             XCTAssertTrue(file.waitForExistence(timeout: 15), app.debugDescription)
+            let trace = pdfOnly && filename == "010 - Driving Sales"
+            func capture(_ stage: String) {
+                guard trace else { return }
+                let tree = XCTAttachment(string: app.debugDescription)
+                tree.name = "PDF " + stage
+                tree.lifetime = .keepAlways
+                self.add(tree)
+            }
+            capture("before tap")
             file.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
             let open = app.buttons.matching(NSPredicate(format: "label IN %@", ["Open", "打开"])).firstMatch
-            if open.exists { open.tap() }
+            capture("after tap")
+            let cancel = app.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "取消"])).firstMatch
+            let outcome = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                !cancel.exists || (open.exists && open.isHittable && open.isEnabled)
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [outcome], timeout: 15), .completed, app.debugDescription)
+            if cancel.exists && open.exists && open.isHittable && open.isEnabled { open.tap() }
             let closed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                 !app.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "取消"])).firstMatch.exists
             }, object: nil)
@@ -47,6 +69,16 @@ final class LibraryUITests: XCTestCase {
         func position() -> Int {
             let label = app.staticTexts["playbackPosition"].label
             return Int(label.components(separatedBy: " / ")[0]) ?? -1
+        }
+
+        if pdfOnly {
+            openPicker("MP3 / MP4")
+            choose("englishpod_C0010pb")
+            XCTAssertTrue(app.buttons["播放"].waitForExistence(timeout: 30))
+            openPicker("关联 PDF", attach: true)
+            choose("010 - Driving Sales")
+            XCTAssertTrue(app.descendants(matching: .any)["lessonPDF"].firstMatch.waitForExistence(timeout: 20), app.debugDescription)
+            return
         }
 
         XCTContext.runActivity(named: "Import cancel and duplicate via system Files") { _ in
