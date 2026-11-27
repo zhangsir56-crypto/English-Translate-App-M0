@@ -133,7 +133,7 @@ struct LearningView: View {
             }
             Picker("倍速", selection: $playback.rate) {
                 ForEach([Float(0.5), 0.75, 1, 1.25, 1.5], id: \.self) { rate in
-                    Text("\(rate, specifier: "%.2g")倍").tag(rate)
+                    Text("\(rate, specifier: "%.3g")倍").tag(rate)
                 }
             }.pickerStyle(.segmented)
         }

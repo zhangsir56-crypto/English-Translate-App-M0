@@ -33,7 +33,12 @@ for path in expected_fixtures:
 resource_phases = re.findall(r'isa = PBXResourcesBuildPhase;.*?files = \((.*?)\);', project)
 assert len(resource_phases) == 3
 assert not re.findall(r'[A-F0-9]{24}', resource_phases[2])
-assert not re.findall(r'[A-F0-9]{24}', resource_phases[0]), 'Samples must not ship in the application'
+icon_ref = re.search(r'([A-F0-9]{24}) = \{ isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = App/Assets\.xcassets;', project)[1]
+assert [build_refs[ref] for ref in re.findall(r'[A-F0-9]{24}', resource_phases[0])] == [icon_ref], 'Only the icon catalog may ship as an app resource'
+icon_dir = root / 'App/Assets.xcassets/AppIcon.appiconset'
+icon = json.loads((icon_dir / 'Contents.json').read_text())['images'][0]
+png = (icon_dir / icon['filename']).read_bytes()
+assert png[:8] == bytes.fromhex('89504e470d0a1a0a') and png[16:26] == bytes.fromhex('00000400000004000802')
 assert {resource_refs[build_refs[ref]] for ref in re.findall(r'[A-F0-9]{24}', resource_phases[1])} == expected_fixtures
 assert project.count('isa = XCRemoteSwiftPackageReference;') == 1
 assert 'kind = exactVersion; version = 1.2.4;' in project

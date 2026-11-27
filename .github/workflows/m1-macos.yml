@@ -50,7 +50,7 @@ jobs:
           DEVICE=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for runtime, ds in json.load(sys.stdin)["devices"].items() for d in ds if "iOS-18-5" in runtime and d["name"] == "iPhone 16"))')
           xcrun simctl bootstatus "$DEVICE" -b
           xcrun simctl install "$DEVICE" build/ui/Build/Products/Debug-iphonesimulator/M0Probe.app
-          CONTAINER=$(xcrun simctl get_app_container "$DEVICE" local.englishlearning.M0Probe data)
+          CONTAINER=$(xcrun simctl get_app_container "$DEVICE" com.irvinbrooks.englishtranslate data)
           mkdir -p "$CONTAINER/Documents"
           cp Fixtures/englishpod_C0010pb.mp3 "$CONTAINER/Documents/"
           cp 'Fixtures/010 - Driving Sales.pdf' "$CONTAINER/Documents/"

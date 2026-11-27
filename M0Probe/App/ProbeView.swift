@@ -157,7 +157,7 @@ struct ProbeView: View {
                 Button(playback.isPlaying ? "暂停" : "播放") { playback.toggle() }
                 Button("前进15秒") { playback.seek(to: playback.position + 15) }
                 Picker("倍速", selection: $playback.rate) {
-                    ForEach([Float(0.5), 0.75, 1, 1.25, 1.5], id: \.self) { rate in Text("\(rate, specifier: "%.2g")倍").tag(rate) }
+                    ForEach([Float(0.5), 0.75, 1, 1.25, 1.5], id: \.self) { rate in Text("\(rate, specifier: "%.3g")倍").tag(rate) }
                 }
             }.font(.callout)
         }
