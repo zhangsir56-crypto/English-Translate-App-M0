@@ -4,9 +4,12 @@ import PDFKit
 import AVFoundation
 
 struct CaptionReader: UIViewRepresentable {
+    let captions: [Caption]
     let active: Int?
-    let onQuery: (String) -> Void
-    let onSelection: (String) -> Void
+    var followsPlayback = false
+    var onManualScroll: (() -> Void)?
+    var onQuery: ((String) -> Void)?
+    var onSelection: ((String) -> Void)?
     let onSeek: (Double) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -16,7 +19,8 @@ struct CaptionReader: UIViewRepresentable {
         view.isSelectable = true
         view.adjustsFontForContentSizeCategory = true
         view.delegate = context.coordinator
-        view.accessibilityLabel = "测试字幕，可长按选文或点句定位"
+        view.font = .preferredFont(forTextStyle: .body)
+        view.accessibilityLabel = "字幕，可长按选文或点句定位"
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap(_:)))
         tap.cancelsTouchesInView = false
         view.addGestureRecognizer(tap)
@@ -25,51 +29,80 @@ struct CaptionReader: UIViewRepresentable {
 
     func updateUIView(_ view: UITextView, context: Context) {
         context.coordinator.parent = self
-        // 选文期间保留系统选区，不跟随播放重绘。
-        guard view.selectedRange.length == 0 else { return }
-        let text = NSMutableAttributedString()
-        var ranges: [NSRange] = []
-        for (index, caption) in Timeline.fixture.enumerated() {
-            let range = NSRange(location: text.length, length: (caption.text as NSString).length)
-            ranges.append(range)
-            let highlighted = index == active
-            text.append(NSAttributedString(string: caption.text + "\n\n", attributes: [
-                .font: UIFont.preferredFont(forTextStyle: highlighted ? .headline : .body),
-                .foregroundColor: UIColor.label,
-                .backgroundColor: highlighted ? UIColor.systemYellow.withAlphaComponent(0.4) : UIColor.clear,
-                .underlineStyle: highlighted ? NSUnderlineStyle.single.rawValue : 0
-            ]))
-        }
-        context.coordinator.ranges = ranges
-        let offset = view.contentOffset
-        view.attributedText = text
-        view.setContentOffset(offset, animated: false)
+        context.coordinator.render(view)
     }
 
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: CaptionReader
-        var ranges: [NSRange] = []
+        private var ranges: [NSRange] = []
+        private var renderedCaptions: [Caption] = []
+        private var highlighted: Int?
+        private var wasFollowing = false
         private var lastSelection = ""
         init(_ parent: CaptionReader) { self.parent = parent }
+
+        func render(_ view: UITextView) {
+            if renderedCaptions != parent.captions {
+                renderedCaptions = parent.captions
+                highlighted = nil
+                let text = NSMutableString(capacity: 0)
+                ranges = renderedCaptions.map { caption in
+                    let range = NSRange(location: text.length, length: (caption.text as NSString).length)
+                    text.append(caption.text + "\n\n")
+                    return range
+                }
+                view.text = text as String
+            }
+            guard view.selectedRange.length == 0 else { return }
+            let changed = highlighted != parent.active
+            if changed {
+                if let highlighted {
+                    view.textStorage.removeAttribute(.backgroundColor, range: ranges[highlighted])
+                    view.textStorage.removeAttribute(.underlineStyle, range: ranges[highlighted])
+                }
+                highlighted = parent.active
+                if let highlighted {
+                    view.textStorage.addAttributes([
+                        .backgroundColor: UIColor.systemYellow.withAlphaComponent(0.4),
+                        .underlineStyle: NSUnderlineStyle.single.rawValue
+                    ], range: ranges[highlighted])
+                }
+            }
+            if parent.followsPlayback, changed || !wasFollowing {
+                DispatchQueue.main.async { [weak self, weak view] in
+                    guard let self, let view, self.parent.followsPlayback,
+                          view.selectedRange.length == 0, !view.isDragging,
+                          let highlighted = self.highlighted else { return }
+                    view.scrollRangeToVisible(self.ranges[highlighted])
+                }
+            }
+            wasFollowing = parent.followsPlayback
+        }
+
+        func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+            parent.onManualScroll?()
+        }
         func textViewDidChangeSelection(_ textView: UITextView) {
             let range = textView.selectedRange
             guard range.location != NSNotFound, NSMaxRange(range) <= (textView.text as NSString).length else { return }
             let selected = (textView.text as NSString).substring(with: range)
             guard selected != lastSelection else { return }
             lastSelection = selected
-            parent.onSelection(selected)
+            parent.onSelection?(selected)
+            if selected.isEmpty { render(textView) }
         }
         func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
-            guard range.length > 0, NSMaxRange(range) <= (textView.text as NSString).length else { return nil }
+            guard parent.onQuery != nil, range.length > 0,
+                  NSMaxRange(range) <= (textView.text as NSString).length else { return nil }
             let selected = (textView.text as NSString).substring(with: range)
-            return UIMenu(children: suggestedActions + [UIAction(title: "查询所选内容（验证）") { [weak self] _ in self?.parent.onQuery(selected) }])
+            return UIMenu(children: suggestedActions + [UIAction(title: "查询所选内容（验证）") { [weak self] _ in self?.parent.onQuery?(selected) }])
         }
         @objc func tap(_ recognizer: UITapGestureRecognizer) {
             guard let view = recognizer.view as? UITextView, view.selectedRange.length == 0,
                   let point = view.closestPosition(to: recognizer.location(in: view)) else { return }
             let offset = view.offset(from: view.beginningOfDocument, to: point)
             if let index = ranges.firstIndex(where: { NSLocationInRange(offset, $0) }) {
-                parent.onSeek(Timeline.fixture[index].start)
+                parent.onSeek(renderedCaptions[index].start)
             }
         }
     }

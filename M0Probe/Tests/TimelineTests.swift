@@ -20,6 +20,31 @@ final class TimelineTests: XCTestCase {
         }
         XCTAssertNil(Timeline.activeIndex(at: 0, captions: []))
     }
+    func testSavedTranscriptDecodesMillisecondsAndFollowsMediaTime() throws {
+        let data = Data(#"{"mediaSHA256":"abc","captions":[{"text":"First.","startMs":1470,"endMs":3510},{"text":"Next.","startMs":4100,"endMs":5500}]}"#.utf8)
+        let captions = try SavedTranscript.decode(data, fingerprint: "abc", duration: 8)
+        XCTAssertEqual(captions, [Caption(start: 1.47, end: 3.51, text: "First."), Caption(start: 4.1, end: 5.5, text: "Next.")])
+        for (position, index) in [(0.0, 0), (4.099, 0), (4.1, 1), (7.9, 1), (1.47, 0)] {
+            XCTAssertEqual(Timeline.activeIndex(at: position, captions: captions, duration: 8), index)
+        }
+        XCTAssertNil(Timeline.activeIndex(at: 8, captions: captions, duration: 8))
+        XCTAssertThrowsError(try SavedTranscript.decode(data, fingerprint: "different", duration: 8))
+        XCTAssertThrowsError(try SavedTranscript.decode(data, fingerprint: "abc", duration: 5))
+    }
+
+    func testSavedTranscriptRejectsIncompleteOrInvalidRows() {
+        for rows in [
+            "[]",
+            #"[{"text":"Missing end","startMs":0}]"#,
+            #"[{"text":" ","startMs":0,"endMs":1000}]"#,
+            #"[{"text":"Backwards","startMs":1000,"endMs":900}]"#,
+            #"[{"text":"First","startMs":0,"endMs":1000},{"text":"Overlap","startMs":500,"endMs":1500}]"#
+        ] {
+            let data = Data(#"{"mediaSHA256":"abc","captions":\#(rows)}"#.utf8)
+            XCTAssertThrowsError(try SavedTranscript.decode(data, fingerprint: "abc", duration: 8), rows)
+        }
+    }
+
     func testSeekClampsBothEndsAndInvalidInputs() {
         XCTAssertEqual(Timeline.clamped(3 - 15, duration: 20), 0)
         XCTAssertEqual(Timeline.clamped(18 + 15, duration: 20), 20)

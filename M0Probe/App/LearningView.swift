@@ -19,7 +19,21 @@ struct LearningView: View {
     @State private var slider = 0.0
     @State private var importing = false
     @State private var busy = false
-    @State private var importMedia = false
+    @State private var attachment = Attachment.pdf
+    @State private var captions: [Caption] = []
+    @State private var followsCaption = true
+
+    private enum Attachment {
+        case media, pdf, transcript
+
+        var contentTypes: [UTType] {
+            switch self {
+            case .media: return [.mp3, .mpeg4Movie]
+            case .pdf: return [.pdf]
+            case .transcript: return [.json]
+            }
+        }
+    }
     @State private var error: String?
     @State private var loaded = false
 
@@ -52,13 +66,13 @@ struct LearningView: View {
                             .allowsHitTesting(reader == 1)
                             .accessibilityHidden(reader != 1)
                         } else if reader == 1 { Text("通过右上角菜单关联 PDF") }
-                        if reader == 0 { Text("课程转写将在 M2 接入").foregroundStyle(.secondary) }
+                        if reader == 0 { transcriptReader }
                     }
                 }
                 .opacity(blind ? 0 : 1).allowsHitTesting(!blind).accessibilityHidden(blind)
                 if blind { Text("盲听中").foregroundStyle(.secondary) }
             }.frame(maxHeight: .infinity)
-            if busy { ProgressView("正在导入 PDF…") }
+            if busy { ProgressView("正在导入文件…") }
         }
         .padding()
         .navigationTitle(lesson.title)
@@ -67,9 +81,14 @@ struct LearningView: View {
         .toolbar {
             Menu("关联文件") {
                 if lesson.mediaPath == nil {
-                    Button("关联 MP3 / MP4") { importMedia = true; importing = true }
+                    Button("关联 MP3 / MP4") { attachment = .media; importing = true }
+                } else {
+                    Button(lesson.transcriptData == nil ? "导入字幕" : "替换字幕") {
+                        attachment = .transcript
+                        importing = true
+                    }
                 }
-                Button(lesson.pdfPath == nil ? "关联 PDF" : "替换 PDF") { importMedia = false; importing = true }
+                Button(lesson.pdfPath == nil ? "关联 PDF" : "替换 PDF") { attachment = .pdf; importing = true }
             }.disabled(busy)
         }
         .task {
@@ -80,6 +99,12 @@ struct LearningView: View {
                 playback.load(LessonFiles.url(path), duration: lesson.duration)
                 playback.setTitle(lesson.title)
                 playback.seek(to: lesson.position)
+            }
+            if let data = lesson.transcriptData, let fingerprint = lesson.mediaFingerprint {
+                do {
+                    captions = try SavedTranscript.decode(data, fingerprint: fingerprint, duration: lesson.duration)
+                    reader = 0
+                } catch { self.error = error.localizedDescription }
             }
             if let path = lesson.pdfPath {
                 document = PDFDocument(url: LessonFiles.url(path))
@@ -99,7 +124,7 @@ struct LearningView: View {
         }
         .onChange(of: scenePhase) { _, value in if value != .active { persist() } }
         .onDisappear { persist(); playback.pause() }
-        .fileImporter(isPresented: $importing, allowedContentTypes: importMedia ? [.mp3, .mpeg4Movie] : [.pdf]) { result in
+        .fileImporter(isPresented: $importing, allowedContentTypes: attachment.contentTypes) { result in
             if ProcessInfo.processInfo.arguments.contains("-M1PDFDiagnostic") {
                 let log = Logger(subsystem: "local.englishlearning.M0Probe", category: "PDFDiagnostic")
                 switch result {
@@ -109,7 +134,9 @@ struct LearningView: View {
             }
             switch result {
             case .failure(let failure): error = failure.localizedDescription
-            case .success(let source): attachFile(source)
+            case .success(let source):
+                if attachment == .transcript { importTranscript(source) }
+                else { attachFile(source) }
             }
         }
         .alert("操作未完成", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
@@ -118,6 +145,28 @@ struct LearningView: View {
     }
 
     @State private var lastSavedPosition = 0.0
+
+    @ViewBuilder
+    private var transcriptReader: some View {
+        if captions.isEmpty {
+            Text(lesson.mediaPath == nil ? "先关联 MP3 或 MP4" : "通过右上角菜单导入已保存的字幕")
+                .foregroundStyle(.secondary)
+        } else {
+            let active = Timeline.activeIndex(at: dragging ? slider : playback.position, captions: captions, duration: lesson.duration)
+            VStack {
+                if !followsCaption, active != nil {
+                    Button("回到当前句") { followsCaption = true }
+                }
+                CaptionReader(
+                    captions: captions, active: active, followsPlayback: followsCaption && !blind,
+                    onManualScroll: { followsCaption = false }, onSeek: { time in
+                        followsCaption = true
+                        playback.seek(to: time)
+                    }
+                )
+            }
+        }
+    }
 
     private var controls: some View {
         VStack {
@@ -144,9 +193,34 @@ struct LearningView: View {
         catch { self.error = "进度保存失败：\(error.localizedDescription)" }
     }
 
+    private func importTranscript(_ source: URL) {
+        guard let fingerprint = lesson.mediaFingerprint else { return }
+        let duration = lesson.duration
+        busy = true
+        Task { @MainActor in
+            defer { busy = false }
+            do {
+                let (data, decoded) = try await Task.detached(priority: .userInitiated) {
+                    let access = source.startAccessingSecurityScopedResource()
+                    defer { if access { source.stopAccessingSecurityScopedResource() } }
+                    let file = try FileHandle(forReadingFrom: source)
+                    defer { try? file.close() }
+                    let data = try file.read(upToCount: SavedTranscript.maximumBytes + 1) ?? Data()
+                    return (data, try SavedTranscript.decode(data, fingerprint: fingerprint, duration: duration))
+                }.value
+                lesson.transcriptData = data
+                do { try context.save() }
+                catch { context.rollback(); throw error }
+                captions = decoded
+                followsCaption = true
+                reader = 0
+            } catch { self.error = "字幕未导入：\(error.localizedDescription)" }
+        }
+    }
+
     private func attachFile(_ source: URL) {
         busy = true
-        let isMedia = importMedia
+        let isMedia = attachment == .media
         Task { @MainActor in
             defer { busy = false }
             var pending: URL?

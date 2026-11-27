@@ -12,11 +12,14 @@ final class LessonTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         let configuration = ModelConfiguration(url: directory.appendingPathComponent("test.store"))
         let id: UUID
+        let transcript = Data(#"{"mediaSHA256":"abc","captions":[{"text":"First.","startMs":1470,"endMs":3510}]}"#.utf8)
         do {
             let container = try ModelContainer(for: Lesson.self, configurations: configuration)
             let lesson = Lesson(title: "课程一")
             lesson.mediaPath = "sample.mp3"
             lesson.mediaFingerprint = "abc"
+            lesson.duration = 985
+            lesson.transcriptData = transcript
             lesson.position = 915
             lesson.pdfPage = 7
             id = lesson.id
@@ -30,6 +33,8 @@ final class LessonTests: XCTestCase {
         XCTAssertEqual(lesson.position, 915)
         XCTAssertEqual(lesson.pdfPage, 7)
         XCTAssertEqual(lesson.mediaPath, "sample.mp3")
+        XCTAssertEqual(lesson.transcriptData, transcript)
+        XCTAssertEqual(try SavedTranscript.decode(transcript, fingerprint: "abc", duration: lesson.duration).first?.start, 1.47)
     }
 
     func testRecoveryKeepsReferencedFilesAndRemovesOrphans() throws {

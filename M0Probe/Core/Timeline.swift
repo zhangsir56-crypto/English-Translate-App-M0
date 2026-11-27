@@ -1,9 +1,52 @@
 import Foundation
 
-struct Caption: Equatable {
+struct Caption: Equatable, Sendable {
     let start: Double
     let end: Double
     let text: String
+}
+
+struct SavedTranscript: Decodable {
+    private struct Row: Decodable {
+        let text: String
+        let startMs: Int
+        let endMs: Int
+    }
+
+    private let mediaSHA256: String
+    private let captions: [Row]
+    static let maximumBytes = 2 * 1024 * 1024
+
+    enum ImportError: LocalizedError {
+        case format, wrongMedia, invalidTimeline, tooLarge
+
+        var errorDescription: String? {
+            switch self {
+            case .format: return "无法读取字幕 JSON，请选择已保存的课程转写文件。"
+            case .wrongMedia: return "字幕与这门课程的音频或视频不匹配。"
+            case .invalidTimeline: return "字幕为空，或时间戳重叠、倒序或超出媒体时长。"
+            case .tooLarge: return "已保存的字幕文件超过 2 MB。"
+            }
+        }
+    }
+
+    static func decode(_ data: Data, fingerprint: String, duration: Double) throws -> [Caption] {
+        guard data.count <= maximumBytes else { throw ImportError.tooLarge }
+        guard let transcript = try? JSONDecoder().decode(Self.self, from: data) else { throw ImportError.format }
+        guard transcript.mediaSHA256 == fingerprint else { throw ImportError.wrongMedia }
+        guard duration.isFinite, duration > 0, !transcript.captions.isEmpty else { throw ImportError.invalidTimeline }
+
+        var previousEnd = 0
+        return try transcript.captions.map { row in
+            let end = Double(row.endMs) / 1000
+            let text = row.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard row.startMs >= previousEnd, row.endMs > row.startMs, end <= duration, !text.isEmpty else {
+                throw ImportError.invalidTimeline
+            }
+            previousEnd = row.endMs
+            return Caption(start: Double(row.startMs) / 1000, end: end, text: text)
+        }
+    }
 }
 
 enum Timeline {
@@ -14,8 +57,8 @@ enum Timeline {
         Caption(start: 8, end: 12, text: "Playback remains paused after closing the card.")
     ]
 
-    static func activeIndex(at time: Double, captions: [Caption]) -> Int? {
-        guard time.isFinite, time >= 0, !captions.isEmpty else { return nil }
+    static func activeIndex(at time: Double, captions: [Caption], duration: Double = .infinity) -> Int? {
+        guard time.isFinite, time >= 0, time < duration, !captions.isEmpty else { return nil }
         return captions.lastIndex { $0.start <= time } ?? captions.startIndex
     }
 

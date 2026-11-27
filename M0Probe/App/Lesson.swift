@@ -10,6 +10,7 @@ final class Lesson {
     var mediaFingerprint: String?
     var pdfPath: String?
     var pdfFingerprint: String?
+    var transcriptData: Data?
     var duration: Double
     var hasVideo: Bool
     var position: Double

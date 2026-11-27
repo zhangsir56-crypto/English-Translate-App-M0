@@ -50,7 +50,7 @@ struct ProbeView: View {
                     Text("PDF").tag(1)
                 }.pickerStyle(.segmented)
                 ZStack {
-                    CaptionReader(active: mediaURL == nil ? nil : Timeline.activeIndex(at: playback.position, captions: Timeline.fixture), onQuery: openQuery, onSelection: { captionSelection = $0 }, onSeek: playback.seek)
+                    CaptionReader(captions: Timeline.fixture, active: mediaURL == nil ? nil : Timeline.activeIndex(at: playback.position, captions: Timeline.fixture), onQuery: openQuery, onSelection: { captionSelection = $0 }, onSeek: playback.seek)
                         .id(mediaURL)
                         .opacity(page == 0 ? 1 : 0).allowsHitTesting(page == 0).accessibilityHidden(page != 0)
                     if let pdf {
