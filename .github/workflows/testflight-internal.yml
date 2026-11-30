@@ -1,9 +1,6 @@
 name: TestFlight internal upload
 'on':
   workflow_dispatch:
-  push:
-    branches: [codex/m1-cloud]
-    paths: ['.github/workflows/testflight-internal.yml']
 
 permissions:
   contents: read
@@ -14,11 +11,7 @@ concurrency:
 
 jobs:
   upload:
-    if: >-
-      github.ref == 'refs/heads/codex/m1-cloud' &&
-      github.event_name == 'push' &&
-      github.event.before == '4029098f57f2dc2f8ca4d62cf8f782bfbcb56fd8' &&
-      github.event.head_commit.message == 'Upload verified caption fix as TestFlight build 3'
+    if: github.ref == 'refs/heads/codex/m1-cloud'
     runs-on: macos-26
     timeout-minutes: 30
     environment: testflight
