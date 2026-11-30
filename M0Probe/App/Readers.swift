@@ -70,6 +70,14 @@ struct CaptionReader: UIViewRepresentable {
                 }
                 view.textStorage.endEditing()
             }
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-M2DragProbe") {
+                let drawn = ranges.indices.filter {
+                    view.textStorage.attribute(.backgroundColor, at: ranges[$0].location, effectiveRange: nil) != nil
+                }
+                view.accessibilityIdentifier = "cue-\(parent.active ?? -1)-drawn-" + drawn.map { String($0) }.joined(separator: ",")
+            }
+            #endif
             let canFollow = parent.followsPlayback && view.selectedRange.length == 0
             if canFollow, changed || !wasFollowing {
                 DispatchQueue.main.async { [weak self, weak view] in
