@@ -53,30 +53,34 @@ struct CaptionReader: UIViewRepresentable {
                 }
                 view.text = text as String
             }
-            guard view.selectedRange.length == 0 else { return }
             let changed = highlighted != parent.active
             if changed {
-                if let highlighted {
-                    view.textStorage.removeAttribute(.backgroundColor, range: ranges[highlighted])
-                    view.textStorage.removeAttribute(.underlineStyle, range: ranges[highlighted])
-                }
+                let previous = highlighted
                 highlighted = parent.active
+                view.textStorage.beginEditing()
+                if let previous {
+                    view.textStorage.removeAttribute(.backgroundColor, range: ranges[previous])
+                    view.textStorage.removeAttribute(.underlineStyle, range: ranges[previous])
+                }
                 if let highlighted {
                     view.textStorage.addAttributes([
                         .backgroundColor: UIColor.systemYellow.withAlphaComponent(0.4),
                         .underlineStyle: NSUnderlineStyle.single.rawValue
                     ], range: ranges[highlighted])
                 }
+                view.textStorage.endEditing()
             }
-            if parent.followsPlayback, changed || !wasFollowing {
+            let canFollow = parent.followsPlayback && view.selectedRange.length == 0
+            if canFollow, changed || !wasFollowing {
                 DispatchQueue.main.async { [weak self, weak view] in
                     guard let self, let view, self.parent.followsPlayback,
                           view.selectedRange.length == 0, !view.isDragging,
-                          let highlighted = self.highlighted else { return }
-                    view.scrollRangeToVisible(self.ranges[highlighted])
+                          let active = self.parent.active,
+                          self.ranges.indices.contains(active) else { return }
+                    view.scrollRangeToVisible(self.ranges[active])
                 }
             }
-            wasFollowing = parent.followsPlayback
+            wasFollowing = canFollow
         }
 
         func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
@@ -90,6 +94,7 @@ struct CaptionReader: UIViewRepresentable {
             lastSelection = selected
             parent.onSelection?(selected)
             if selected.isEmpty { render(textView) }
+            else { wasFollowing = false }
         }
         func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
             guard parent.onQuery != nil, range.length > 0,

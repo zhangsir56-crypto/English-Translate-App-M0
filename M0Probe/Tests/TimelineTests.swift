@@ -2,6 +2,7 @@ import XCTest
 #if SWIFT_PACKAGE
 @testable import M0ProbeCore
 #else
+import UIKit
 @testable import M0Probe
 #endif
 
@@ -44,6 +45,40 @@ final class TimelineTests: XCTestCase {
             XCTAssertThrowsError(try SavedTranscript.decode(data, fingerprint: "abc", duration: 8), rows)
         }
     }
+
+    #if !SWIFT_PACKAGE
+    @MainActor
+    func testCaptionHighlightAdvancesAfterSeekWhileSelectionPausesScrolling() {
+        let captions = [
+            Caption(start: 0.5, end: 1.5, text: "First"),
+            Caption(start: 2, end: 3, text: "Seek target"),
+            Caption(start: 3, end: 4, text: "Next")
+        ]
+        let view = UITextView()
+        view.isEditable = false
+        view.isSelectable = true
+        let coordinator = CaptionReader.Coordinator(CaptionReader(
+            captions: captions, active: Timeline.activeIndex(at: 2, captions: captions), onSeek: { _ in }
+        ))
+        coordinator.render(view)
+
+        let targetOffset = ("First\n\n" as NSString).length
+        let nextOffset = ("First\n\nSeek target\n\n" as NSString).length
+        XCTAssertNotNil(view.textStorage.attribute(.backgroundColor, at: targetOffset, effectiveRange: nil))
+        let selection = NSRange(location: targetOffset, length: 4)
+        view.selectedRange = selection
+        XCTAssertEqual(view.selectedRange, selection)
+
+        coordinator.parent = CaptionReader(
+            captions: captions, active: Timeline.activeIndex(at: 3, captions: captions), onSeek: { _ in }
+        )
+        coordinator.render(view)
+
+        XCTAssertEqual(view.selectedRange, selection)
+        XCTAssertNil(view.textStorage.attribute(.backgroundColor, at: targetOffset, effectiveRange: nil))
+        XCTAssertNotNil(view.textStorage.attribute(.backgroundColor, at: nextOffset, effectiveRange: nil))
+    }
+    #endif
 
     func testSeekClampsBothEndsAndInvalidInputs() {
         XCTAssertEqual(Timeline.clamped(3 - 15, duration: 20), 0)

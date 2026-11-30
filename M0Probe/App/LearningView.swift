@@ -171,8 +171,14 @@ struct LearningView: View {
     private var controls: some View {
         VStack {
             Slider(value: Binding(get: { dragging ? slider : playback.position }, set: { slider = $0 }), in: 0...max(lesson.duration, 0.01)) { editing in
-                if editing { slider = playback.position; dragging = true }
-                else { playback.seek(to: slider); dragging = false }
+                if editing {
+                    slider = playback.position
+                    dragging = true
+                } else {
+                    dragging = false
+                    followsCaption = true
+                    playback.seek(to: slider)
+                }
             }.accessibilityLabel("播放进度，秒").accessibilityIdentifier("playbackSlider")
             Text("\(Int(playback.position)) / \(Int(lesson.duration)) 秒").monospacedDigit().font(.caption).accessibilityIdentifier("playbackPosition")
             HStack {
