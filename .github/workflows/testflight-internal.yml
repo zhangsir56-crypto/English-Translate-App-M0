@@ -1,6 +1,9 @@
 name: TestFlight internal upload
 'on':
   workflow_dispatch:
+  push:
+    branches: [codex/m1-cloud]
+    paths: ['.github/workflows/testflight-internal.yml']
 
 permissions:
   contents: read
@@ -11,7 +14,7 @@ concurrency:
 
 jobs:
   upload:
-    if: github.ref == 'refs/heads/codex/m1-cloud'
+    if: github.event_name == 'push' && github.event.before == 'a77d4442c7178ac9dcb40c028c2aafecdf7cbebb' && github.event.head_commit.message == 'Upload build 5 internal scrubbing fix once'
     runs-on: macos-26
     timeout-minutes: 30
     environment: testflight
@@ -96,6 +99,7 @@ jobs:
           plist="$work/App.xcarchive/Products/Applications/M0Probe.app/Info.plist"
           [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" == "$bundle" ]]
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist"
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")" == 5 ]]
           /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist"
           python3 - "$work/export.plist" "$bundle" "$uuid" "$TEAM" <<'PY'
           import plistlib, sys
@@ -111,3 +115,33 @@ jobs:
             -exportPath "$work/export" -exportOptionsPlist "$work/export.plist" \
             -authenticationKeyPath "$work/key.p8" -authenticationKeyID "$KEY_ID" \
             -authenticationKeyIssuerID "$ISSUER"
+          ruby - "$work/key.p8" "$bundle" <<'RUBY'
+          require 'openssl'
+          require 'base64'
+          require 'json'
+          require 'net/http'
+          def b64(s)
+            Base64.urlsafe_encode64(s, padding: false)
+          end
+          def read_api(path, token)
+            uri = URI("https://api.appstoreconnect.apple.com/v1/" + path)
+            res = Net::HTTP.get_response(uri, {'Authorization' => "Bearer #{token}"})
+            abort("Processing status HTTP #{res.code}") unless res.is_a?(Net::HTTPSuccess)
+            JSON.parse(res.body).fetch('data')
+          end
+          key = OpenSSL::PKey.read(File.read(ARGV.fetch(0)))
+          header = b64({alg:'ES256', kid:ENV.fetch('KEY_ID'), typ:'JWT'}.to_json)
+          claims = b64({iss:ENV.fetch('ISSUER'), exp:Time.now.to_i+900, aud:'appstoreconnect-v1'}.to_json)
+          payload = header + '.' + claims
+          sig = OpenSSL::ASN1.decode(key.sign('SHA256',payload)).value.map { |n| n.value.to_s(2).rjust(32,"\0") }.join
+          token = payload + '.' + b64(sig)
+          app = read_api('apps?' + URI.encode_www_form('filter[bundleId]'=>ARGV.fetch(1)),token).fetch(0)
+          path = 'builds?' + URI.encode_www_form('filter[app]'=>app.fetch('id'),'filter[version]'=>'5','sort'=>'-uploadedDate','limit'=>'1')
+          24.times do |i|
+            build = read_api(path,token).first
+            state = build && build.fetch('attributes').fetch('processingState')
+            puts "Build 5 processing state: #{state || 'pending listing'}"
+            break if %w[VALID FAILED INVALID].include?(state)
+            sleep 20 if i < 23
+          end
+          RUBY
