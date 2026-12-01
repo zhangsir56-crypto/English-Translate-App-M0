@@ -92,7 +92,7 @@ final class LibraryUITests: XCTestCase {
             let origin = position()
             let start = slider.coordinate(withNormalizedOffset: CGVector(dx: max(0.02, min(0.98, Double(origin) / 985)), dy: 0.5))
             let end = slider.coordinate(withNormalizedOffset: CGVector(dx: origin < 400 ? 0.5 : 0.2, dy: 0.5))
-            start.press(forDuration: 0.15, thenDragTo: end)
+            start.press(forDuration: 0.15, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.5)
             let landed = position()
             XCTAssertGreaterThan(abs(landed - origin), 100, "拖动未产生预期跳转")
             for cue in (landed / 5 + 1)...(landed / 5 + 2) {
@@ -101,7 +101,7 @@ final class LibraryUITests: XCTestCase {
                     let diagnostic = app.staticTexts["captionDiagnostics"]
                     return seconds / 5 == cue && diagnostic.exists && diagnostic.isHittable
                         && diagnostic.label == "应在第 \(cue + 1) 句 · 已着色 \(cue + 1)"
-                        && readout.exists && readout.identifier == "cue-\(cue)-drawn-\(cue)"
+                        && readout.exists && readout.identifier == "cue-\(cue)-drawn-\(cue)-previewed"
                 }, object: nil)
                 XCTAssertEqual(XCTWaiter.wait(for: [observed], timeout: 9), .completed,
                                "播放秒数 \(position())，预期句 \(cue)，计算与着色 \(readout.exists ? readout.identifier : "无读数")")

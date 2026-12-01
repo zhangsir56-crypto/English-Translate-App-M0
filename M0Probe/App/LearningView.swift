@@ -15,8 +15,7 @@ struct LearningView: View {
     @State private var reader = 1
     @State private var blind = false
     @State private var collapsed = false
-    @State private var dragging = false
-    @State private var slider = 0.0
+    @State private var previewPosition: Double?
     @State private var importing = false
     @State private var busy = false
     @State private var attachment = Attachment.pdf
@@ -159,16 +158,18 @@ struct LearningView: View {
             Text(lesson.mediaPath == nil ? "先关联 MP3 或 MP4" : "通过右上角菜单导入已保存的字幕")
                 .foregroundStyle(.secondary)
         } else {
-            let active = Timeline.activeIndex(at: dragging ? slider : playback.position, captions: captions, duration: lesson.duration)
+            let expected = Timeline.activeIndex(at: playback.position, captions: captions, duration: lesson.duration)
+            let active = previewPosition.map {
+                Timeline.activeIndex(at: $0, captions: captions, duration: lesson.duration)
+            } ?? expected
             VStack {
-                let expected = Timeline.activeIndex(at: playback.position, captions: captions, duration: lesson.duration)
                 Text("应在第 \(expected.map { String($0 + 1) } ?? "—") 句 · 已着色 \(paintedCues)")
                     .font(.caption).monospacedDigit().accessibilityIdentifier("captionDiagnostics")
                 if !followsCaption, active != nil {
                     Button("回到当前句") { followsCaption = true }
                 }
                 CaptionReader(
-                    captions: captions, active: active, followsPlayback: followsCaption && !blind,
+                    captions: captions, active: active, previewing: previewPosition != nil, followsPlayback: followsCaption && !blind,
                     onManualScroll: { followsCaption = false }, onPainted: { paintedCues = $0 }, onSeek: { time in
                         followsCaption = true
                         playback.seek(to: time)
@@ -180,16 +181,11 @@ struct LearningView: View {
 
     private var controls: some View {
         VStack {
-            Slider(value: Binding(get: { dragging ? slider : playback.position }, set: { slider = $0 }), in: 0...max(lesson.duration, 0.01)) { editing in
-                if editing {
-                    slider = playback.position
-                    dragging = true
-                } else {
-                    dragging = false
-                    followsCaption = true
-                    playback.seek(to: slider)
-                }
-            }.accessibilityLabel("播放进度，秒").accessibilityIdentifier("playbackSlider")
+            LessonProgressSlider(position: playback.position, duration: lesson.duration, preview: $previewPosition) { target in
+                followsCaption = true
+                playback.seek(to: target)
+            }
+            .frame(height: 32)
             Text("\(Int(playback.position)) / \(Int(lesson.duration)) 秒").monospacedDigit().font(.caption).accessibilityIdentifier("playbackPosition")
             HStack {
                 Button("后退15秒") { playback.seek(to: playback.position - 15) }
@@ -316,5 +312,54 @@ struct LessonPDFReader: UIViewRepresentable {
             onPage(document.index(for: page))
         }
         deinit { NotificationCenter.default.removeObserver(self) }
+    }
+}
+
+private struct LessonProgressSlider: UIViewRepresentable {
+    let position: Double
+    let duration: Double
+    @Binding var preview: Double?
+    let seek: (Double) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> UISlider {
+        let slider = UISlider()
+        slider.accessibilityLabel = "播放进度，秒"
+        slider.accessibilityIdentifier = "playbackSlider"
+        slider.addTarget(context.coordinator, action: #selector(Coordinator.moved(_:)), for: .valueChanged)
+        slider.addTarget(context.coordinator, action: #selector(Coordinator.finished(_:)), for: [.touchUpInside, .touchUpOutside])
+        slider.addTarget(context.coordinator, action: #selector(Coordinator.cancelled), for: .touchCancel)
+        return slider
+    }
+
+    func updateUIView(_ slider: UISlider, context: Context) {
+        context.coordinator.parent = self
+        slider.maximumValue = Float(max(duration, 0.01))
+        if !slider.isTracking { slider.value = Float(preview ?? position) }
+    }
+
+    static func dismantleUIView(_ slider: UISlider, coordinator: Coordinator) {
+        coordinator.cancelled()
+    }
+
+    final class Coordinator: NSObject {
+        var parent: LessonProgressSlider
+        init(_ parent: LessonProgressSlider) { self.parent = parent }
+
+        @objc func moved(_ slider: UISlider) {
+            if slider.isTracking {
+                parent.preview = Double(slider.value)
+            } else {
+                finished(slider)
+            }
+        }
+
+        @objc func finished(_ slider: UISlider) {
+            parent.preview = nil
+            parent.seek(Double(slider.value))
+        }
+
+        @objc func cancelled() { parent.preview = nil }
     }
 }

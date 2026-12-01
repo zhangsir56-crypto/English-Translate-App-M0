@@ -6,6 +6,7 @@ import AVFoundation
 struct CaptionReader: UIViewRepresentable {
     let captions: [Caption]
     let active: Int?
+    var previewing = false
     var followsPlayback = false
     var onManualScroll: (() -> Void)?
     var onQuery: ((String) -> Void)?
@@ -38,6 +39,9 @@ struct CaptionReader: UIViewRepresentable {
         private var ranges: [NSRange] = []
         private var renderedCaptions: [Caption] = []
         private var highlighted: Int?
+        #if DEBUG
+        private var sawPaintedPreview = false
+        #endif
         private var wasFollowing = false
         private var lastSelection = ""
         init(_ parent: CaptionReader) { self.parent = parent }
@@ -82,7 +86,10 @@ struct CaptionReader: UIViewRepresentable {
                 let drawn = ranges.indices.filter {
                     view.textStorage.attribute(.backgroundColor, at: ranges[$0].location, effectiveRange: nil) != nil
                 }
-                view.accessibilityIdentifier = "cue-\(parent.active ?? -1)-drawn-" + drawn.map { String($0) }.joined(separator: ",")
+                if parent.previewing, changed, let active = parent.active, drawn == [active] {
+                    sawPaintedPreview = true
+                }
+                view.accessibilityIdentifier = "cue-\(parent.active ?? -1)-drawn-" + drawn.map { String($0) }.joined(separator: ",") + (sawPaintedPreview ? "-previewed" : "")
             }
             #endif
             let canFollow = parent.followsPlayback && view.selectedRange.length == 0
