@@ -100,6 +100,12 @@ struct LearningView: View {
                 playback.setTitle(lesson.title)
                 playback.seek(to: lesson.position)
             }
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-M2DragProbe"), lesson.transcriptData == nil {
+                let fixture = URL.documentsDirectory.appendingPathComponent("M2DragCaptions.json")
+                importTranscript(fixture)
+            }
+            #endif
             if let data = lesson.transcriptData, let fingerprint = lesson.mediaFingerprint {
                 do {
                     captions = try SavedTranscript.decode(data, fingerprint: fingerprint, duration: lesson.duration)

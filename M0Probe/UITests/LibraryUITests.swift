@@ -85,8 +85,6 @@ final class LibraryUITests: XCTestCase {
             openPicker("MP3 / MP4")
             choose("englishpod_C0010pb")
             XCTAssertTrue(app.buttons["播放"].waitForExistence(timeout: 30))
-            openPicker("导入字幕", attach: true)
-            choose("M2DragCaptions")
             let readout = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "cue-")).firstMatch
             XCTAssertTrue(readout.waitForExistence(timeout: 10))
             app.buttons["播放"].tap()

@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   reproduce:
-    if: github.event.before == '7f983deb56580975dd51a1f75f569d3d9cf40f2e' && github.event.head_commit.message == 'Run M2 slider drag reproduction once'
+    if: github.event.before == '9870ac4145e3bf9c1960b498cf3bc35d7d5c25d5' && github.event.head_commit.message == 'Run M2 slider drag reproduction with direct fixture loading'
     runs-on: macos-15
     timeout-minutes: 20
     defaults:
