@@ -8,11 +8,17 @@ final class LibraryUITests: XCTestCase {
     func testPDFAttachment() throws { try verifyPaths(pdfOnly: true) }
 
     @MainActor
-    private func verifyPaths(pdfOnly: Bool) throws {
+    func testPlayingSliderDragContinuesHighlighting() throws {
+        try verifyPaths(pdfOnly: false, dragProbe: true)
+    }
+
+    @MainActor
+    private func verifyPaths(pdfOnly: Bool, dragProbe: Bool = false) throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         if pdfOnly { app.launchArguments.append("-M1PDFDiagnostic") }
+        if dragProbe { app.launchArguments.append("-M2DragProbe") }
         app.launch()
         addTeardownBlock {
             let image = XCTAttachment(screenshot: app.screenshot())
@@ -73,6 +79,34 @@ final class LibraryUITests: XCTestCase {
         func position() -> Int {
             let label = app.staticTexts["playbackPosition"].label
             return Int(label.components(separatedBy: " / ")[0]) ?? -1
+        }
+
+        if dragProbe {
+            openPicker("MP3 / MP4")
+            choose("englishpod_C0010pb")
+            XCTAssertTrue(app.buttons["播放"].waitForExistence(timeout: 30))
+            let readout = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "cue-")).firstMatch
+            XCTAssertTrue(readout.waitForExistence(timeout: 10))
+            app.buttons["播放"].tap()
+            let slider = app.sliders["playbackSlider"]
+            let origin = position()
+            let start = slider.coordinate(withNormalizedOffset: CGVector(dx: max(0.02, min(0.98, Double(origin) / 985)), dy: 0.5))
+            let end = slider.coordinate(withNormalizedOffset: CGVector(dx: origin < 400 ? 0.5 : 0.2, dy: 0.5))
+            start.press(forDuration: 0.15, thenDragTo: end)
+            let landed = position()
+            XCTAssertGreaterThan(abs(landed - origin), 100, "拖动未产生预期跳转")
+            for cue in (landed / 5 + 1)...(landed / 5 + 2) {
+                let observed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                    let seconds = position()
+                    let diagnostic = app.staticTexts["captionDiagnostics"]
+                    return seconds / 5 == cue && diagnostic.exists && diagnostic.isHittable
+                        && diagnostic.label == "应在第 \(cue + 1) 句 · 已着色 \(cue + 1)"
+                        && readout.exists && readout.identifier == "cue-\(cue)-drawn-\(cue)"
+                }, object: nil)
+                XCTAssertEqual(XCTWaiter.wait(for: [observed], timeout: 9), .completed,
+                               "播放秒数 \(position())，预期句 \(cue)，计算与着色 \(readout.exists ? readout.identifier : "无读数")")
+            }
+            return
         }
 
         if pdfOnly {

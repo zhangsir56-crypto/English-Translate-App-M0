@@ -10,6 +10,7 @@ struct CaptionReader: UIViewRepresentable {
     var onManualScroll: (() -> Void)?
     var onQuery: ((String) -> Void)?
     var onSelection: ((String) -> Void)?
+    var onPainted: ((String) -> Void)?
     let onSeek: (Double) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -69,7 +70,21 @@ struct CaptionReader: UIViewRepresentable {
                     ], range: ranges[highlighted])
                 }
                 view.textStorage.endEditing()
+                if let report = parent.onPainted {
+                    let painted = ranges.indices.filter {
+                        view.textStorage.attribute(.backgroundColor, at: ranges[$0].location, effectiveRange: nil) != nil
+                    }.map { String($0 + 1) }.joined(separator: ",")
+                    DispatchQueue.main.async { report(painted.isEmpty ? "—" : painted) }
+                }
             }
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-M2DragProbe") {
+                let drawn = ranges.indices.filter {
+                    view.textStorage.attribute(.backgroundColor, at: ranges[$0].location, effectiveRange: nil) != nil
+                }
+                view.accessibilityIdentifier = "cue-\(parent.active ?? -1)-drawn-" + drawn.map { String($0) }.joined(separator: ",")
+            }
+            #endif
             let canFollow = parent.followsPlayback && view.selectedRange.length == 0
             if canFollow, changed || !wasFollowing {
                 DispatchQueue.main.async { [weak self, weak view] in

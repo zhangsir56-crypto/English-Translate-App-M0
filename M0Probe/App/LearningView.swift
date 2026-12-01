@@ -21,6 +21,7 @@ struct LearningView: View {
     @State private var busy = false
     @State private var attachment = Attachment.pdf
     @State private var captions: [Caption] = []
+    @State private var paintedCues = "—"
     @State private var followsCaption = true
 
     private enum Attachment {
@@ -100,6 +101,12 @@ struct LearningView: View {
                 playback.setTitle(lesson.title)
                 playback.seek(to: lesson.position)
             }
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-M2DragProbe"), lesson.transcriptData == nil {
+                let fixture = URL.documentsDirectory.appendingPathComponent("M2DragCaptions.json")
+                importTranscript(fixture)
+            }
+            #endif
             if let data = lesson.transcriptData, let fingerprint = lesson.mediaFingerprint {
                 do {
                     captions = try SavedTranscript.decode(data, fingerprint: fingerprint, duration: lesson.duration)
@@ -154,12 +161,15 @@ struct LearningView: View {
         } else {
             let active = Timeline.activeIndex(at: dragging ? slider : playback.position, captions: captions, duration: lesson.duration)
             VStack {
+                let expected = Timeline.activeIndex(at: playback.position, captions: captions, duration: lesson.duration)
+                Text("应在第 \(expected.map { String($0 + 1) } ?? "—") 句 · 已着色 \(paintedCues)")
+                    .font(.caption).monospacedDigit().accessibilityIdentifier("captionDiagnostics")
                 if !followsCaption, active != nil {
                     Button("回到当前句") { followsCaption = true }
                 }
                 CaptionReader(
                     captions: captions, active: active, followsPlayback: followsCaption && !blind,
-                    onManualScroll: { followsCaption = false }, onSeek: { time in
+                    onManualScroll: { followsCaption = false }, onPainted: { paintedCues = $0 }, onSeek: { time in
                         followsCaption = true
                         playback.seek(to: time)
                     }
