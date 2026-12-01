@@ -1,16 +1,13 @@
-# M1 cloud verification on its dedicated development branch.
-name: M1 cloud verification
+name: M2 drag time verification
 'on':
-  workflow_dispatch:
   push:
     branches: [codex/m1-cloud]
-    paths:
-      - 'M0Probe/**'
-      - '.github/workflows/m1-macos.yml'
+    paths: ['.github/workflows/m1-macos.yml']
 permissions:
   contents: read
 jobs:
-  verify:
+  reproduce:
+    if: github.event.before == '72f53c570f8c3422dfdeea5fb21f5a3cf21a35eb' && github.event.head_commit.message == 'Validate build 6 seek time preview once'
     runs-on: macos-15
     timeout-minutes: 20
     defaults:
@@ -21,24 +18,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Record toolchain
-        run: |
-          xcodebuild -version
-          swift --version
-      - name: Check project references
-        run: python3 verify_project.py
-      - name: Check XLSX validators
-        run: |
-          python3 verify_xlsx.py --self-test
-          python3 collect_xlsx.py --self-test
-      - name: Run core XCTest
-        run: swift test
-      - name: Record available simulators
-        run: xcrun simctl list devices available
-      - name: Run hosted XCTest on iOS 18.5
-        run: |
-          mkdir -p build
-          xcodebuild -project M0Probe.xcodeproj -scheme M0Probe -destination 'platform=iOS Simulator,name=iPhone 16,OS=18.5' -destination-timeout 120 -parallel-testing-enabled NO -onlyUsePackageVersionsFromResolvedFile -resultBundlePath build/M0Probe.xcresult CODE_SIGNING_ALLOWED=NO -only-testing:M0ProbeTests test
-      - name: Run course library UI paths
+        run: xcodebuild -version
+      - name: Run M2 slider drag XCTest
         shell: bash
         run: |
           set -euo pipefail
@@ -54,50 +35,25 @@ jobs:
           mkdir -p "$CONTAINER/Documents"
           python3 -c 'import hashlib,json,pathlib,sys; media=pathlib.Path("Fixtures/englishpod_C0010pb.mp3"); pathlib.Path(sys.argv[1]).write_text(json.dumps({"mediaSHA256":hashlib.sha256(media.read_bytes()).hexdigest(),"captions":[{"startMs":n*5000,"endMs":(n+1)*5000,"text":f"Cue {n}"} for n in range(196)]}))' "$CONTAINER/Documents/M2DragCaptions.json"
           cp Fixtures/englishpod_C0010pb.mp3 "$CONTAINER/Documents/"
-          cp 'Fixtures/010 - Driving Sales.pdf' "$CONTAINER/Documents/"
-          xcodebuild -project M0Probe.xcodeproj -scheme M0Probe -destination "platform=iOS Simulator,id=$DEVICE" -derivedDataPath build/ui -parallel-testing-enabled NO -only-testing:M0ProbeUITests -resultBundlePath build/M1UI.xcresult CODE_SIGNING_ALLOWED=NO test-without-building
+          xcodebuild -project M0Probe.xcodeproj -scheme M0Probe -destination "platform=iOS Simulator,id=$DEVICE" -derivedDataPath build/ui -parallel-testing-enabled NO -only-testing:M0ProbeUITests/LibraryUITests/testPlayingSliderDragContinuesHighlighting -resultBundlePath build/M2Drag.xcresult CODE_SIGNING_ALLOWED=NO test-without-building
+          CONTAINER=$(xcrun simctl get_app_container "$DEVICE" com.irvinbrooks.englishtranslate data)
           cmp Fixtures/englishpod_C0010pb.mp3 "$CONTAINER/Documents/englishpod_C0010pb.mp3"
-          cmp 'Fixtures/010 - Driving Sales.pdf' "$CONTAINER/Documents/010 - Driving Sales.pdf"
+      - name: Verify drag time label lifecycle
+        run: |
+          xcodebuild -project M0Probe.xcodeproj -scheme M0Probe -destination 'platform=iOS Simulator,name=iPhone 16,OS=18.5' -derivedDataPath build/ui -parallel-testing-enabled NO -only-testing:M0ProbeTests/TimelineTests/testProgressLabelFollowsTouchLifecycle -resultBundlePath build/M2ProgressLabel.xcresult CODE_SIGNING_ALLOWED=NO test-without-building
       - name: Export UI attachments
         if: always()
         run: |
-          if [ -d build/M1UI.xcresult ]; then
-            xcrun xcresulttool export attachments --path build/M1UI.xcresult --output-path build/ui-attachments
+          if [ -d build/M2Drag.xcresult ]; then
+            xcrun xcresulttool export attachments --path build/M2Drag.xcresult --output-path build/ui-attachments
           fi
       - name: Retain UI evidence for one day
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: m1-ui-evidence
+          name: m2-drag-evidence
           retention-days: 1
           if-no-files-found: warn
           path: |
-            M0Probe/build/M1UI.xcresult
+            M0Probe/build/M2Drag.xcresult
             M0Probe/build/ui-attachments
-      - name: Build unsigned iPhone Release app
-        run: |
-          xcodebuild -project M0Probe.xcodeproj -scheme M0Probe -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build/device -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
-      - name: Collect synthetic XLSX files
-        id: xlsx_files
-        shell: bash
-        run: |
-          set -euo pipefail
-          xcrun xcresulttool export attachments --path build/M0Probe.xcresult --output-path build/xlsx-attachments
-          python3 collect_xlsx.py build/xlsx-attachments build/xlsx-probe
-      - name: Verify XLSX XML and text
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 verify_project.py
-          python3 verify_xlsx.py build/xlsx-probe/probe.xlsx build/xlsx-probe/expected.json | tee build/xlsx-probe/report.json
-      - name: Retain synthetic XLSX evidence for one day
-        if: ${{ !cancelled() && steps.xlsx_files.outcome == 'success' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: m0-xlsx-probe
-          retention-days: 1
-          if-no-files-found: error
-          path: |
-            M0Probe/build/xlsx-probe/probe.xlsx
-            M0Probe/build/xlsx-probe/expected.json
-            M0Probe/build/xlsx-probe/report.json

@@ -2,6 +2,7 @@ import XCTest
 #if SWIFT_PACKAGE
 @testable import M0ProbeCore
 #else
+import SwiftUI
 import UIKit
 @testable import M0Probe
 #endif
@@ -47,6 +48,38 @@ final class TimelineTests: XCTestCase {
     }
 
     #if !SWIFT_PACKAGE
+    @MainActor
+    func testProgressLabelFollowsTouchLifecycle() {
+        var preview: Double?
+        var seeks: [Double] = []
+        let slider = UISlider()
+        slider.maximumValue = 985
+        slider.value = 135
+        let coordinator = LessonProgressSlider.Coordinator(LessonProgressSlider(
+            position: 135, duration: 985,
+            preview: Binding(get: { preview }, set: { preview = $0 }),
+            seek: { seeks.append($0) }
+        ))
+        func label(at time: Double) -> String {
+            LessonProgressSlider.timeLabel(position: time, duration: 985, preview: preview)
+        }
+
+        XCTAssertEqual(label(at: 135), "135 / 985 秒")
+        coordinator.began(slider)
+        XCTAssertEqual(label(at: 135), "拖动到 02:15 / 16:25")
+        XCTAssertEqual(label(at: 138), "拖动到 02:15 / 16:25")
+        XCTAssertTrue(seeks.isEmpty)
+        coordinator.cancelled()
+        XCTAssertEqual(label(at: 138), "138 / 985 秒")
+        XCTAssertTrue(seeks.isEmpty)
+
+        coordinator.began(slider)
+        slider.value = 140
+        coordinator.finished(slider)
+        XCTAssertEqual(seeks, [140])
+        XCTAssertEqual(label(at: 140), "140 / 985 秒")
+    }
+
     @MainActor
     func testCaptionHighlightAdvancesAfterSeekWhileSelectionPausesScrolling() {
         let captions = [

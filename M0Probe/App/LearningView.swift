@@ -186,7 +186,8 @@ struct LearningView: View {
                 playback.seek(to: target)
             }
             .frame(height: 32)
-            Text("\(Int(playback.position)) / \(Int(lesson.duration)) 秒").monospacedDigit().font(.caption).accessibilityIdentifier("playbackPosition")
+            Text(LessonProgressSlider.timeLabel(position: playback.position, duration: lesson.duration, preview: previewPosition))
+                .monospacedDigit().font(.caption).accessibilityIdentifier("playbackPosition")
             HStack {
                 Button("后退15秒") { playback.seek(to: playback.position - 15) }
                 Button(playback.isPlaying ? "暂停" : "播放") { playback.toggle() }
@@ -315,11 +316,23 @@ struct LessonPDFReader: UIViewRepresentable {
     }
 }
 
-private struct LessonProgressSlider: UIViewRepresentable {
+struct LessonProgressSlider: UIViewRepresentable {
     let position: Double
     let duration: Double
     @Binding var preview: Double?
     let seek: (Double) -> Void
+
+    static func timeLabel(position: Double, duration: Double, preview: Double?) -> String {
+        if let preview {
+            return "拖动到 \(clockTime(preview)) / \(clockTime(duration))"
+        }
+        return "\(Int(position)) / \(Int(duration)) 秒"
+    }
+
+    private static func clockTime(_ position: Double) -> String {
+        let seconds = Int(max(0, position))
+        return String(format: "%02d:%02d", seconds / 60, seconds % 60)
+    }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -327,6 +340,7 @@ private struct LessonProgressSlider: UIViewRepresentable {
         let slider = UISlider()
         slider.accessibilityLabel = "播放进度，秒"
         slider.accessibilityIdentifier = "playbackSlider"
+        slider.addTarget(context.coordinator, action: #selector(Coordinator.began(_:)), for: .touchDown)
         slider.addTarget(context.coordinator, action: #selector(Coordinator.moved(_:)), for: .valueChanged)
         slider.addTarget(context.coordinator, action: #selector(Coordinator.finished(_:)), for: [.touchUpInside, .touchUpOutside])
         slider.addTarget(context.coordinator, action: #selector(Coordinator.cancelled), for: .touchCancel)
@@ -347,6 +361,10 @@ private struct LessonProgressSlider: UIViewRepresentable {
         var parent: LessonProgressSlider
         init(_ parent: LessonProgressSlider) { self.parent = parent }
 
+        @objc func began(_ slider: UISlider) {
+            parent.preview = Double(slider.value)
+        }
+
         @objc func moved(_ slider: UISlider) {
             if slider.isTracking {
                 parent.preview = Double(slider.value)
@@ -356,8 +374,9 @@ private struct LessonProgressSlider: UIViewRepresentable {
         }
 
         @objc func finished(_ slider: UISlider) {
+            let target = Double(slider.value)
             parent.preview = nil
-            parent.seek(Double(slider.value))
+            parent.seek(target)
         }
 
         @objc func cancelled() { parent.preview = nil }
