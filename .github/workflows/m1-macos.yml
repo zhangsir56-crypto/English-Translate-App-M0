@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   reproduce:
-    if: github.event.before == '9870ac4145e3bf9c1960b498cf3bc35d7d5c25d5' && github.event.head_commit.message == 'Run M2 slider drag reproduction with direct fixture loading'
+    if: github.event.before == '5d92701bed102d5a0b4b13c9dab958ddd0c56160' && github.event.head_commit.message == 'Run M2 drag reproduction with DEBUG enabled'
     runs-on: macos-15
     timeout-minutes: 20
     defaults:
@@ -27,7 +27,7 @@ jobs:
           cp App/Info.plist build/UI-Info.plist
           /usr/libexec/PlistBuddy -c "Add :UIFileSharingEnabled bool true" build/UI-Info.plist
           /usr/libexec/PlistBuddy -c "Add :LSSupportsOpeningDocumentsInPlace bool true" build/UI-Info.plist
-          xcodebuild -project M0Probe.xcodeproj -scheme M0Probe -destination 'platform=iOS Simulator,name=iPhone 16,OS=18.5' -derivedDataPath build/ui -parallel-testing-enabled NO -onlyUsePackageVersionsFromResolvedFile INFOPLIST_FILE="$PWD/build/UI-Info.plist" CODE_SIGNING_ALLOWED=NO build-for-testing
+          xcodebuild -project M0Probe.xcodeproj -scheme M0Probe -destination 'platform=iOS Simulator,name=iPhone 16,OS=18.5' -derivedDataPath build/ui -parallel-testing-enabled NO -onlyUsePackageVersionsFromResolvedFile INFOPLIST_FILE="$PWD/build/UI-Info.plist" SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG CODE_SIGNING_ALLOWED=NO build-for-testing
           DEVICE=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for runtime, ds in json.load(sys.stdin)["devices"].items() for d in ds if "iOS-18-5" in runtime and d["name"] == "iPhone 16"))')
           xcrun simctl bootstatus "$DEVICE" -b
           xcrun simctl install "$DEVICE" build/ui/Build/Products/Debug-iphonesimulator/M0Probe.app
