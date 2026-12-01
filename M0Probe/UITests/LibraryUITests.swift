@@ -78,7 +78,14 @@ final class LibraryUITests: XCTestCase {
 
         func position() -> Int {
             let label = app.staticTexts["playbackPosition"].label
-            return Int(label.components(separatedBy: " / ")[0]) ?? -1
+            let current = label.components(separatedBy: " / ")[0]
+                .replacingOccurrences(of: "拖动到 ", with: "")
+                .trimmingCharacters(in: .whitespaces)
+            if let seconds = Int(current) { return seconds }
+            let parts = current.split(separator: ":").compactMap { Int($0) }
+            if parts.count == 2 { return parts[0] * 60 + parts[1] }
+            if parts.count == 3 { return parts[0] * 3600 + parts[1] * 60 + parts[2] }
+            return -1
         }
 
         if dragProbe {
@@ -143,9 +150,13 @@ final class LibraryUITests: XCTestCase {
             XCTAssertTrue(app.buttons["播放"].exists)
             let seeked = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in position() > 100 }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [seeked], timeout: 10), .completed)
-            app.switches["盲听"].coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+            app.buttons["盲听"].tap()
             XCTAssertTrue(app.staticTexts["盲听中"].waitForExistence(timeout: 10), app.debugDescription)
-            app.switches["盲听"].coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+            app.buttons["盲听"].tap()
+            let blindClosed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                !app.staticTexts["盲听中"].exists
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [blindClosed], timeout: 10), .completed, app.debugDescription)
             XCTAssertTrue(app.buttons["播放"].exists)
         }
 
