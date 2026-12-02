@@ -57,7 +57,7 @@ final class LibraryUITests: XCTestCase {
                 self.add(tree)
             }
             capture("before tap")
-            if trace {
+            if filename == "010 - Driving Sales" {
                 file.tap()
             } else {
                 file.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
@@ -193,6 +193,7 @@ final class LibraryUITests: XCTestCase {
             XCTAssertTrue(app.buttons["播放"].waitForExistence(timeout: 10))
             let restored = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in abs(position() - saved) <= 2 }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 10), .completed)
+            XCTAssertTrue(pdf.waitForExistence(timeout: 10), app.debugDescription)
             XCTAssertEqual(pdf.value as? String, page)
         }
     }
