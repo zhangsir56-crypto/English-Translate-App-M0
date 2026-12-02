@@ -529,13 +529,11 @@ struct LessonPDFReader: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(onPage: onPage) }
     func makeUIView(context: Context) -> PDFView {
         let view = PDFView()
-        view.accessibilityIdentifier = "lessonPDF"
         view.autoScales = true
         view.displayMode = .singlePageContinuous
         view.document = document
         if let page = document.page(at: min(max(initialPage, 0), document.pageCount - 1)) { view.go(to: page) }
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.changed(_:)), name: .PDFViewPageChanged, object: view)
-        view.accessibilityValue = String(initialPage)
         return view
     }
     func updateUIView(_ view: PDFView, context: Context) {
@@ -550,7 +548,6 @@ struct LessonPDFReader: UIViewRepresentable {
         init(onPage: @escaping (Int) -> Void) { self.onPage = onPage }
         @objc func changed(_ note: Notification) {
             guard let view = note.object as? PDFView, let page = view.currentPage, let document = view.document else { return }
-            view.accessibilityValue = String(document.index(for: page))
             onPage(document.index(for: page))
         }
         deinit { NotificationCenter.default.removeObserver(self) }

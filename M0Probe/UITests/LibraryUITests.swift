@@ -117,6 +117,20 @@ final class LibraryUITests: XCTestCase {
         }
 
         if pdfOnly {
+            let existing = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "englishpod_C0010pb")).firstMatch
+            if existing.waitForExistence(timeout: 2) {
+                existing.swipeLeft()
+                let confirm = app.buttons["删除课程"]
+                if !confirm.waitForExistence(timeout: 2) {
+                    let deleteAction = app.buttons["删除"]
+                    XCTAssertTrue(deleteAction.waitForExistence(timeout: 5), app.debugDescription)
+                    deleteAction.tap()
+                    XCTAssertTrue(confirm.waitForExistence(timeout: 5), app.debugDescription)
+                }
+                confirm.tap()
+                let removed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !existing.exists }, object: nil)
+                XCTAssertEqual(XCTWaiter.wait(for: [removed], timeout: 10), .completed, app.debugDescription)
+            }
             openPicker("MP3 / MP4")
             choose("englishpod_C0010pb")
             XCTAssertTrue(app.buttons["播放"].waitForExistence(timeout: 30))
