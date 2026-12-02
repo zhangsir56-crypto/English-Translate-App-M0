@@ -181,7 +181,27 @@ final class LibraryUITests: XCTestCase {
             XCTAssertTrue(pdf.waitForExistence(timeout: 20), app.debugDescription)
             pdf.swipeUp()
             pdf.swipeUp()
-            let page = pdf.value as? String
+            var stablePage: String?
+            var lastObserved: String?
+            var stableSince = Date()
+            let settled = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                guard let current = pdf.value as? String, current != "0" else {
+                    lastObserved = nil
+                    return false
+                }
+                if current != lastObserved {
+                    lastObserved = current
+                    stableSince = Date()
+                    return false
+                }
+                if Date().timeIntervalSince(stableSince) >= 1.0 {
+                    stablePage = current
+                    return true
+                }
+                return false
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 10), .completed, app.debugDescription)
+            let page = stablePage
             XCTAssertNotNil(page)
             XCTAssertNotEqual(page, "0")
             let saved = position()
