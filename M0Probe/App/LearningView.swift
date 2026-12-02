@@ -528,28 +528,91 @@ struct LessonPDFReader: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(onPage: onPage) }
     func makeUIView(context: Context) -> PDFView {
-        let view = PDFView()
+        let view = RestoringPDFView()
         view.autoScales = true
         view.displayMode = .singlePageContinuous
-        view.document = document
-        if let page = document.page(at: min(max(initialPage, 0), document.pageCount - 1)) { view.go(to: page) }
+        view.onReadyToRestore = { [weak coordinator = context.coordinator] pdfView in
+            coordinator?.restorePendingPage(in: pdfView)
+        }
+        context.coordinator.load(document: document, initialPage: initialPage, in: view)
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.changed(_:)), name: .PDFViewPageChanged, object: view)
         return view
     }
     func updateUIView(_ view: PDFView, context: Context) {
         context.coordinator.onPage = onPage
         if view.document !== document {
-            view.document = document
-            if let page = document.page(at: min(max(initialPage, 0), document.pageCount - 1)) { view.go(to: page) }
+            context.coordinator.load(document: document, initialPage: initialPage, in: view)
+        } else {
+            context.coordinator.restorePendingPage(in: view)
         }
     }
+
+    final class RestoringPDFView: PDFView {
+        var onReadyToRestore: ((PDFView) -> Void)?
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            if !bounds.isEmpty {
+                onReadyToRestore?(self)
+            }
+        }
+    }
+
+    @MainActor
     final class Coordinator: NSObject {
         var onPage: (Int) -> Void
+        private var pendingInitialPage: Int?
+        private var restoring = false
+        private var restoreGeneration = 0
+
         init(onPage: @escaping (Int) -> Void) { self.onPage = onPage }
+
+        func load(document: PDFDocument, initialPage: Int, in view: PDFView) {
+            let clamped = document.pageCount > 0 ? min(max(initialPage, 0), document.pageCount - 1) : 0
+            pendingInitialPage = clamped
+            restoreGeneration += 1
+            restoring = true
+            view.document = document
+            if !view.bounds.isEmpty {
+                applyPendingPage(in: view)
+            } else {
+                restoring = false
+            }
+        }
+
+        func restorePendingPage(in view: PDFView) {
+            guard pendingInitialPage != nil, !view.bounds.isEmpty else { return }
+            applyPendingPage(in: view)
+        }
+
+        private func applyPendingPage(in view: PDFView) {
+            guard let target = pendingInitialPage,
+                  let document = view.document,
+                  let page = document.page(at: target) else { return }
+            pendingInitialPage = nil
+            restoreGeneration += 1
+            let generation = restoreGeneration
+            restoring = true
+            view.go(to: page)
+            Task { @MainActor [weak self, weak view] in
+                guard let self, self.restoreGeneration == generation else { return }
+                if let view, let currentDoc = view.document,
+                   let targetPage = currentDoc.page(at: target),
+                   view.currentPage !== targetPage {
+                    view.go(to: targetPage)
+                }
+                self.restoring = false
+            }
+        }
+
         @objc func changed(_ note: Notification) {
-            guard let view = note.object as? PDFView, let page = view.currentPage, let document = view.document else { return }
+            guard !restoring, pendingInitialPage == nil,
+                  let view = note.object as? PDFView,
+                  let page = view.currentPage,
+                  let document = view.document else { return }
             onPage(document.index(for: page))
         }
+
         deinit { NotificationCenter.default.removeObserver(self) }
     }
 }
