@@ -34,6 +34,17 @@ final class TimelineTests: XCTestCase {
         XCTAssertThrowsError(try SavedTranscript.decode(data, fingerprint: "abc", duration: 5))
     }
 
+    func testBilingualRowsShareOneTimeline() throws {
+        let full = Data(#"{"mediaSHA256":"abc","captions":[{"text":"First.","translation":"第一句。","startMs":0,"endMs":1500},{"text":"Next.","translation":"下一句。","startMs":1500,"endMs":3000}]}"#.utf8)
+        let captions = try SavedTranscript.decode(full, fingerprint: "abc", duration: 4)
+        XCTAssertEqual(captions.map(\.translation), ["第一句。", "下一句。"])
+        XCTAssertEqual(Timeline.activeIndex(at: 1.499, captions: captions), 0)
+        XCTAssertEqual(Timeline.activeIndex(at: 1.5, captions: captions), 1)
+
+        let partial = Data(#"{"mediaSHA256":"abc","captions":[{"text":"First.","translation":"第一句。","startMs":0,"endMs":1500},{"text":"Next.","startMs":1500,"endMs":3000}]}"#.utf8)
+        XCTAssertThrowsError(try SavedTranscript.decode(partial, fingerprint: "abc", duration: 4))
+    }
+
     func testSavedTranscriptRejectsIncompleteOrInvalidRows() {
         for rows in [
             "[]",
@@ -64,6 +75,8 @@ final class TimelineTests: XCTestCase {
             LessonProgressSlider.timeLabel(position: time, duration: 985, preview: preview)
         }
 
+        XCTAssertEqual(label(at: 0), "00:00 / 16:25")
+        XCTAssertEqual(label(at: 985), "16:25 / 16:25")
         XCTAssertEqual(label(at: 135), "02:15 / 16:25")
         coordinator.began(slider)
         XCTAssertEqual(label(at: 135), "拖动到 02:15 / 16:25")

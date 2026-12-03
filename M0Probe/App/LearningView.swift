@@ -6,6 +6,7 @@ import OSLog
 import PDFKit
 import UniformTypeIdentifiers
 
+@MainActor
 struct LearningView: View {
     @Bindable var lesson: Lesson
     @Environment(\.modelContext) private var context
@@ -23,6 +24,11 @@ struct LearningView: View {
     @State private var captions: [Caption] = []
     @State private var paintedCues = "—"
     @State private var followsCaption = true
+    @State private var confirmCloud = false
+    @State private var showBinding = false
+    @State private var bindingCode = ""
+    @State private var cloudBusy = false
+    private let cloud = CloudTranscription.shared
 
     private enum Attachment {
         case media, pdf, transcript
@@ -89,6 +95,10 @@ struct LearningView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
+            if let message = cloud.messages[lesson.id] {
+                Text(message).font(.footnote).foregroundStyle(.secondary)
+            }
+
             if lesson.mediaPath != nil {
                 playbackCard
                     .padding(.horizontal, 16)
@@ -125,6 +135,12 @@ struct LearningView: View {
                     if lesson.mediaPath == nil {
                         Button("关联 MP3 / MP4") { attachment = .media; importing = true }
                     } else {
+                        if lesson.transcriptData == nil &&
+                            (lesson.cloudMediaSHA256 == nil || cloud.retryable.contains(lesson.id)) {
+                            Button(lesson.cloudMediaSHA256 == nil ? "上传并转写英文…" : "继续上传…") {
+                                confirmCloud = true
+                            }.disabled(cloudBusy)
+                        }
                         Button(lesson.transcriptData == nil ? "导入字幕" : "替换字幕") {
                             attachment = .transcript
                             importing = true
@@ -134,6 +150,31 @@ struct LearningView: View {
                 }
                 .disabled(busy)
             }
+        }
+        .confirmationDialog("上传这份音频进行英文转写？", isPresented: $confirmCloud, titleVisibility: .visible) {
+            if supportsCloudDuration {
+                Button("上传并转写") { Task { await startCloud() } }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            if supportsCloudDuration {
+                Text("音频将上传到学习后端，由 Azure Speech 处理。预计用量 \(LessonProgressSlider.clockTime(ceil(lesson.duration)))。")
+            } else {
+                Text("直接云转写限 15 分钟。超长音频仍可在本地播放。")
+            }
+        }
+        .alert("绑定转写设备", isPresented: $showBinding) {
+            TextField("一次性绑定码", text: $bindingCode)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button("绑定并上传") {
+                let code = bindingCode
+                bindingCode = ""
+                Task { await startCloud(code: code) }
+            }
+            Button("取消", role: .cancel) { bindingCode = "" }
+        } message: {
+            Text("输入管理员发给你的一次性绑定码。")
         }
         .task {
             guard !loaded else { return }
@@ -150,16 +191,14 @@ struct LearningView: View {
                 importTranscript(fixture)
             }
             #endif
-            if let data = lesson.transcriptData, let fingerprint = lesson.mediaFingerprint {
-                do {
-                    captions = try SavedTranscript.decode(data, fingerprint: fingerprint, duration: lesson.duration)
-                    reader = 0
-                } catch { self.error = error.localizedDescription }
-            }
+            readSavedTranscript(selectReader: true)
             if let path = lesson.pdfPath {
                 document = PDFDocument(url: LessonFiles.url(path))
                 if document == nil { error = "无法打开已保存的 PDF。" }
             }
+        }
+        .onChange(of: lesson.transcriptData) { _, _ in
+            readSavedTranscript(selectReader: false)
         }
         .onChange(of: playback.position) { _, value in
             lesson.position = value
@@ -440,6 +479,36 @@ struct LearningView: View {
                 .frame(width: 44, height: 1)
                 .accessibilityHidden(true)
         }
+    }
+
+    private var supportsCloudDuration: Bool {
+        lesson.duration.isFinite && lesson.duration > 0 && lesson.duration <= 900
+    }
+
+    @MainActor
+    private func startCloud(code: String? = nil) async {
+        guard !cloudBusy else { return }
+        cloudBusy = true
+        defer { cloudBusy = false }
+        do {
+            if let code { try await cloud.bind(code) }
+            guard try cloud.credential() != nil else {
+                showBinding = true
+                return
+            }
+            try cloud.start(lesson, in: context)
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func readSavedTranscript(selectReader: Bool) {
+        guard let data = lesson.transcriptData, let fingerprint = lesson.mediaFingerprint else {
+            captions = []
+            return
+        }
+        do {
+            captions = try SavedTranscript.decode(data, fingerprint: fingerprint, duration: lesson.duration)
+            if selectReader { reader = 0 }
+        } catch { self.error = error.localizedDescription }
     }
 
     private func persist() {

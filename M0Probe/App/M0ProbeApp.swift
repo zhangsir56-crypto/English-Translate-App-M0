@@ -3,6 +3,7 @@ import SwiftData
 
 @main
 struct M0ProbeApp: App {
+    @UIApplicationDelegateAdaptor(TranscriptionAppDelegate.self) private var transcriptionDelegate
     private let container: Result<ModelContainer, Error>
 
     init() {

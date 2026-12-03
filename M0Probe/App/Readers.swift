@@ -52,8 +52,9 @@ struct CaptionReader: UIViewRepresentable {
                 highlighted = nil
                 let text = NSMutableString(capacity: 0)
                 ranges = renderedCaptions.map { caption in
-                    let range = NSRange(location: text.length, length: (caption.text as NSString).length)
-                    text.append(caption.text + "\n\n")
+                    let lines = caption.translation.map { caption.text + "\n" + $0 } ?? caption.text
+                    let range = NSRange(location: text.length, length: (lines as NSString).length)
+                    text.append(lines + "\n\n")
                     return range
                 }
                 view.text = text as String

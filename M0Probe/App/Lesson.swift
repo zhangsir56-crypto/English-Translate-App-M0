@@ -11,6 +11,9 @@ final class Lesson {
     var pdfPath: String?
     var pdfFingerprint: String?
     var transcriptData: Data?
+    var cloudMediaSHA256: String?
+    var cloudTaskID: String?
+    var cloudReceiptSHA256: String?
     var duration: Double
     var hasVideo: Bool
     var position: Double

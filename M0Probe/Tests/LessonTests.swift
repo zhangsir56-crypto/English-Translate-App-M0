@@ -3,6 +3,7 @@ import XCTest
 import SwiftData
 import UIKit
 import PDFKit
+import CryptoKit
 @testable import M0Probe
 
 final class LessonTests: XCTestCase {
@@ -21,6 +22,9 @@ final class LessonTests: XCTestCase {
             lesson.mediaFingerprint = "abc"
             lesson.duration = 985
             lesson.transcriptData = transcript
+            lesson.cloudMediaSHA256 = "abc"
+            lesson.cloudTaskID = String(repeating: "a", count: 32)
+            lesson.cloudReceiptSHA256 = SHA256.hash(data: transcript).map { String(format: "%02x", $0) }.joined()
             lesson.position = 915
             lesson.pdfPage = 7
             id = lesson.id
@@ -35,6 +39,18 @@ final class LessonTests: XCTestCase {
         XCTAssertEqual(lesson.pdfPage, 7)
         XCTAssertEqual(lesson.mediaPath, "sample.mp3")
         XCTAssertEqual(lesson.transcriptData, transcript)
+        XCTAssertEqual(lesson.cloudMediaSHA256, "abc")
+        XCTAssertEqual(lesson.cloudTaskID, String(repeating: "a", count: 32))
+        let digest = try XCTUnwrap(lesson.cloudReceiptSHA256)
+        XCTAssertEqual(try CloudTranscription.validateResult(
+            transcript, digest: digest, fingerprint: "abc", duration: lesson.duration
+        ), digest)
+        XCTAssertThrowsError(try CloudTranscription.validateResult(
+            transcript, digest: digest, fingerprint: "wrong", duration: lesson.duration
+        ))
+        XCTAssertThrowsError(try CloudTranscription.validateResult(
+            transcript, digest: "wrong", fingerprint: "abc", duration: lesson.duration
+        ))
         XCTAssertEqual(try SavedTranscript.decode(transcript, fingerprint: "abc", duration: lesson.duration).first?.start, 1.47)
     }
 

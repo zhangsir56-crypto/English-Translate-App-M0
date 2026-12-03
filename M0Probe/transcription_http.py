@@ -1,0 +1,230 @@
+"""Loopback HTTP entry point for M2 Azure transcription tasks."""
+import argparse
+import json
+import logging
+import os
+import re
+from functools import partial
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from io import BytesIO
+from pathlib import Path
+from subprocess import SubprocessError
+from tempfile import TemporaryDirectory
+from threading import Event, Thread
+
+from azure_audio import prepare_azure_audio
+from azure_recognition import recognize_azure_file
+from transcription_jobs import QuotaExceeded, TranscriptionJobs
+
+
+TASK_PATH = re.compile(r"/v1/tasks/([0-9a-f]{32})(/result|/receipt)?")
+MEDIA_TASK_PATH = re.compile(r"/v1/tasks/by-media/([0-9a-f]{64})")
+MEDIA_TYPES = {"audio/mpeg": ".mp3", "video/mp4": ".mp4", "audio/mp4": ".mp4"}
+MEDIA_MAX_BYTES = 15_000_000
+MEDIA_MAX_DURATION_MS = 15 * 60_000
+
+
+class TranscriptionServer(ThreadingHTTPServer):
+    def __init__(self, port, jobs, quota_ms=None):
+        self.jobs = jobs
+        self.quota_ms = quota_ms
+        super().__init__(("127.0.0.1", port), TranscriptionHandler)
+
+    def process_one(self, recognize):
+        task = self.jobs.claim(with_audio=True)
+        if task is None:
+            return False
+        task_id = task["id"]
+        try:
+            with BytesIO(task["wav"]) as wav:
+                result = recognize(wav, task["fingerprint"], task["media_duration_ms"])
+            self.jobs.finish(task_id, result)
+        except Exception as exc:
+            self.jobs.mark_unknown(task_id)
+            logging.error("Azure task %s requires review (%s)", task_id, type(exc).__name__)
+        return True
+
+    def run_worker(self, stop, recognize):
+        while not stop.is_set():
+            if not self.process_one(recognize):
+                stop.wait(1)
+
+
+class TranscriptionHandler(BaseHTTPRequestHandler):
+    def setup(self):
+        self.request.settimeout(10)
+        super().setup()
+
+    def log_message(self, *_):
+        # Device codes, credentials, and request data must stay out of HTTP logs.
+        pass
+
+    def write_response(self, status, body, digest=None):
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        if digest is not None:
+            self.send_header("X-Result-SHA256", digest)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def json_response(self, status, **fields):
+        self.write_response(status, json.dumps(fields).encode("utf-8"))
+
+    def json_field(self, key, pattern):
+        sizes = self.headers.get_all("Content-Length", [])
+        if self.headers.get("Transfer-Encoding") or len(sizes) != 1 or not re.fullmatch(r"[0-9]{1,4}", sizes[0]):
+            raise ValueError("Invalid request length")
+        size = int(sizes[0])
+        if not 0 < size <= 1024:
+            raise ValueError("Invalid request length")
+        data = json.loads(self.rfile.read(size))
+        value = data.get(key) if isinstance(data, dict) else None
+        if not isinstance(value, str) or not re.fullmatch(pattern, value):
+            raise ValueError("Invalid request field")
+        return value
+
+    def owner(self):
+        header = self.headers.get("Authorization", "")
+        if not re.fullmatch(r"Bearer [A-Za-z0-9_-]{43}", header):
+            raise LookupError("Missing or invalid credential")
+        return self.server.jobs.authenticate(header[7:])
+
+    def upload(self, owner):
+        quota_ms = self.server.quota_ms
+        if quota_ms is None:
+            return self.json_response(503, error="upload_unavailable")
+        lengths = self.headers.get_all("Content-Length", [])
+        if (self.headers.get_all("Transfer-Encoding") or len(lengths) != 1
+                or not re.fullmatch(r"[0-9]{1,10}", lengths[0])):
+            raise ValueError("Invalid upload length")
+        size = int(lengths[0])
+        if not 0 < size <= MEDIA_MAX_BYTES:
+            return self.json_response(413, error="media_size")
+        suffix = MEDIA_TYPES.get(self.headers.get("Content-Type"))
+        if suffix is None:
+            return self.json_response(415, error="media_type")
+        fingerprint = self.headers.get("X-Media-SHA256", "")
+        if not re.fullmatch(r"[0-9a-f]{64}", fingerprint):
+            raise ValueError("Invalid fingerprint")
+
+        try:
+            with TemporaryDirectory(prefix="m2-upload-") as temporary:
+                source = Path(temporary) / ("media" + suffix)
+                with source.open("wb") as file:
+                    remaining = size
+                    while remaining:
+                        chunk = self.rfile.read(min(remaining, 64 * 1024))
+                        if not chunk:
+                            raise ValueError("Truncated upload")
+                        file.write(chunk)
+                        remaining -= len(chunk)
+                with prepare_azure_audio(source, fingerprint, MEDIA_MAX_BYTES, MEDIA_MAX_DURATION_MS) as prepared:
+                    if self.owner() != owner:
+                        raise LookupError("Device credential changed")
+                    duration_ms = max(prepared.duration_ms, prepared.pcm_duration_ms)
+                    task_id = self.server.jobs.reserve(
+                        owner, fingerprint, duration_ms, quota_ms,
+                        audio=(prepared.duration_ms, prepared.path.read_bytes()),
+                    )
+        except LookupError:
+            return self.json_response(401, error="invalid_device")
+        except QuotaExceeded:
+            return self.json_response(409, error="speech_quota_exceeded")
+        except SubprocessError:
+            return self.json_response(422, error="invalid_media")
+        except TimeoutError:
+            return self.json_response(408, error="upload_timeout")
+        except OSError:
+            return self.json_response(503, error="upload_unavailable")
+        return self.json_response(202, taskId=task_id)
+
+    def dispatch(self, method):
+        jobs = self.server.jobs
+        if method == "POST" and self.path == "/v1/devices/bind":
+            code = self.json_field("code", r"[A-Za-z0-9_-]{22}")
+            try:
+                device, token = jobs.bind(code)
+            except LookupError:
+                return self.json_response(401, error="invalid_binding")
+            return self.json_response(201, deviceId=device, token=token)
+
+        route = TASK_PATH.fullmatch(self.path)
+        media_route = MEDIA_TASK_PATH.fullmatch(self.path) if method == "GET" else None
+        is_upload = method == "POST" and self.path == "/v1/tasks"
+        if route is None and media_route is None and not is_upload:
+            return self.json_response(404, error="not_found")
+        try:
+            owner = self.owner()
+        except LookupError:
+            return self.json_response(401, error="invalid_device")
+        if is_upload:
+            return self.upload(owner)
+        if media_route is not None:
+            task_id = jobs.task_for_media(owner, media_route[1])
+            if task_id is None:
+                return self.json_response(404, error="media_task_not_found")
+            return self.json_response(200, taskId=task_id)
+        task_id, action = route.groups()
+        if method == "GET" and action in (None, "/result"):
+            try:
+                task = jobs.read(owner, task_id)
+            except LookupError:
+                return self.json_response(404, error="not_found")
+            if action is None:
+                return self.json_response(200, state=task["state"])
+            if task["state"] == "ready":
+                return self.write_response(200, task["result"], digest=task["digest"])
+            status = 410 if task["state"] in ("expired", "delivered") else 409
+            return self.json_response(status, state=task["state"])
+
+        if method == "POST" and action == "/receipt":
+            digest = self.json_field("sha256", r"[0-9a-f]{64}")
+            if jobs.acknowledge(owner, task_id, digest):
+                return self.json_response(200, state="delivered")
+            return self.json_response(404, error="no_matching_receipt")
+        return self.json_response(405, error="method_not_allowed")
+
+    def handle_request(self, method):
+        try:
+            self.dispatch(method)
+        except ValueError:
+            self.json_response(400, error="invalid_request")
+
+    def do_GET(self):
+        self.handle_request("GET")
+
+    def do_POST(self):
+        self.handle_request("POST")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--db", required=True)
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--quota-ms", type=int, help="Enable Azure uploads within this monthly Speech allowance.")
+    parser.add_argument("command", choices=["serve", "bind-code"])
+    args = parser.parse_args()
+    jobs = TranscriptionJobs(args.db)
+    if args.command == "bind-code":
+        print(jobs.issue_binding())
+    else:
+        recognize = None
+        if args.quota_ms is not None:
+            key = os.environ.get("AZURE_SPEECH_KEY")
+            region = os.environ.get("AZURE_SPEECH_REGION")
+            if args.quota_ms < 0 or not key or not region:
+                parser.error("Azure uploads require a nonnegative quota and server-side Speech credentials.")
+            import azure.cognitiveservices.speech as speech
+            config = speech.SpeechConfig(subscription=key, region=region)
+            recognize = partial(recognize_azure_file, speech_config=config)
+        with TranscriptionServer(args.port, jobs, args.quota_ms) as server:
+            stop = Event()
+            if recognize is not None:
+                jobs.recover_running()
+                Thread(target=server.run_worker, args=(stop, recognize), daemon=True).start()
+            try:
+                server.serve_forever()
+            finally:
+                stop.set()

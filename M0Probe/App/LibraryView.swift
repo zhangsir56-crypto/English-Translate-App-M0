@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 struct LibraryView: View {
     @Environment(\.modelContext) private var context
+    @Environment(\.scenePhase) private var scenePhase
     @Query(sort: \Lesson.createdAt, order: .reverse) private var lessons: [Lesson]
     @State private var search = ""
     @State private var selected: Lesson?
@@ -15,6 +16,10 @@ struct LibraryView: View {
     @State private var rename: Lesson?
     @State private var title = ""
     @State private var deleting: Lesson?
+
+    private var recoveringCloudTasks: Bool {
+        scenePhase == .active && lessons.contains { $0.cloudMediaSHA256 != nil }
+    }
 
     var body: some View {
         NavigationStack {
@@ -79,6 +84,22 @@ struct LibraryView: View {
             .alert("操作未完成", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("好") { error = nil }
             } message: { Text(error ?? "") }
+        }
+        .task(id: recoveringCloudTasks) {
+            if recoveringCloudTasks { await recoverCloudTasks() }
+        }
+    }
+
+    @MainActor
+    private func recoverCloudTasks() async {
+        let descriptor = FetchDescriptor<Lesson>(predicate: #Predicate { $0.cloudMediaSHA256 != nil })
+        while !Task.isCancelled {
+            guard let pending = try? context.fetch(descriptor), !pending.isEmpty else { return }
+            for lesson in pending {
+                guard !Task.isCancelled else { return }
+                await CloudTranscription.shared.refresh(lesson, in: context)
+            }
+            try? await Task.sleep(for: .seconds(3))
         }
     }
 

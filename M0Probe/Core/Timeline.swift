@@ -4,6 +4,14 @@ struct Caption: Equatable, Sendable {
     let start: Double
     let end: Double
     let text: String
+    let translation: String?
+
+    init(start: Double, end: Double, text: String, translation: String? = nil) {
+        self.start = start
+        self.end = end
+        self.text = text
+        self.translation = translation
+    }
 }
 
 struct SavedTranscript: Decodable {
@@ -11,6 +19,7 @@ struct SavedTranscript: Decodable {
         let text: String
         let startMs: Int
         let endMs: Int
+        let translation: String?
     }
 
     private let mediaSHA256: String
@@ -36,6 +45,7 @@ struct SavedTranscript: Decodable {
         guard transcript.mediaSHA256 == fingerprint else { throw ImportError.wrongMedia }
         guard duration.isFinite, duration > 0, !transcript.captions.isEmpty else { throw ImportError.invalidTimeline }
 
+        let isBilingual = transcript.captions.contains { $0.translation != nil }
         var previousEnd = 0
         return try transcript.captions.map { row in
             let end = Double(row.endMs) / 1000
@@ -43,8 +53,10 @@ struct SavedTranscript: Decodable {
             guard row.startMs >= previousEnd, row.endMs > row.startMs, end <= duration, !text.isEmpty else {
                 throw ImportError.invalidTimeline
             }
+            let translation = row.translation?.trimmingCharacters(in: .whitespacesAndNewlines)
+            if isBilingual, translation?.isEmpty ?? true { throw ImportError.invalidTimeline }
             previousEnd = row.endMs
-            return Caption(start: Double(row.startMs) / 1000, end: end, text: text)
+            return Caption(start: Double(row.startMs) / 1000, end: end, text: text, translation: translation)
         }
     }
 }
