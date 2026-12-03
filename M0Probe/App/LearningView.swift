@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UIKit
 import AVFoundation
 import OSLog
 import PDFKit
@@ -38,21 +39,25 @@ struct LearningView: View {
     @State private var loaded = false
 
     var body: some View {
-        VStack(spacing: 12) {
-            if lesson.mediaPath != nil {
-                if lesson.hasVideo {
-                    if !collapsed { VideoSurface(player: playback.player).frame(height: 170) }
-                    Button(collapsed ? "展开视频" : "收起视频") { collapsed.toggle() }
-                } else { Label("音频", systemImage: "speaker.wave.2") }
-                controls
-                Toggle("盲听", isOn: $blind)
+        VStack(spacing: 0) {
+            if lesson.mediaPath != nil, lesson.hasVideo, !collapsed {
+                VideoSurface(player: playback.player)
+                    .frame(height: 180)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 4)
             }
             ZStack {
-                VStack {
+                VStack(spacing: 10) {
                     Picker("阅读内容", selection: $reader) {
                         Text("转写").tag(0)
                         Text("PDF").tag(1)
-                    }.pickerStyle(.segmented)
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+
                     ZStack {
                         if let document {
                             LessonPDFReader(document: document, initialPage: lesson.pdfPage) { page in
@@ -65,31 +70,70 @@ struct LearningView: View {
                             .opacity(reader == 1 ? 1 : 0)
                             .allowsHitTesting(reader == 1)
                             .accessibilityHidden(reader != 1)
-                        } else if reader == 1 { Text("通过右上角菜单关联 PDF") }
-                        if reader == 0 { transcriptReader }
+                        } else if reader == 1 {
+                            pdfEmptyState
+                        }
+                        if reader == 0 {
+                            transcriptReader
+                        }
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .opacity(blind ? 0 : 1).allowsHitTesting(!blind).accessibilityHidden(blind)
-                if blind { Text("盲听中").foregroundStyle(.secondary) }
-            }.frame(maxHeight: .infinity)
-            if busy { ProgressView("正在导入文件…") }
+                .opacity(blind ? 0 : 1)
+                .allowsHitTesting(!blind)
+                .accessibilityHidden(blind)
+
+                if blind {
+                    blindPlaceholder
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            if lesson.mediaPath != nil {
+                playbackCard
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 12)
+            }
         }
-        .padding()
+        .overlay {
+            if busy {
+                ProgressView("正在导入文件…")
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 16)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .shadow(color: .black.opacity(0.1), radius: 8, y: 2)
+            }
+        }
         .navigationTitle(lesson.title)
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(busy)
         .toolbar {
-            Menu("关联文件") {
-                if lesson.mediaPath == nil {
-                    Button("关联 MP3 / MP4") { attachment = .media; importing = true }
-                } else {
-                    Button(lesson.transcriptData == nil ? "导入字幕" : "替换字幕") {
-                        attachment = .transcript
-                        importing = true
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if lesson.mediaPath != nil {
+                    Button {
+                        blind.toggle()
+                    } label: {
+                        Image(systemName: blind ? "headphones.circle.fill" : "headphones")
                     }
+                    .accessibilityLabel("盲听")
+                    .accessibilityValue(blind ? "已开启" : "已关闭")
+                    .accessibilityAddTraits(blind ? .isSelected : [])
+                    .tint(blind ? .accentColor : .primary)
                 }
-                Button(lesson.pdfPath == nil ? "关联 PDF" : "替换 PDF") { attachment = .pdf; importing = true }
-            }.disabled(busy)
+                Menu("关联文件") {
+                    if lesson.mediaPath == nil {
+                        Button("关联 MP3 / MP4") { attachment = .media; importing = true }
+                    } else {
+                        Button(lesson.transcriptData == nil ? "导入字幕" : "替换字幕") {
+                            attachment = .transcript
+                            importing = true
+                        }
+                    }
+                    Button(lesson.pdfPath == nil ? "关联 PDF" : "替换 PDF") { attachment = .pdf; importing = true }
+                }
+                .disabled(busy)
+            }
         }
         .task {
             guard !loaded else { return }
@@ -152,52 +196,249 @@ struct LearningView: View {
 
     @State private var lastSavedPosition = 0.0
 
+    private var pdfEmptyState: some View {
+        ContentUnavailableView {
+            Label("尚未关联 PDF", systemImage: "doc.text")
+        } description: {
+            Text("关联教材 PDF 后可边听边翻页阅读。")
+        } actions: {
+            Button("选择 PDF 文件") {
+                attachment = .pdf
+                importing = true
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(busy)
+        }
+    }
+
+    private var blindPlaceholder: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "headphones")
+                .font(.system(size: 44, weight: .light))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text("盲听中")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(.primary)
+            Text("已隐藏转写与 PDF，可专注听力")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
     @ViewBuilder
     private var transcriptReader: some View {
         if captions.isEmpty {
-            Text(lesson.mediaPath == nil ? "先关联 MP3 或 MP4" : "通过右上角菜单导入已保存的字幕")
-                .foregroundStyle(.secondary)
+            if lesson.mediaPath == nil {
+                ContentUnavailableView {
+                    Label("尚未关联音频或视频", systemImage: "waveform")
+                } description: {
+                    Text("先关联 MP3 或 MP4，再导入已保存的字幕。")
+                } actions: {
+                    Button("选择 MP3 / MP4") {
+                        attachment = .media
+                        importing = true
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(busy)
+                }
+            } else {
+                ContentUnavailableView {
+                    Label("暂无字幕", systemImage: "captions.bubble")
+                } description: {
+                    Text("导入已保存的字幕 JSON 后可跟随高亮与点句跳转。")
+                } actions: {
+                    Button("导入字幕文件") {
+                        attachment = .transcript
+                        importing = true
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(busy)
+                }
+            }
         } else {
             let expected = Timeline.activeIndex(at: playback.position, captions: captions, duration: lesson.duration)
             let active = previewPosition.map {
                 Timeline.activeIndex(at: $0, captions: captions, duration: lesson.duration)
             } ?? expected
-            VStack {
-                Text("应在第 \(expected.map { String($0 + 1) } ?? "—") 句 · 已着色 \(paintedCues)")
-                    .font(.caption).monospacedDigit().accessibilityIdentifier("captionDiagnostics")
-                if !followsCaption, active != nil {
-                    Button("回到当前句") { followsCaption = true }
+            VStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    Image(systemName: "text.alignleft")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    Text("应在第 \(expected.map { String($0 + 1) } ?? "—") 句 · 已着色 \(paintedCues)")
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("captionDiagnostics")
+                    Spacer(minLength: 0)
                 }
-                CaptionReader(
-                    captions: captions, active: active, previewing: previewPosition != nil, followsPlayback: followsCaption && !blind,
-                    onManualScroll: { followsCaption = false }, onPainted: { paintedCues = $0 }, onSeek: { time in
-                        followsCaption = true
-                        playback.seek(to: time)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .padding(.horizontal, 16)
+
+                ZStack(alignment: .bottom) {
+                    CaptionReader(
+                        captions: captions, active: active, previewing: previewPosition != nil, followsPlayback: followsCaption && !blind,
+                        onManualScroll: { followsCaption = false }, onPainted: { paintedCues = $0 }, onSeek: { time in
+                            followsCaption = true
+                            playback.seek(to: time)
+                        }
+                    )
+                    if !followsCaption, active != nil {
+                        Button {
+                            followsCaption = true
+                        } label: {
+                            Label("回到当前句", systemImage: "location.fill")
+                                .font(.subheadline.weight(.medium))
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .buttonBorderShape(.capsule)
+                        .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
+                        .padding(.bottom, 12)
                     }
-                )
+                }
             }
         }
     }
 
-    private var controls: some View {
-        VStack {
-            LessonProgressSlider(position: playback.position, duration: lesson.duration, preview: $previewPosition) { target in
-                followsCaption = true
-                playback.seek(to: target)
-            }
-            .frame(height: 32)
-            Text(LessonProgressSlider.timeLabel(position: playback.position, duration: lesson.duration, preview: previewPosition))
-                .monospacedDigit().font(.caption).accessibilityIdentifier("playbackPosition")
-            HStack {
-                Button("后退15秒") { playback.seek(to: playback.position - 15) }
-                Button(playback.isPlaying ? "暂停" : "播放") { playback.toggle() }
-                Button("前进15秒") { playback.seek(to: playback.position + 15) }
-            }
-            Picker("倍速", selection: $playback.rate) {
-                ForEach([Float(0.5), 0.75, 1, 1.25, 1.5], id: \.self) { rate in
-                    Text("\(rate, specifier: "%.3g")倍").tag(rate)
+    private var playbackCard: some View {
+        VStack(spacing: 10) {
+            VStack(spacing: 4) {
+                LessonProgressSlider(position: playback.position, duration: lesson.duration, preview: $previewPosition) { target in
+                    followsCaption = true
+                    playback.seek(to: target)
                 }
-            }.pickerStyle(.segmented)
+                .frame(height: 32)
+
+                ZStack {
+                    Text(LessonProgressSlider.timeLabel(position: playback.position, duration: lesson.duration, preview: previewPosition))
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(.clear)
+                        .frame(maxWidth: .infinity)
+                        .accessibilityIdentifier("playbackPosition")
+                    HStack {
+                        if let previewPosition {
+                            Text("拖动到 \(LessonProgressSlider.clockTime(previewPosition))")
+                                .fontWeight(.medium)
+                                .foregroundStyle(Color.accentColor)
+                        } else {
+                            Text(LessonProgressSlider.clockTime(playback.position))
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Text(LessonProgressSlider.clockTime(lesson.duration))
+                            .foregroundStyle(.secondary)
+                    }
+                    .font(.caption)
+                    .monospacedDigit()
+                    .accessibilityHidden(true)
+                }
+            }
+
+            HStack(spacing: 12) {
+                rateMenu
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                HStack(spacing: 24) {
+                    Button {
+                        playback.seek(to: playback.position - 15)
+                    } label: {
+                        Image(systemName: "gobackward.15")
+                            .font(.title2)
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .accessibilityLabel("后退15秒")
+                    .tint(.primary)
+
+                    Button {
+                        playback.toggle()
+                    } label: {
+                        Image(systemName: playback.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                            .font(.system(size: 46))
+                            .contentTransition(.symbolEffect(.replace))
+                            .frame(minWidth: 48, minHeight: 48)
+                    }
+                    .accessibilityLabel(playback.isPlaying ? "暂停" : "播放")
+                    .tint(.accentColor)
+
+                    Button {
+                        playback.seek(to: playback.position + 15)
+                    } label: {
+                        Image(systemName: "goforward.15")
+                            .font(.title2)
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .accessibilityLabel("前进15秒")
+                    .tint(.primary)
+                }
+                .fixedSize()
+
+                trailingControlSlot
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(Color(uiColor: .separator).opacity(0.35), lineWidth: 0.5)
+        )
+    }
+
+    private func formattedRate(_ rate: Float) -> String {
+        String(format: "%.3g", Double(rate))
+    }
+
+    private var rateMenu: some View {
+        Menu {
+            ForEach([Float(0.5), 0.75, 1, 1.25, 1.5], id: \.self) { rate in
+                Button {
+                    playback.rate = rate
+                } label: {
+                    if playback.rate == rate {
+                        Label("\(formattedRate(rate))×", systemImage: "checkmark")
+                    } else {
+                        Text("\(formattedRate(rate))×")
+                    }
+                }
+            }
+        } label: {
+            Text("\(formattedRate(playback.rate))×")
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(.quaternary, in: Capsule())
+        }
+        .accessibilityLabel("倍速")
+        .accessibilityValue("\(formattedRate(playback.rate))倍")
+    }
+
+    @ViewBuilder
+    private var trailingControlSlot: some View {
+        if lesson.hasVideo {
+            Button {
+                withAnimation(.snappy(duration: 0.2)) { collapsed.toggle() }
+            } label: {
+                Image(systemName: collapsed ? "video" : "video.slash")
+                    .font(.body)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .accessibilityLabel(collapsed ? "展开视频" : "收起视频")
+            .tint(.secondary)
+        } else {
+            Color.clear
+                .frame(width: 44, height: 1)
+                .accessibilityHidden(true)
         }
     }
 
@@ -287,31 +528,91 @@ struct LessonPDFReader: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(onPage: onPage) }
     func makeUIView(context: Context) -> PDFView {
-        let view = PDFView()
-        view.accessibilityIdentifier = "lessonPDF"
+        let view = RestoringPDFView()
         view.autoScales = true
         view.displayMode = .singlePageContinuous
-        view.document = document
-        if let page = document.page(at: min(max(initialPage, 0), document.pageCount - 1)) { view.go(to: page) }
+        view.onReadyToRestore = { [weak coordinator = context.coordinator] pdfView in
+            coordinator?.restorePendingPage(in: pdfView)
+        }
+        context.coordinator.load(document: document, initialPage: initialPage, in: view)
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.changed(_:)), name: .PDFViewPageChanged, object: view)
-        view.accessibilityValue = String(initialPage)
         return view
     }
     func updateUIView(_ view: PDFView, context: Context) {
         context.coordinator.onPage = onPage
         if view.document !== document {
-            view.document = document
-            if let page = document.page(at: min(max(initialPage, 0), document.pageCount - 1)) { view.go(to: page) }
+            context.coordinator.load(document: document, initialPage: initialPage, in: view)
+        } else {
+            context.coordinator.restorePendingPage(in: view)
         }
     }
+
+    final class RestoringPDFView: PDFView {
+        var onReadyToRestore: ((PDFView) -> Void)?
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            if !bounds.isEmpty {
+                onReadyToRestore?(self)
+            }
+        }
+    }
+
+    @MainActor
     final class Coordinator: NSObject {
         var onPage: (Int) -> Void
+        private var pendingInitialPage: Int?
+        private var restoring = false
+        private var restoreGeneration = 0
+
         init(onPage: @escaping (Int) -> Void) { self.onPage = onPage }
+
+        func load(document: PDFDocument, initialPage: Int, in view: PDFView) {
+            let clamped = document.pageCount > 0 ? min(max(initialPage, 0), document.pageCount - 1) : 0
+            pendingInitialPage = clamped
+            restoreGeneration += 1
+            restoring = true
+            view.document = document
+            if !view.bounds.isEmpty {
+                applyPendingPage(in: view)
+            } else {
+                restoring = false
+            }
+        }
+
+        func restorePendingPage(in view: PDFView) {
+            guard pendingInitialPage != nil, !view.bounds.isEmpty else { return }
+            applyPendingPage(in: view)
+        }
+
+        private func applyPendingPage(in view: PDFView) {
+            guard let target = pendingInitialPage,
+                  let document = view.document,
+                  let page = document.page(at: target) else { return }
+            pendingInitialPage = nil
+            restoreGeneration += 1
+            let generation = restoreGeneration
+            restoring = true
+            view.go(to: page)
+            Task { @MainActor [weak self, weak view] in
+                guard let self, self.restoreGeneration == generation else { return }
+                if let view, let currentDoc = view.document,
+                   let targetPage = currentDoc.page(at: target),
+                   view.currentPage !== targetPage {
+                    view.go(to: targetPage)
+                }
+                self.restoring = false
+            }
+        }
+
         @objc func changed(_ note: Notification) {
-            guard let view = note.object as? PDFView, let page = view.currentPage, let document = view.document else { return }
-            view.accessibilityValue = String(document.index(for: page))
+            guard !restoring, pendingInitialPage == nil,
+                  let view = note.object as? PDFView,
+                  let page = view.currentPage,
+                  let document = view.document else { return }
             onPage(document.index(for: page))
         }
+
         deinit { NotificationCenter.default.removeObserver(self) }
     }
 }
@@ -326,11 +627,11 @@ struct LessonProgressSlider: UIViewRepresentable {
         if let preview {
             return "拖动到 \(clockTime(preview)) / \(clockTime(duration))"
         }
-        return "\(Int(position)) / \(Int(duration)) 秒"
+        return "\(clockTime(position)) / \(clockTime(duration))"
     }
 
-    private static func clockTime(_ position: Double) -> String {
-        let seconds = Int(max(0, position))
+    static func clockTime(_ position: Double) -> String {
+        let seconds = Int(max(0, position.isFinite ? position : 0))
         return String(format: "%02d:%02d", seconds / 60, seconds % 60)
     }
 

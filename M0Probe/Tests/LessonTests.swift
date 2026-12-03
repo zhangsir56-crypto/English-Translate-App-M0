@@ -1,6 +1,7 @@
 #if !SWIFT_PACKAGE
 import XCTest
 import SwiftData
+import UIKit
 import PDFKit
 @testable import M0Probe
 
@@ -80,6 +81,50 @@ final class LessonTests: XCTestCase {
         } catch {
             XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: LessonFiles.directory.path).sorted(), before)
             XCTAssertTrue(FileManager.default.fileExists(atPath: invalid.path))
+        }
+    }
+
+    @MainActor
+    func testPDFReaderRestoresInitialPageAfterFirstLayoutWithoutClobberingToZero() async throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "010 - Driving Sales", withExtension: "pdf"))
+        let document = try XCTUnwrap(PDFDocument(url: url))
+        XCTAssertGreaterThan(document.pageCount, 3)
+
+        for target in [1, 2] {
+            var reportedPages: [Int] = []
+            let view = LessonPDFReader.RestoringPDFView(frame: .zero)
+            view.autoScales = true
+            view.displayMode = .singlePageContinuous
+            let coordinator = LessonPDFReader.Coordinator { reportedPages.append($0) }
+            view.onReadyToRestore = { [weak coordinator] pdfView in
+                coordinator?.restorePendingPage(in: pdfView)
+            }
+            coordinator.load(document: document, initialPage: target, in: view)
+            NotificationCenter.default.addObserver(
+                coordinator,
+                selector: #selector(LessonPDFReader.Coordinator.changed(_:)),
+                name: .PDFViewPageChanged,
+                object: view
+            )
+
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 540))
+            defer { window.isHidden = true }
+            window.addSubview(view)
+            view.frame = window.bounds
+            window.makeKeyAndVisible()
+            view.setNeedsLayout()
+            view.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(150))
+
+            let currentPage = try XCTUnwrap(view.currentPage)
+            XCTAssertEqual(document.index(for: currentPage), target)
+            XCTAssertFalse(reportedPages.contains(0))
+
+            let nextPage = try XCTUnwrap(document.page(at: target + 1))
+            view.go(to: nextPage)
+            view.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(50))
+            XCTAssertEqual(reportedPages.last, target + 1)
         }
     }
 }

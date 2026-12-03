@@ -56,8 +56,10 @@ jobs:
           cp Fixtures/englishpod_C0010pb.mp3 "$CONTAINER/Documents/"
           cp 'Fixtures/010 - Driving Sales.pdf' "$CONTAINER/Documents/"
           xcodebuild -project M0Probe.xcodeproj -scheme M0Probe -destination "platform=iOS Simulator,id=$DEVICE" -derivedDataPath build/ui -parallel-testing-enabled NO -only-testing:M0ProbeUITests -resultBundlePath build/M1UI.xcresult CODE_SIGNING_ALLOWED=NO test-without-building
-          cmp Fixtures/englishpod_C0010pb.mp3 "$CONTAINER/Documents/englishpod_C0010pb.mp3"
-          cmp 'Fixtures/010 - Driving Sales.pdf' "$CONTAINER/Documents/010 - Driving Sales.pdf"
+          VERIFIED_CONTAINER=$(xcrun simctl get_app_container "$DEVICE" com.irvinbrooks.englishtranslate data)
+          printf 'Fixture container before tests: %s\nFixture container after tests: %s\n' "$CONTAINER" "$VERIFIED_CONTAINER"
+          cmp Fixtures/englishpod_C0010pb.mp3 "$VERIFIED_CONTAINER/Documents/englishpod_C0010pb.mp3"
+          cmp 'Fixtures/010 - Driving Sales.pdf' "$VERIFIED_CONTAINER/Documents/010 - Driving Sales.pdf"
       - name: Export UI attachments
         if: always()
         run: |

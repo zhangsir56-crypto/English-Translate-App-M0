@@ -57,7 +57,7 @@ final class LibraryUITests: XCTestCase {
                 self.add(tree)
             }
             capture("before tap")
-            if trace {
+            if filename == "010 - Driving Sales" {
                 file.tap()
             } else {
                 file.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
@@ -78,7 +78,14 @@ final class LibraryUITests: XCTestCase {
 
         func position() -> Int {
             let label = app.staticTexts["playbackPosition"].label
-            return Int(label.components(separatedBy: " / ")[0]) ?? -1
+            let current = label.components(separatedBy: " / ")[0]
+                .replacingOccurrences(of: "拖动到 ", with: "")
+                .trimmingCharacters(in: .whitespaces)
+            if let seconds = Int(current) { return seconds }
+            let parts = current.split(separator: ":").compactMap { Int($0) }
+            if parts.count == 2 { return parts[0] * 60 + parts[1] }
+            if parts.count == 3 { return parts[0] * 3600 + parts[1] * 60 + parts[2] }
+            return -1
         }
 
         if dragProbe {
@@ -110,6 +117,20 @@ final class LibraryUITests: XCTestCase {
         }
 
         if pdfOnly {
+            let existing = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "englishpod_C0010pb")).firstMatch
+            if existing.waitForExistence(timeout: 2) {
+                existing.swipeLeft()
+                let confirm = app.buttons["删除课程"]
+                if !confirm.waitForExistence(timeout: 2) {
+                    let deleteAction = app.buttons["删除"]
+                    XCTAssertTrue(deleteAction.waitForExistence(timeout: 5), app.debugDescription)
+                    deleteAction.tap()
+                    XCTAssertTrue(confirm.waitForExistence(timeout: 5), app.debugDescription)
+                }
+                confirm.tap()
+                let removed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !existing.exists }, object: nil)
+                XCTAssertEqual(XCTWaiter.wait(for: [removed], timeout: 10), .completed, app.debugDescription)
+            }
             openPicker("MP3 / MP4")
             choose("englishpod_C0010pb")
             XCTAssertTrue(app.buttons["播放"].waitForExistence(timeout: 30))
@@ -143,9 +164,13 @@ final class LibraryUITests: XCTestCase {
             XCTAssertTrue(app.buttons["播放"].exists)
             let seeked = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in position() > 100 }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [seeked], timeout: 10), .completed)
-            app.switches["盲听"].coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+            app.buttons["盲听"].tap()
             XCTAssertTrue(app.staticTexts["盲听中"].waitForExistence(timeout: 10), app.debugDescription)
-            app.switches["盲听"].coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+            app.buttons["盲听"].tap()
+            let blindClosed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                !app.staticTexts["盲听中"].exists
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [blindClosed], timeout: 10), .completed, app.debugDescription)
             XCTAssertTrue(app.buttons["播放"].exists)
         }
 
@@ -156,7 +181,27 @@ final class LibraryUITests: XCTestCase {
             XCTAssertTrue(pdf.waitForExistence(timeout: 20), app.debugDescription)
             pdf.swipeUp()
             pdf.swipeUp()
-            let page = pdf.value as? String
+            var stablePage: String?
+            var lastObserved: String?
+            var stableSince = Date()
+            let settled = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                guard let current = pdf.value as? String, current != "0" else {
+                    lastObserved = nil
+                    return false
+                }
+                if current != lastObserved {
+                    lastObserved = current
+                    stableSince = Date()
+                    return false
+                }
+                if Date().timeIntervalSince(stableSince) >= 1.0 {
+                    stablePage = current
+                    return true
+                }
+                return false
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 10), .completed, app.debugDescription)
+            let page = stablePage
             XCTAssertNotNil(page)
             XCTAssertNotEqual(page, "0")
             let saved = position()
@@ -168,6 +213,7 @@ final class LibraryUITests: XCTestCase {
             XCTAssertTrue(app.buttons["播放"].waitForExistence(timeout: 10))
             let restored = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in abs(position() - saved) <= 2 }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 10), .completed)
+            XCTAssertTrue(pdf.waitForExistence(timeout: 10), app.debugDescription)
             XCTAssertEqual(pdf.value as? String, page)
         }
     }

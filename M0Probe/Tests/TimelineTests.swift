@@ -64,20 +64,20 @@ final class TimelineTests: XCTestCase {
             LessonProgressSlider.timeLabel(position: time, duration: 985, preview: preview)
         }
 
-        XCTAssertEqual(label(at: 135), "135 / 985 秒")
+        XCTAssertEqual(label(at: 135), "02:15 / 16:25")
         coordinator.began(slider)
         XCTAssertEqual(label(at: 135), "拖动到 02:15 / 16:25")
         XCTAssertEqual(label(at: 138), "拖动到 02:15 / 16:25")
         XCTAssertTrue(seeks.isEmpty)
         coordinator.cancelled()
-        XCTAssertEqual(label(at: 138), "138 / 985 秒")
+        XCTAssertEqual(label(at: 138), "02:18 / 16:25")
         XCTAssertTrue(seeks.isEmpty)
 
         coordinator.began(slider)
         slider.value = 140
         coordinator.finished(slider)
         XCTAssertEqual(seeks, [140])
-        XCTAssertEqual(label(at: 140), "140 / 985 秒")
+        XCTAssertEqual(label(at: 140), "02:20 / 16:25")
     }
 
     @MainActor
