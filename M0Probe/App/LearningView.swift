@@ -25,10 +25,17 @@ struct LearningView: View {
     @State private var paintedCues = "—"
     @State private var followsCaption = true
     @State private var confirmCloud = false
+    @State private var confirmSupplement = false
+    @State private var pendingCloudAction: CloudAction?
     @State private var showBinding = false
     @State private var bindingCode = ""
     @State private var cloudBusy = false
     private let cloud = CloudTranscription.shared
+
+    private enum CloudAction {
+        case upload(bilingual: Bool)
+        case supplement
+    }
 
     private enum Attachment {
         case media, pdf, transcript
@@ -137,9 +144,13 @@ struct LearningView: View {
                     } else {
                         if lesson.transcriptData == nil &&
                             (lesson.cloudMediaSHA256 == nil || cloud.retryable.contains(lesson.id)) {
-                            Button(lesson.cloudMediaSHA256 == nil ? "上传并转写英文…" : "继续上传…") {
+                            Button(lesson.cloudMediaSHA256 == nil ? "上传并转写…" : "继续上传…") {
                                 confirmCloud = true
                             }.disabled(cloudBusy)
+                        }
+                        if lesson.cloudMediaSHA256 == nil, !captions.isEmpty,
+                           captions.allSatisfy({ $0.translation == nil }) {
+                            Button("为英文字幕补译中文…") { confirmSupplement = true }.disabled(cloudBusy)
                         }
                         Button(lesson.transcriptData == nil ? "导入字幕" : "替换字幕") {
                             attachment = .transcript
@@ -151,28 +162,45 @@ struct LearningView: View {
                 .disabled(busy)
             }
         }
-        .confirmationDialog("上传这份音频进行英文转写？", isPresented: $confirmCloud, titleVisibility: .visible) {
+        .confirmationDialog("请选择字幕语言", isPresented: $confirmCloud, titleVisibility: .visible) {
             if supportsCloudDuration {
-                Button("上传并转写") { Task { await startCloud() } }
+                if lesson.cloudMediaSHA256 != nil {
+                    Button("继续上传") { Task { await runCloud(.upload(bilingual: lesson.cloudBilingual == true)) } }
+                } else {
+                    Button("仅英文（默认）") { Task { await runCloud(.upload(bilingual: false)) } }
+                    Button("英文＋中文") { Task { await runCloud(.upload(bilingual: true)) } }
+                }
             }
             Button("取消", role: .cancel) {}
         } message: {
             if supportsCloudDuration {
-                Text("音频将上传到学习后端，由 Azure Speech 处理。预计用量 \(LessonProgressSlider.clockTime(ceil(lesson.duration)))。")
+                Text("音频将上传到学习后端，由 Azure Speech 处理。预计用量 \(LessonProgressSlider.clockTime(ceil(lesson.duration)))。选择双语时，整集英文字幕还会发给 Azure Translator。可允许通知，在锁屏时收到完成提醒。")
             } else {
                 Text("直接云转写限 15 分钟。超长音频仍可在本地播放。")
             }
+        }
+        .confirmationDialog("为现有英文字幕补译中文？", isPresented: $confirmSupplement, titleVisibility: .visible) {
+            Button("补译中文") { Task { await runCloud(.supplement) } }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("现有英文字幕将发送到 Azure Translator，时间轴保持原样。")
         }
         .alert("绑定转写设备", isPresented: $showBinding) {
             TextField("一次性绑定码", text: $bindingCode)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-            Button("绑定并上传") {
+            Button("绑定并继续") {
                 let code = bindingCode
                 bindingCode = ""
-                Task { await startCloud(code: code) }
+                if let action = pendingCloudAction {
+                    pendingCloudAction = nil
+                    Task { await runCloud(action, code: code) }
+                }
             }
-            Button("取消", role: .cancel) { bindingCode = "" }
+            Button("取消", role: .cancel) {
+                bindingCode = ""
+                pendingCloudAction = nil
+            }
         } message: {
             Text("输入管理员发给你的一次性绑定码。")
         }
@@ -486,17 +514,23 @@ struct LearningView: View {
     }
 
     @MainActor
-    private func startCloud(code: String? = nil) async {
+    private func runCloud(_ action: CloudAction, code: String? = nil) async {
         guard !cloudBusy else { return }
         cloudBusy = true
         defer { cloudBusy = false }
         do {
             if let code { try await cloud.bind(code) }
             guard try cloud.credential() != nil else {
+                pendingCloudAction = action
                 showBinding = true
                 return
             }
-            try cloud.start(lesson, in: context)
+            switch action {
+            case .upload(let bilingual):
+                await TranscriptionNotifications.shared.refreshRegistration(askPermission: true)
+                try cloud.start(lesson, in: context, bilingual: bilingual)
+            case .supplement: try await cloud.supplement(lesson, in: context)
+            }
         } catch { self.error = error.localizedDescription }
     }
 

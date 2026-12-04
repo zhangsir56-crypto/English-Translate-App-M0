@@ -34,15 +34,25 @@ class TranscriptionJobs:
                     result BLOB,
                     digest TEXT,
                     expires_at INTEGER,
+                    bilingual INTEGER NOT NULL DEFAULT 0,
                     UNIQUE (owner, fingerprint)
                 )
             """)
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(transcription_job)")}
+            if "bilingual" not in columns:
+                db.execute("ALTER TABLE transcription_job ADD COLUMN bilingual INTEGER NOT NULL DEFAULT 0")
 
             db.execute("""
                 CREATE TABLE IF NOT EXISTS queued_audio (
                     task_id TEXT PRIMARY KEY,
                     media_duration_ms INTEGER NOT NULL,
                     wav BLOB NOT NULL
+                )
+            """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS translation_usage (
+                    month TEXT PRIMARY KEY,
+                    characters INTEGER NOT NULL
                 )
             """)
 
@@ -57,6 +67,19 @@ class TranscriptionJobs:
                     id TEXT PRIMARY KEY,
                     digest TEXT NOT NULL UNIQUE,
                     revoked INTEGER NOT NULL DEFAULT 0
+                )
+            """)
+
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS push_device (
+                    owner TEXT PRIMARY KEY,
+                    token TEXT NOT NULL UNIQUE
+                )
+            """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS push_delivery (
+                    task_id TEXT PRIMARY KEY,
+                    state TEXT NOT NULL
                 )
             """)
 
@@ -99,6 +122,7 @@ class TranscriptionJobs:
     def revoke_device(self, device_id):
         with self.transaction() as db:
             db.execute("UPDATE transcription_device SET revoked = 1 WHERE id = ?", (device_id,))
+            db.execute("DELETE FROM push_device WHERE owner = ?", (device_id,))
 
     @contextmanager
     def transaction(self):
@@ -109,7 +133,7 @@ class TranscriptionJobs:
             with db:
                 yield db
 
-    def reserve(self, owner, fingerprint, duration_ms, quota_ms, now=None, *, audio=None):
+    def reserve(self, owner, fingerprint, duration_ms, quota_ms, now=None, *, audio=None, bilingual=False):
         """Reserve free Speech duration and create or return the same media job."""
         if not owner or not re.fullmatch(r"[a-f0-9]{64}", fingerprint):
             raise ValueError("Invalid job owner or media fingerprint")
@@ -135,12 +159,67 @@ class TranscriptionJobs:
                     raise QuotaExceeded("Azure Speech quota is insufficient")
                 task_id = uuid4().hex
                 db.execute("""
-                    INSERT INTO transcription_job (id, owner, fingerprint, duration_ms, quota_month, state)
-                    VALUES (?, ?, ?, ?, ?, 'queued')
-                """, (task_id, owner, fingerprint, duration_ms, month))
+                    INSERT INTO transcription_job (id, owner, fingerprint, duration_ms, quota_month, state, bilingual)
+                    VALUES (?, ?, ?, ?, ?, 'queued', ?)
+                """, (task_id, owner, fingerprint, duration_ms, month, bilingual))
             if audio is not None and (existing is None or existing["state"] == "queued"):
                 db.execute("INSERT OR IGNORE INTO queued_audio VALUES (?, ?, ?)", (task_id, *audio))
             return task_id
+
+    def set_push_token(self, owner, token):
+        with self.transaction() as db:
+            active = db.execute("SELECT 1 FROM transcription_device WHERE id = ? AND revoked = 0", (owner,))
+            if active.fetchone() is None:
+                raise LookupError("Invalid device")
+            if not token:
+                db.execute("DELETE FROM push_device WHERE owner = ?", (owner,))
+                return
+            db.execute("DELETE FROM push_device WHERE token = ? AND owner != ?", (token, owner))
+            db.execute("""
+                INSERT INTO push_device (owner, token) VALUES (?, ?)
+                ON CONFLICT(owner) DO UPDATE SET token = excluded.token
+            """, (owner, token))
+
+    def claim_notice(self, now=None):
+        now = int(time.time()) if now is None else now
+        with self.transaction() as db:
+            notice = db.execute("""
+                SELECT j.id AS task_id, j.owner, j.fingerprint, j.expires_at, p.token
+                FROM transcription_job AS j
+                JOIN push_device AS p ON p.owner = j.owner
+                JOIN transcription_device AS d ON d.id = j.owner AND d.revoked = 0
+                LEFT JOIN push_delivery AS n ON n.task_id = j.id
+                WHERE j.state = 'ready' AND j.expires_at > ? AND n.task_id IS NULL
+                ORDER BY j.rowid LIMIT 1
+            """, (now,)).fetchone()
+            if notice is None:
+                return None
+            # An interrupted send may have reached APNs. Preserve its claim after a restart.
+            db.execute("INSERT INTO push_delivery (task_id, state) VALUES (?, 'attempted')", (notice["task_id"],))
+            return dict(notice)
+
+    def finish_notice(self, notice, state):
+        with self.transaction() as db:
+            updated = db.execute("""
+                UPDATE push_delivery SET state = ? WHERE task_id = ? AND state = 'attempted'
+            """, (state, notice["task_id"])).rowcount
+            if updated and state == "invalid_token":
+                db.execute("DELETE FROM push_device WHERE owner = ? AND token = ?", (notice["owner"], notice["token"]))
+
+    def reserve_translation(self, characters, quota, now=None):
+        if type(characters) is not int or characters <= 0 or type(quota) is not int or quota < 0:
+            raise ValueError("Invalid Translator character reservation")
+        now = int(time.time()) if now is None else now
+        month = datetime.fromtimestamp(now, CHINA).strftime("%Y-%m")
+        with self.transaction() as db:
+            row = db.execute("SELECT characters FROM translation_usage WHERE month = ?", (month,)).fetchone()
+            used = row["characters"] if row is not None else 0
+            if used + characters > quota:
+                raise QuotaExceeded("Azure Translator quota is insufficient")
+            db.execute("""
+                INSERT INTO translation_usage (month, characters) VALUES (?, ?)
+                ON CONFLICT(month) DO UPDATE SET characters = excluded.characters
+            """, (month, used + characters))
 
     def claim(self, now=None, *, with_audio=False):
         """Claim at most one Azure session across workers."""
@@ -154,13 +233,15 @@ class TranscriptionJobs:
             db.execute("DELETE FROM queued_audio WHERE task_id IN "
                        "(SELECT id FROM transcription_job WHERE state = 'quota_review')")
             row = db.execute("""
-                SELECT id, owner, fingerprint, duration_ms FROM transcription_job
+                SELECT id, owner, fingerprint, duration_ms, bilingual FROM transcription_job
                 WHERE state = 'queued' AND (? = 0 OR id IN (SELECT task_id FROM queued_audio))
                 ORDER BY rowid LIMIT 1
             """, (with_audio,)).fetchone()
             if row is None:
                 return None
             job = dict(row)
+            if not with_audio:
+                job.pop("bilingual")
             db.execute("UPDATE transcription_job SET state = 'running' WHERE id = ?", (job["id"],))
             audio = db.execute(
                 "SELECT media_duration_ms, wav FROM queued_audio WHERE task_id = ?", (job["id"],),
@@ -171,121 +252,79 @@ class TranscriptionJobs:
             return job
 
     def recover_running(self):
-        """After the serving process exits, any unfinished submission needs review."""
+        """Keep saved English results and flag unfinished recognition after a restart."""
         with self.transaction() as db:
-            db.execute("UPDATE transcription_job SET state        position: 135, duration: 985,
-            preview: Binding(get: { preview }, set: { preview = $0 }),
-            seek: { seeks.append($0) }
-        ))
-        func label(at time: Double) -> String {
-            LessonProgressSlider.timeLabel(position: time, duration: 985, preview: preview)
-        }
+            db.execute("""
+                UPDATE transcription_job SET state = CASE WHEN result IS NULL THEN 'unknown' ELSE 'ready' END
+                WHERE state = 'running'
+            """)
 
-        XCTAssertEqual(label(at: 0), "00:00 / 16:25")
-        XCTAssertEqual(label(at: 135), "02:15 / 16:25")
-        XCTAssertEqual(label(at: 985), "16:25 / 16:25")
-        coordinator.began(slider)
-        XCTAssertEqual(label(at: 135), "拖动到 02:15 / 16:25")
-        XCTAssertEqual(label(at: 138), "拖动到 02:15 / 16:25")
-        XCTAssertTrue(seeks.isEmpty)
-        coordinator.cancelled()
-        XCTAssertEqual(label(at: 138), "02:18 / 16:25")
-        XCTAssertTrue(seeks.isEmpty)
+    def mark_unknown(self, task_id):
+        """Preserve complete English when an attempt cannot finish."""
+        with self.transaction() as db:
+            db.execute("""
+                UPDATE transcription_job SET state = CASE WHEN result IS NULL THEN 'unknown' ELSE 'ready' END
+                WHERE id = ? AND state = 'running'
+            """, (task_id,))
 
-        coordinator.began(slider)
-        slider.value = 140
-        coordinator.finished(slider)
-        XCTAssertEqual(seeks, [140])
-        XCTAssertEqual(label(at: 140), "02:20 / 16:25")
-    }
+    def finish(self, task_id, result, now=None, *, pending_translation=False):
+        """Store complete subtitles, waiting to publish when Chinese was requested."""
+        if type(result) is not bytes or not 0 < len(result) <= MAXIMUM_BYTES:
+            raise ValueError("Invalid transcript payload")
+        now = int(time.time()) if now is None else now
+        digest = hashlib.sha256(result).hexdigest()
+        with self.transaction() as db:
+            job = db.execute("""
+                SELECT fingerprint, duration_ms FROM transcription_job
+                WHERE id = ? AND state IN ('running', 'unknown')
+            """, (task_id,)).fetchone()
+            if job is None:
+                raise LookupError("No active job for this result")
+            validate_saved_transcript(result, job["fingerprint"], job["duration_ms"])
+            db.execute("""
+                UPDATE transcription_job SET state = ?, result = ?, digest = ?, expires_at = ?
+                WHERE id = ? AND state IN ('running', 'unknown')
+            """, ("running" if pending_translation else "ready", result, digest, now + RETENTION_SECONDS, task_id))
+        return digest
 
-    @MainActor
-    func testCaptionHighlightAdvancesAfterSeekWhileSelectionPausesScrolling() {
-        let captions = [
-            Caption(start: 0.5, end: 1.5, text: "First"),
-            Caption(start: 2, end: 3, text: "Seek target"),
-            Caption(start: 3, end: 4, text: "Next")
-        ]
-        let view = UITextView()
-        view.isEditable = false
-        view.isSelectable = true
-        let coordinator = CaptionReader.Coordinator(CaptionReader(
-            captions: captions, active: Timeline.activeIndex(at: 2, captions: captions), onSeek: { _ in }
-        ))
-        coordinator.render(view)
+    def expire(self, now=None):
+        now = int(time.time()) if now is None else now
+        with self.transaction() as db:
+            self.expire_ready(db, now)
 
-        let targetOffset = ("First\n\n" as NSString).length
-        let nextOffset = ("First\n\nSeek target\n\n" as NSString).length
-        XCTAssertNotNil(view.textStorage.attribute(.backgroundColor, at: targetOffset, effectiveRange: nil))
-        let selection = NSRange(location: targetOffset, length: 4)
-        view.selectedRange = selection
-        XCTAssertEqual(view.selectedRange, selection)
+    @staticmethod
+    def expire_ready(db, now):
+        db.execute("""
+            UPDATE transcription_job SET result = NULL, state = 'expired'
+            WHERE state = 'ready' AND expires_at <= ?
+        """, (now,))
 
-        coordinator.parent = CaptionReader(
-            captions: captions, active: Timeline.activeIndex(at: 3, captions: captions), onSeek: { _ in }
-        )
-        coordinator.render(view)
+    def task_for_media(self, owner, fingerprint):
+        with self.transaction() as db:
+            row = db.execute(
+                "SELECT id FROM transcription_job WHERE owner = ? AND fingerprint = ?",
+                (owner, fingerprint),
+            ).fetchone()
+            return row["id"] if row is not None else None
 
-        XCTAssertEqual(view.selectedRange, selection)
-        XCTAssertNil(view.textStorage.attribute(.backgroundColor, at: targetOffset, effectiveRange: nil))
-        XCTAssertNotNil(view.textStorage.attribute(.backgroundColor, at: nextOffset, effectiveRange: nil))
-    }
-    #endif
+    def read(self, owner, task_id, now=None):
+        now = int(time.time()) if now is None else now
+        with self.transaction() as db:
+            self.expire_ready(db, now)
+            job = db.execute("""
+                SELECT state, digest, result FROM transcription_job WHERE owner = ? AND id = ?
+            """, (owner, task_id)).fetchone()
+            if job is None:
+                raise LookupError("No such task")
+            return dict(job)
 
-    func testSeekClampsBothEndsAndInvalidInputs() {
-        XCTAssertEqual(Timeline.clamped(3 - 15, duration: 20), 0)
-        XCTAssertEqual(Timeline.clamped(18 + 15, duration: 20), 20)
-        XCTAssertEqual(Timeline.clamped(7.5, duration: 20), 7.5)
-        XCTAssertEqual(Timeline.clamped(.nan, duration: 20), 0)
-        XCTAssertEqual(Timeline.clamped(5, duration: .infinity), 0)
-        XCTAssertEqual(Timeline.clamped(5, duration: 0), 0)
-    }
-    func testFixtureHasOrderedValidRanges() {
-        var end = 0.0
-        for caption in Timeline.fixture {
-            XCTAssertGreaterThanOrEqual(caption.start, end)
-            XCTAssertGreaterThan(caption.end, caption.start)
-            XCTAssertFalse(caption.text.isEmpty)
-            end = caption.end
-        }
-    }
-}
-
-final class MediaFormatTests: XCTestCase {
-    func testMP3AndMP4KeepTheirOwnExtension() {
-        XCTAssertEqual(MediaFormat(fileExtension: "MP3")?.rawValue, "mp3")
-        XCTAssertEqual(MediaFormat(fileExtension: "mp4")?.rawValue, "mp4")
-        XCTAssertEqual(MediaFormat(fileExtension: "PDF")?.rawValue, "pdf")
-        XCTAssertTrue(MediaFormat.mp3.isMedia)
-        XCTAssertTrue(MediaFormat.mp4.isMedia)
-        XCTAssertFalse(MediaFormat.pdf.isMedia)
-    }
-
-    func testUnsupportedFormatsAreNotSilentlyRenamed() {
-        for ext in ["", "txt", "wav", "m4a", ".mp3", "mp3.exe"] {
-            XCTAssertNil(MediaFormat(fileExtension: ext))
-        }
-    }
-
-    #if !SWIFT_PACKAGE
-    func testInvalidMP3KeepsOriginalAndCleansTemporaryCopy() async throws {
-        let manager = FileManager.default
-        let folder = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try manager.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? manager.removeItem(at: folder) }
-        let source = folder.appendingPathComponent("broken.mp3")
-        let contents = Data("This is text, not MP3 audio.".utf8)
-        try contents.write(to: source)
-        let imports = manager.temporaryDirectory.appendingPathComponent("M0Imports", isDirectory: true)
-        let before = Set((try? manager.contentsOfDirectory(atPath: imports.path)) ?? [])
-        do {
-            let result = try await ImportFile.copy(source, media: true)
-            try? manager.removeItem(at: result.url)
-            XCTFail("Text renamed to MP3 must not be imported as audio")
-        } catch {
-            XCTAssertEqual(try Data(contentsOf: source), contents)
-            XCTAssertEqual(Set((try? manager.contentsOfDirectory(atPath: imports.path)) ?? []), before)
-        }
-    }
-    #endif
-}
+    def acknowledge(self, owner, task_id, digest, now=None):
+        """Accept the saved result's exact digest, including a repeated receipt."""
+        now = int(time.time()) if now is None else now
+        with self.transaction() as db:
+            self.expire_ready(db, now)
+            count = db.execute("""
+                UPDATE transcription_job SET result = NULL, state = 'delivered'
+                WHERE owner = ? AND id = ? AND digest = ? AND state IN ('ready', 'delivered')
+            """, (owner, task_id, digest)).rowcount
+        return count == 1

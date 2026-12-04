@@ -3,15 +3,18 @@ import concurrent.futures
 import hashlib
 import http.client
 import json
+import sqlite3
 import unittest
 import wave
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 from unittest.mock import Mock, patch
 
+from apns import TOPIC, completion_message
 from azure_audio import PreparedAudio
+from azure_translation import TranslationError, translate_english
 from transcription_http import MEDIA_MAX_BYTES, TranscriptionServer
 from transcript_result import add_chinese_translations
 from transcription_jobs import QuotaExceeded, RETENTION_SECONDS, TranscriptionJobs
@@ -113,23 +116,25 @@ class TranscriptionTests(unittest.TestCase):
             thread = Thread(target=server.serve_forever)
             thread.start()
             try:
-                def upload(data, **overrides):
+                def upload(data, *, send_body=True, **overrides):
                     headers = {
                         "Authorization": "Bearer " + token, "Content-Type": "audio/mpeg",
                         "X-Media-SHA256": hashlib.sha256(data).hexdigest(),
+                        "X-Subtitle-Language": "en-zh", "Content-Length": str(len(data)),
                     }
                     headers.update(overrides)
                     connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
                     try:
-                        connection.request("POST", "/v1/tasks", data, headers)
+                        connection.request("POST", "/v1/tasks", data if send_body else None, headers)
                         response = connection.getresponse()
                         return response.status, json.loads(response.read())
                     finally:
                         connection.close()
 
-                self.assertEqual(upload(b"x", Authorization="")[0], 401)
-                self.assertEqual(upload(b"x", **{"Content-Length": str(MEDIA_MAX_BYTES + 1)})[0], 413)
-                self.assertEqual(upload(b"x", **{"Content-Type": "application/pdf"})[0], 415)
+                self.assertEqual(upload(b"x", send_body=False, Authorization="")[0], 401)
+                self.assertEqual(upload(b"x", send_body=False, **{"Content-Length": str(MEDIA_MAX_BYTES + 1)})[0], 413)
+                self.assertEqual(upload(b"x", send_body=False, **{"Content-Type": "application/pdf"})[0], 415)
+                self.assertEqual(upload(b"x", send_body=False, **{"X-Subtitle-Language": "zh"})[0], 400)
                 convert.assert_not_called()
                 self.assertEqual(upload(b"x", **{"X-Media-SHA256": "b" * 64})[0], 400)
 
@@ -140,14 +145,18 @@ class TranscriptionTests(unittest.TestCase):
                 task = first[1]["taskId"]
                 self.assertEqual(upload(b"second"), (409, {"error": "speech_quota_exceeded"}))
                 speech = Mock(side_effect=recognize)
-                with TranscriptionServer(0, TranscriptionJobs(self.db)) as restarted:
+                translation = Mock(side_effect=lambda data, *_: add_chinese_translations(data, ["你好。"]))
+                with TranscriptionServer(0, TranscriptionJobs(self.db), translate=translation) as restarted:
                     self.assertTrue(restarted.process_one(speech))
                     self.assertFalse(restarted.process_one(speech))
                     self.assertEqual(upload(b"source"), first)
                     self.assertFalse(restarted.process_one(speech))
                 speech.assert_called_once()
+                translation.assert_called_once()
                 owner = self.jobs.authenticate(token)
-                self.assertEqual(self.jobs.read(owner, task)["state"], "ready")
+                stored = self.jobs.read(owner, task)
+                self.assertEqual(stored["state"], "ready")
+                self.assertEqual(json.loads(stored["result"])["captions"][0]["translation"], "你好。")
                 with self.jobs.transaction() as db:
                     self.assertEqual(db.execute("SELECT COUNT(*) FROM queued_audio").fetchone()[0], 0)
             finally:
@@ -218,6 +227,246 @@ class TranscriptionTests(unittest.TestCase):
         expired = self.jobs.read("owner", task, self.now + RETENTION_SECONDS)
         self.assertEqual(expired["state"], "expired")
         self.assertIsNone(expired["result"])
+
+    def test_bilingual_context_extracts_only_the_target_and_reserves_before_call(self):
+        fingerprint = "a" * 64
+        cues = [{"text": f"Line {i} < &", "startMs": i * 200, "endMs": (i + 1) * 200} for i in range(26)]
+        english = json.dumps({"mediaSHA256": fingerprint, "captions": cues}).encode()
+        reserve = Mock()
+        requests = []
+
+        def batch(entries, timeout):
+            reserve.assert_called_once()
+            self.assertGreater(timeout, 0)
+            requests.append(entries)
+            return [{"translations": [{"to": "zh-Hans", "text": "<p>上一句 <b>中文 &amp; 文本</b> 下一句</p>"}]}
+                    for _ in entries]
+
+        result = translate_english(english, fingerprint, 5200, batch, reserve)
+        self.assertEqual([len(entries) for entries in requests], [25, 1])
+        self.assertEqual(requests[0][0]["Text"], "<p><b>Line 0 &lt; &amp;</b> Line 1 &lt; &amp;</p>")
+        self.assertEqual(requests[0][1]["Text"],
+                         "<p>Line 0 &lt; &amp; <b>Line 1 &lt; &amp;</b> Line 2 &lt; &amp;</p>")
+        self.assertEqual(requests[1][0]["Text"], "<p>Line 24 &lt; &amp; <b>Line 25 &lt; &amp;</b></p>")
+        total = sum(len(entry["Text"].encode("utf-16-le")) // 2 for entries in requests for entry in entries)
+        reserve.assert_called_once_with(total)
+        combined = json.loads(result)["captions"]
+        self.assertEqual([cue.pop("translation") for cue in combined], ["中文 & 文本"] * len(cues))
+        self.assertEqual(combined, cues)
+
+    def test_bilingual_rejects_missing_markers_and_checks_budget_before_network(self):
+        fingerprint = "a" * 64
+        english = self.result_for(fingerprint)
+        provider = Mock()
+        with self.assertRaises(QuotaExceeded):
+            translate_english(english, fingerprint, 250, provider,
+                              lambda count: self.jobs.reserve_translation(count, 0))
+        provider.assert_not_called()
+
+        provider.return_value = [{"translations": [{"to": "zh-Hans", "text": "<p><b>你好</b><b>重复</b></p>"}]}]
+        with self.assertRaises(TranslationError):
+            translate_english(english, fingerprint, 250, provider,
+                              lambda count: self.jobs.reserve_translation(count, 10_000))
+        provider.assert_called_once()
+        self.assertNotIn("translation", json.loads(english)["captions"][0])
+
+    def test_bilingual_worker_defaults_to_english_and_preserves_it_on_translation_failure(self):
+        jobs = self.jobs
+        translator = Mock(side_effect=TranslationError("bad result"))
+        recognize = Mock(side_effect=lambda wav, fingerprint, duration: self.result_for(fingerprint))
+        with TranscriptionServer(0, jobs, translate=translator) as server:
+            english = jobs.reserve("owner", "a" * 64, 250, 750, audio=(250, b"wav"))
+            self.assertTrue(server.process_one(recognize))
+            translator.assert_not_called()
+            bilingual = jobs.reserve("owner", "b" * 64, 250, 750, audio=(250, b"wav"), bilingual=True)
+            with self.assertLogs(level="WARNING"):
+                self.assertTrue(server.process_one(recognize))
+            translator.assert_called_once()
+            self.assertEqual(jobs.read("owner", bilingual)["result"], self.result_for("b" * 64))
+            translator.side_effect = lambda data, *_: add_chinese_translations(data, ["你好。"])
+            successful = jobs.reserve("owner", "c" * 64, 250, 750, audio=(250, b"wav"), bilingual=True)
+            self.assertTrue(server.process_one(recognize))
+            self.assertEqual(json.loads(jobs.read("owner", successful)["result"])["captions"][0]["translation"], "你好。")
+            self.assertEqual(jobs.read("owner", english)["result"], self.result_for())
+            self.assertEqual(recognize.call_count, 3)
+
+    def test_worker_restart_publishes_saved_english_without_resubmitting_speech(self):
+        task = self.jobs.reserve("owner", "a" * 64, 250, 500, self.now, audio=(250, b"wav"), bilingual=True)
+        self.jobs.claim(self.now, with_audio=True)
+        self.jobs.finish(task, self.result_for(), self.now, pending_translation=True)
+        self.assertEqual(self.jobs.read("owner", task, self.now)["state"], "running")
+
+        restarted = TranscriptionJobs(self.db)
+        restarted.recover_running()
+        self.assertEqual(restarted.read("owner", task, self.now)["state"], "ready")
+        self.assertEqual(restarted.read("owner", task, self.now)["result"], self.result_for())
+        self.assertIsNone(restarted.claim(self.now, with_audio=True))
+
+    def test_existing_queued_audio_migrates_to_english_only_and_supports_rollback(self):
+        older_db = Path(self.directory.name) / "old.sqlite3"
+        with closing(sqlite3.connect(older_db)) as db, db:
+            db.execute("""
+                CREATE TABLE transcription_job (
+                    id TEXT PRIMARY KEY, owner TEXT NOT NULL, fingerprint TEXT NOT NULL,
+                    duration_ms INTEGER NOT NULL, quota_month TEXT NOT NULL, state TEXT NOT NULL,
+                    result BLOB, digest TEXT, expires_at INTEGER, UNIQUE (owner, fingerprint)
+                )
+            """)
+            db.execute("CREATE TABLE queued_audio (task_id TEXT PRIMARY KEY, media_duration_ms INTEGER, wav BLOB)")
+            db.execute("""
+                INSERT INTO transcription_job (id, owner, fingerprint, duration_ms, quota_month, state)
+                VALUES (?, ?, ?, ?, ?, 'queued')
+            """, ("older", "owner", "a" * 64, 250, "2027-01"))
+            db.execute("INSERT INTO queued_audio VALUES (?, ?, ?)", ("older", 250, b"wav"))
+        jobs = TranscriptionJobs(older_db)
+        task = jobs.claim(self.now, with_audio=True)
+        self.assertEqual((task["id"], task["bilingual"], task["wav"]), ("older", 0, b"wav"))
+        with jobs.transaction() as db:
+            db.execute("""
+                INSERT INTO transcription_job (id, owner, fingerprint, duration_ms, quota_month, state)
+                VALUES (?, ?, ?, ?, ?, 'queued')
+            """, ("rollback", "owner", "b" * 64, 250, "2027-01"))
+            db.execute("INSERT INTO queued_audio VALUES (?, ?, ?)", ("rollback", 250, b"wav"))
+            self.assertEqual(db.execute("SELECT bilingual FROM transcription_job WHERE id = 'rollback'").fetchone()[0], 0)
+
+    def test_supplement_endpoint_authenticates_and_translates_without_creating_audio_job(self):
+        owner, token = self.jobs.bind(self.jobs.issue_binding())
+        fingerprint = "a" * 64
+        english = self.result_for()
+        translator = Mock(side_effect=lambda data, *_: add_chinese_translations(data, ["你好。"]))
+        with TranscriptionServer(0, self.jobs, translate=translator) as server:
+            thread = Thread(target=server.serve_forever)
+            thread.start()
+
+            def request(credential=None):
+                headers = {"Content-Type": "application/json", "X-Media-SHA256": fingerprint,
+                           "X-Media-Duration-Ms": "250"}
+                if credential:
+                    headers["Authorization"] = "Bearer " + credential
+                connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+                try:
+                    connection.request("POST", "/v1/translations", english if credential else None, headers)
+                    response = connection.getresponse()
+                    return response.status, response.getheader("X-Result-SHA256"), response.read()
+                finally:
+                    connection.close()
+
+            try:
+                self.assertEqual(request()[0], 401)
+                translator.assert_not_called()
+                status, digest, result = request(token)
+                self.assertEqual(status, 200)
+                self.assertEqual(digest, hashlib.sha256(result).hexdigest())
+                self.assertEqual(json.loads(result)["captions"][0]["translation"], "你好。")
+                translator.assert_called_once_with(english, fingerprint, 250)
+                translator.side_effect = QuotaExceeded()
+                self.assertEqual(request(token)[0], 409)
+                translator.side_effect = TranslationError()
+                self.assertEqual(request(token)[0], 502)
+                self.assertIsNone(self.jobs.task_for_media(owner, fingerprint))
+            finally:
+                server.shutdown()
+                thread.join()
+
+    def test_apns_only_claims_ready_task_once_and_leaves_subtitles_available(self):
+        owner, _ = self.jobs.bind(self.jobs.issue_binding())
+        self.jobs.set_push_token(owner, "ee" * 32)
+        task = self.jobs.reserve(owner, "a" * 64, 250, 500)
+        self.jobs.claim()
+        self.jobs.finish(task, self.result_for(), pending_translation=True)
+        provider = Mock(return_value=(200, None))
+        with TranscriptionServer(0, self.jobs) as server:
+            self.assertFalse(server.process_notice(provider))
+            self.jobs.finish(task, self.result_for())
+            with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+                attempts = list(pool.map(lambda _: server.process_notice(provider), range(3)))
+            self.assertEqual(attempts.count(True), 1)
+        provider.assert_called_once()
+        notice = provider.call_args.args[0]
+        headers, payload = completion_message(notice)
+        self.assertEqual(headers["apns-topic"], TOPIC)
+        self.assertEqual(headers["apns-push-type"], "alert")
+        self.assertEqual(headers["apns-collapse-id"], task)
+        self.assertEqual(payload["taskId"], task)
+        self.assertEqual(payload["mediaSHA256"], "a" * 64)
+        self.assertNotIn("Hello.", json.dumps(payload))
+        self.assertNotIn(notice["token"], json.dumps(payload))
+        restarted = TranscriptionJobs(self.db)
+        self.assertIsNone(restarted.claim_notice())
+        self.assertEqual(restarted.read(owner, task)["result"], self.result_for())
+
+    def test_apns_uncertain_attempt_is_not_sent_again_and_revocation_keeps_results(self):
+        owner, _ = self.jobs.bind(self.jobs.issue_binding())
+        self.jobs.set_push_token(owner, "aa" * 32)
+        task = self.jobs.reserve(owner, "a" * 64, 250, 500)
+        self.jobs.claim()
+        self.jobs.finish(task, self.result_for())
+        provider = Mock(side_effect=TimeoutError())
+        with TranscriptionServer(0, self.jobs) as server:
+            with self.assertLogs(level="WARNING") as logs:
+                self.assertTrue(server.process_notice(provider))
+            self.assertNotIn("aa" * 32, "\n".join(logs.output))
+        self.jobs.revoke_device(owner)
+        with self.jobs.transaction() as db:
+            self.assertEqual(db.execute("SELECT state FROM push_delivery WHERE task_id = ?", (task,)).fetchone()[0], "unknown")
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM push_device").fetchone()[0], 0)
+        with TranscriptionServer(0, TranscriptionJobs(self.db)) as restarted:
+            self.assertFalse(restarted.process_notice(provider))
+        provider.assert_called_once()
+        self.assertEqual(self.jobs.read(owner, task)["result"], self.result_for())
+
+    def test_apns_invalid_token_does_not_delete_a_replacement(self):
+        owner, _ = self.jobs.bind(self.jobs.issue_binding())
+        self.jobs.set_push_token(owner, "aa" * 32)
+
+        def finish(fingerprint):
+            task = self.jobs.reserve(owner, fingerprint, 250, 750)
+            self.jobs.claim()
+            self.jobs.finish(task, self.result_for(fingerprint))
+
+        def reject_old(notice):
+            self.assertEqual(notice["token"], "aa" * 32)
+            self.jobs.set_push_token(owner, "bb" * 32)
+            return (410, "Unregistered")
+
+        finish("a" * 64)
+        with TranscriptionServer(0, self.jobs) as server:
+            self.assertTrue(server.process_notice(reject_old))
+            finish("b" * 64)
+            reject_new = Mock(return_value=(400, "BadDeviceToken"))
+            self.assertTrue(server.process_notice(reject_new))
+            self.assertEqual(reject_new.call_args.args[0]["token"], "bb" * 32)
+            finish("c" * 64)
+            self.assertFalse(server.process_notice(reject_new))
+
+    def test_notification_registration_requires_a_bound_device_and_supports_opt_out(self):
+        owner, credential = self.jobs.bind(self.jobs.issue_binding())
+        with TranscriptionServer(0, self.jobs) as server:
+            thread = Thread(target=server.serve_forever)
+            thread.start()
+            try:
+                def register(token=None):
+                    auth = {"Authorization": "Bearer " + credential} if token is not None else {}
+                    data = json.dumps({"token": token}) if token is not None else None
+                    connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+                    try:
+                        connection.request("POST", "/v1/devices/notifications", data, auth)
+                        result = connection.getresponse()
+                        return result.status, json.loads(result.read())
+                    finally:
+                        connection.close()
+
+                self.assertEqual(register()[0], 401)
+                self.assertEqual(register("not-hex")[0], 400)
+                self.assertEqual(register("ee" * 37), (200, {"registered": True}))
+                task = self.jobs.reserve(owner, "a" * 64, 250, 500)
+                self.jobs.claim()
+                self.jobs.finish(task, self.result_for())
+                self.assertEqual(register(""), (200, {"registered": False}))
+                self.assertIsNone(self.jobs.claim_notice())
+            finally:
+                server.shutdown()
+                thread.join()
 
     def test_bilingual_extension_does_not_mutate_english(self):
         rows = [{"text": "Hello.", "startMs": 20, "endMs": 100},

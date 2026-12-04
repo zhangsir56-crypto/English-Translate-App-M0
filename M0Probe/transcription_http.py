@@ -1,5 +1,6 @@
 """Loopback HTTP entry point for M2 Azure transcription tasks."""
 import argparse
+import hashlib
 import json
 import logging
 import os
@@ -12,8 +13,11 @@ from subprocess import SubprocessError
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
 
+from apns import APNsProvider
 from azure_audio import prepare_azure_audio
 from azure_recognition import recognize_azure_file
+from azure_translation import TranslationError, request_azure_batch, translate_english
+from transcript_result import MAXIMUM_BYTES
 from transcription_jobs import QuotaExceeded, TranscriptionJobs
 
 
@@ -25,9 +29,10 @@ MEDIA_MAX_DURATION_MS = 15 * 60_000
 
 
 class TranscriptionServer(ThreadingHTTPServer):
-    def __init__(self, port, jobs, quota_ms=None):
+    def __init__(self, port, jobs, quota_ms=None, *, translate=None):
         self.jobs = jobs
         self.quota_ms = quota_ms
+        self.translate = translate
         super().__init__(("127.0.0.1", port), TranscriptionHandler)
 
     def process_one(self, recognize):
@@ -38,6 +43,12 @@ class TranscriptionServer(ThreadingHTTPServer):
         try:
             with BytesIO(task["wav"]) as wav:
                 result = recognize(wav, task["fingerprint"], task["media_duration_ms"])
+            if task["bilingual"] and self.translate is not None:
+                self.jobs.finish(task_id, result, pending_translation=True)
+                try:
+                    result = self.translate(result, task["fingerprint"], task["media_duration_ms"])
+                except Exception as exc:
+                    logging.warning("Task %s is retaining English (%s)", task_id, type(exc).__name__)
             self.jobs.finish(task_id, result)
         except Exception as exc:
             self.jobs.mark_unknown(task_id)
@@ -48,6 +59,32 @@ class TranscriptionServer(ThreadingHTTPServer):
         while not stop.is_set():
             if not self.process_one(recognize):
                 stop.wait(1)
+
+
+    def process_notice(self, send):
+        notice = self.jobs.claim_notice()
+        if notice is None:
+            return False
+        try:
+            status, reason = send(notice)
+        except Exception as exc:
+            state = "unknown"
+            logging.warning("APNs attempt %s is unconfirmed (%s)", notice["task_id"], type(exc).__name__)
+        else:
+            if status == 200:
+                state = "accepted"
+            elif status == 410 or (status == 400 and reason == "BadDeviceToken"):
+                state = "invalid_token"
+            else:
+                state = "rejected"
+                logging.warning("APNs rejected task %s (HTTP %s)", notice["task_id"], status)
+        self.jobs.finish_notice(notice, state)
+        return True
+
+    def run_notice_worker(self, stop, send):
+        while not stop.is_set():
+            if not self.process_notice(send):
+                stop.wait(2)
 
 
 class TranscriptionHandler(BaseHTTPRequestHandler):
@@ -91,23 +128,33 @@ class TranscriptionHandler(BaseHTTPRequestHandler):
             raise LookupError("Missing or invalid credential")
         return self.server.jobs.authenticate(header[7:])
 
+    def content_length(self):
+        lengths = self.headers.get_all("Content-Length", [])
+        if (self.headers.get_all("Transfer-Encoding") or len(lengths) != 1
+                or not re.fullmatch(r"[0-9]{1,10}", lengths[0])):
+            raise ValueError("Invalid request length")
+        return int(lengths[0])
+
+    def media_fingerprint(self):
+        fingerprint = self.headers.get("X-Media-SHA256", "")
+        if not re.fullmatch(r"[0-9a-f]{64}", fingerprint):
+            raise ValueError("Invalid fingerprint")
+        return fingerprint
+
     def upload(self, owner):
         quota_ms = self.server.quota_ms
         if quota_ms is None:
             return self.json_response(503, error="upload_unavailable")
-        lengths = self.headers.get_all("Content-Length", [])
-        if (self.headers.get_all("Transfer-Encoding") or len(lengths) != 1
-                or not re.fullmatch(r"[0-9]{1,10}", lengths[0])):
-            raise ValueError("Invalid upload length")
-        size = int(lengths[0])
+        size = self.content_length()
         if not 0 < size <= MEDIA_MAX_BYTES:
             return self.json_response(413, error="media_size")
         suffix = MEDIA_TYPES.get(self.headers.get("Content-Type"))
         if suffix is None:
             return self.json_response(415, error="media_type")
-        fingerprint = self.headers.get("X-Media-SHA256", "")
-        if not re.fullmatch(r"[0-9a-f]{64}", fingerprint):
-            raise ValueError("Invalid fingerprint")
+        fingerprint = self.media_fingerprint()
+        language = self.headers.get("X-Subtitle-Language", "en")
+        if language not in ("en", "en-zh"):
+            raise ValueError("Invalid subtitle language")
 
         try:
             with TemporaryDirectory(prefix="m2-upload-") as temporary:
@@ -127,6 +174,7 @@ class TranscriptionHandler(BaseHTTPRequestHandler):
                     task_id = self.server.jobs.reserve(
                         owner, fingerprint, duration_ms, quota_ms,
                         audio=(prepared.duration_ms, prepared.path.read_bytes()),
+                        bilingual=(language == "en-zh"),
                     )
         except LookupError:
             return self.json_response(401, error="invalid_device")
@@ -139,6 +187,29 @@ class TranscriptionHandler(BaseHTTPRequestHandler):
         except OSError:
             return self.json_response(503, error="upload_unavailable")
         return self.json_response(202, taskId=task_id)
+
+    def supplement(self):
+        if self.server.translate is None:
+            return self.json_response(503, error="translation_unavailable")
+        size = self.content_length()
+        if not 0 < size <= MAXIMUM_BYTES:
+            return self.json_response(413, error="subtitle_size")
+        if self.headers.get_content_type() != "application/json":
+            return self.json_response(415, error="subtitle_type")
+        fingerprint = self.media_fingerprint()
+        duration = self.headers.get("X-Media-Duration-Ms", "")
+        if not re.fullmatch(r"[1-9][0-9]{0,14}", duration):
+            raise ValueError("Invalid media duration")
+        try:
+            data = self.rfile.read(size)
+            if len(data) != size:
+                raise ValueError("Truncated subtitles")
+            result = self.server.translate(data, fingerprint, int(duration))
+        except QuotaExceeded:
+            return self.json_response(409, error="translation_quota_exceeded")
+        except (TranslationError, OSError):
+            return self.json_response(502, error="translation_failed")
+        return self.write_response(200, result, digest=hashlib.sha256(result).hexdigest())
 
     def dispatch(self, method):
         jobs = self.server.jobs
@@ -153,14 +224,25 @@ class TranscriptionHandler(BaseHTTPRequestHandler):
         route = TASK_PATH.fullmatch(self.path)
         media_route = MEDIA_TASK_PATH.fullmatch(self.path) if method == "GET" else None
         is_upload = method == "POST" and self.path == "/v1/tasks"
-        if route is None and media_route is None and not is_upload:
+        is_supplement = method == "POST" and self.path == "/v1/translations"
+        is_push_registration = method == "POST" and self.path == "/v1/devices/notifications"
+        if route is None and media_route is None and not (is_upload or is_supplement or is_push_registration):
             return self.json_response(404, error="not_found")
         try:
             owner = self.owner()
         except LookupError:
             return self.json_response(401, error="invalid_device")
+        if is_push_registration:
+            token = self.json_field("token", r"(?:[0-9a-f]{2}){0,256}")
+            try:
+                jobs.set_push_token(owner, token)
+            except LookupError:
+                return self.json_response(401, error="invalid_device")
+            return self.json_response(200, registered=bool(token))
         if is_upload:
             return self.upload(owner)
+        if is_supplement:
+            return self.supplement()
         if media_route is not None:
             task_id = jobs.task_for_media(owner, media_route[1])
             if task_id is None:
@@ -204,6 +286,7 @@ if __name__ == "__main__":
     parser.add_argument("--db", required=True)
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--quota-ms", type=int, help="Enable Azure uploads within this monthly Speech allowance.")
+    parser.add_argument("--translation-quota-chars", type=int, help="Enable Translator within this monthly allowance.")
     parser.add_argument("command", choices=["serve", "bind-code"])
     args = parser.parse_args()
     jobs = TranscriptionJobs(args.db)
@@ -219,11 +302,33 @@ if __name__ == "__main__":
             import azure.cognitiveservices.speech as speech
             config = speech.SpeechConfig(subscription=key, region=region)
             recognize = partial(recognize_azure_file, speech_config=config)
-        with TranscriptionServer(args.port, jobs, args.quota_ms) as server:
+        translate = None
+        if args.translation_quota_chars is not None:
+            key = os.environ.get("AZURE_TRANSLATOR_KEY")
+            region = os.environ.get("AZURE_TRANSLATOR_REGION")
+            if args.translation_quota_chars < 0 or not key:
+                parser.error("Translation requires a nonnegative allowance and server-side Translator credentials.")
+            translate = partial(
+                translate_english,
+                request_batch=partial(request_azure_batch, key=key, region=region),
+                reserve_characters=partial(jobs.reserve_translation, quota=args.translation_quota_chars),
+            )
+        push = None
+        if key_file := os.environ.get("APNS_KEY_FILE"):
+            try:
+                push = APNsProvider(
+                    key_file, os.environ.get("APNS_KEY_ID"), os.environ.get("APNS_TEAM_ID"),
+                    os.environ.get("APNS_ENVIRONMENT"),
+                )
+            except (ImportError, OSError, TypeError, ValueError):
+                parser.error("APNs requires an installed HTTP/2 client, a signing key, IDs and an environment.")
+        with TranscriptionServer(args.port, jobs, args.quota_ms, translate=translate) as server:
             stop = Event()
             if recognize is not None:
                 jobs.recover_running()
                 Thread(target=server.run_worker, args=(stop, recognize), daemon=True).start()
+            if push is not None:
+                Thread(target=server.run_notice_worker, args=(stop, push), daemon=True).start()
             try:
                 server.serve_forever()
             finally:

@@ -12,7 +12,9 @@ final class Lesson {
     var pdfFingerprint: String?
     var transcriptData: Data?
     var cloudMediaSHA256: String?
+    var cloudBilingual: Bool?
     var cloudTaskID: String?
+    var lastCloudTaskID: String?
     var cloudReceiptSHA256: String?
     var duration: Double
     var hasVideo: Bool

@@ -24,6 +24,7 @@ final class LessonTests: XCTestCase {
             lesson.transcriptData = transcript
             lesson.cloudMediaSHA256 = "abc"
             lesson.cloudTaskID = String(repeating: "a", count: 32)
+            lesson.lastCloudTaskID = String(repeating: "b", count: 32)
             lesson.cloudReceiptSHA256 = SHA256.hash(data: transcript).map { String(format: "%02x", $0) }.joined()
             lesson.position = 915
             lesson.pdfPage = 7
@@ -41,6 +42,7 @@ final class LessonTests: XCTestCase {
         XCTAssertEqual(lesson.transcriptData, transcript)
         XCTAssertEqual(lesson.cloudMediaSHA256, "abc")
         XCTAssertEqual(lesson.cloudTaskID, String(repeating: "a", count: 32))
+        XCTAssertEqual(lesson.lastCloudTaskID, String(repeating: "b", count: 32))
         let digest = try XCTUnwrap(lesson.cloudReceiptSHA256)
         XCTAssertEqual(try CloudTranscription.validateResult(
             transcript, digest: digest, fingerprint: "abc", duration: lesson.duration
@@ -52,6 +54,34 @@ final class LessonTests: XCTestCase {
             transcript, digest: "wrong", fingerprint: "abc", duration: lesson.duration
         ))
         XCTAssertEqual(try SavedTranscript.decode(transcript, fingerprint: "abc", duration: lesson.duration).first?.start, 1.47)
+    }
+
+    @MainActor
+    func testNotificationFindsOnlyAnExistingMatchingCourse() throws {
+        let config = ModelConfiguration(isStoredInMemoryOnly: true)
+        let store = try ModelContainer(for: Lesson.self, configurations: config)
+        let lesson = Lesson(title: "现有课程")
+        let task = String(repeating: "a", count: 32)
+        let fingerprint = String(repeating: "b", count: 64)
+        let payload = ["taskId": task, "mediaSHA256": fingerprint]
+        let route = try XCTUnwrap(TranscriptionNotificationRoute(payload: payload))
+        XCTAssertNil(TranscriptionNotificationRoute(payload: ["taskId": "invalid", "mediaSHA256": fingerprint]))
+        store.mainContext.insert(lesson)
+        lesson.mediaFingerprint = fingerprint
+        try store.mainContext.save()
+
+        XCTAssertFalse(route.matches(lesson))
+        lesson.cloudMediaSHA256 = fingerprint
+        XCTAssertTrue(route.matches(lesson))
+        lesson.cloudTaskID = String(repeating: "c", count: 32)
+        XCTAssertFalse(route.matches(lesson))
+        lesson.lastCloudTaskID = task
+        lesson.cloudTaskID = nil
+        lesson.cloudMediaSHA256 = nil
+        XCTAssertTrue(route.matches(lesson))
+        store.mainContext.delete(lesson)
+        try store.mainContext.save()
+        XCTAssertFalse(route.matches(lesson))
     }
 
     func testRecoveryKeepsReferencedFilesAndRemovesOrphans() throws {

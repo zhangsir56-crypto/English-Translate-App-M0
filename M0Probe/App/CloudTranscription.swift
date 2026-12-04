@@ -4,6 +4,7 @@ import Observation
 import Security
 import SwiftData
 import UIKit
+import UserNotifications
 
 @MainActor
 @Observable
@@ -21,7 +22,7 @@ final class CloudTranscription {
     private(set) var retryable: Set<UUID> = []
 
     enum Failure: LocalizedError {
-        case bindingNeeded, keychain, invalidReply, oversized, mediaChanged, unavailable, http(Int)
+        case bindingNeeded, keychain, invalidReply, oversized, mediaChanged, unavailable, translationQuota, http(Int)
 
         var errorDescription: String? {
             switch self {
@@ -31,6 +32,7 @@ final class CloudTranscription {
             case .oversized: return "直接云转写限 15 分钟和 15,000,000 字节。可继续在本地学习。"
             case .mediaChanged: return "课程音频已更改，请重新打开课程。"
             case .unavailable: return "此任务正在处理，请先查询现有任务。"
+            case .translationQuota: return "本月中文翻译额度不足。"
             case .http(401): return "设备凭据或绑定码已失效。"
             case .http(409): return "转写额度不足或任务状态已经变化。"
             case .http(let status): return "服务器请求失败（HTTP \(status)）。"
@@ -48,6 +50,13 @@ final class CloudTranscription {
         guard status == errSecSuccess, let data = item as? Data,
               let token = String(data: data, encoding: .utf8) else { throw Failure.keychain }
         return token
+    }
+
+    func setNotificationToken(_ hex: String) async throws {
+        guard let token = try credential() else { throw Failure.bindingNeeded }
+        _ = try await send(
+            "/v1/devices/notifications", expected: 200, token: token, fields: ["token": hex]
+        )
     }
 
     func bind(_ code: String) async throws {
@@ -69,7 +78,7 @@ final class CloudTranscription {
         guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else { throw Failure.keychain }
     }
 
-    func start(_ lesson: Lesson, in context: ModelContext) throws {
+    func start(_ lesson: Lesson, in context: ModelContext, bilingual: Bool) throws {
         guard let token = try credential() else { throw Failure.bindingNeeded }
         guard let path = lesson.mediaPath, let fingerprint = lesson.mediaFingerprint,
               Self.isHex(fingerprint, digits: 64), lesson.modelContext != nil, !lesson.isDeleted else {
@@ -93,11 +102,55 @@ final class CloudTranscription {
         var request = Self.request("/v1/tasks", method: "POST", token: token)
         request.setValue(type, forHTTPHeaderField: "Content-Type")
         request.setValue(fingerprint, forHTTPHeaderField: "X-Media-SHA256")
+        let wantsChinese = continuing ? lesson.cloudBilingual == true : bilingual
+        if wantsChinese { request.setValue("en-zh", forHTTPHeaderField: "X-Subtitle-Language") }
         lesson.cloudMediaSHA256 = fingerprint
+        lesson.cloudBilingual = wantsChinese
         try save(context)
         retryable.remove(lessonID)
         messages[lessonID] = "等待系统上传"
         TranscriptionUpload.shared.enqueue(request, file: file, fingerprint: fingerprint)
+    }
+
+    func supplement(_ lesson: Lesson, in context: ModelContext) async throws {
+        guard let token = try credential() else { throw Failure.bindingNeeded }
+        guard lesson.modelContext != nil, !lesson.isDeleted, lesson.cloudMediaSHA256 == nil,
+              let fingerprint = lesson.mediaFingerprint, Self.isHex(fingerprint, digits: 64),
+              let english = lesson.transcriptData else { throw Failure.unavailable }
+        let duration = lesson.duration
+        let milliseconds = (duration * 1000).rounded(.up)
+        guard milliseconds > 0 && milliseconds < 1_000_000_000_000_000 else { throw Failure.mediaChanged }
+        let original = try SavedTranscript.decode(english, fingerprint: fingerprint, duration: duration)
+        guard original.allSatisfy({ $0.translation == nil }) else { throw Failure.unavailable }
+
+        var request = Self.request("/v1/translations", method: "POST", token: token)
+        request.timeoutInterval = 125
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(fingerprint, forHTTPHeaderField: "X-Media-SHA256")
+        request.setValue(String(Int(milliseconds)), forHTTPHeaderField: "X-Media-Duration-Ms")
+        request.httpBody = english
+        let downloaded: (Data, HTTPURLResponse)
+        do {
+            downloaded = try await send(request, expected: 200)
+        } catch Failure.http(409) {
+            throw Failure.translationQuota
+        }
+        let (data, response) = downloaded
+        guard !Task.isCancelled, lesson.modelContext != nil, !lesson.isDeleted,
+              lesson.mediaFingerprint == fingerprint, lesson.transcriptData == english,
+              lesson.cloudMediaSHA256 == nil else { throw Failure.mediaChanged }
+        _ = try Self.validateResult(data, digest: response.value(forHTTPHeaderField: "X-Result-SHA256"),
+                                    fingerprint: fingerprint, duration: duration)
+        let bilingual = try SavedTranscript.decode(data, fingerprint: fingerprint, duration: duration)
+        let sameTimeline = original.count == bilingual.count && zip(original, bilingual).allSatisfy { pair in
+            let (source, translated) = pair
+            return source.start == translated.start && source.end == translated.end &&
+                source.text == translated.text && translated.translation != nil
+        }
+        guard sameTimeline else { throw Failure.invalidReply }
+        lesson.transcriptData = data
+        try save(context)
+        messages[lesson.id] = "双语字幕已保存"
     }
 
     func refresh(_ lesson: Lesson, in context: ModelContext) async {
@@ -172,6 +225,7 @@ final class CloudTranscription {
                     fingerprint: fingerprint, duration: lesson.duration
                 )
                 lesson.transcriptData = result
+                lesson.lastCloudTaskID = taskID
                 lesson.cloudReceiptSHA256 = digest
                 try save(context)
             }
@@ -179,12 +233,23 @@ final class CloudTranscription {
             if let digest = lesson.cloudReceiptSHA256 {
                 _ = try await send(path + "/receipt", expected: 200, token: token, fields: ["sha256": digest])
                 try ensureCurrent(lesson, fingerprint: fingerprint)
+                let wantedChinese = lesson.cloudBilingual == true
+                let hasChinese = lesson.transcriptData.flatMap {
+                    try? SavedTranscript.decode($0, fingerprint: fingerprint, duration: lesson.duration).first?.translation
+                } != nil
                 lesson.cloudReceiptSHA256 = nil
                 lesson.cloudTaskID = nil
                 lesson.cloudMediaSHA256 = nil
+                lesson.cloudBilingual = nil
                 try save(context)
                 TranscriptionUpload.shared.clearRejection(fingerprint)
-                messages[lessonID] = "英文字幕已保存"
+                if hasChinese {
+                    messages[lessonID] = "双语字幕已保存"
+                } else if wantedChinese {
+                    messages[lessonID] = "英文已保存，暂未生成中文。可在关联文件菜单补译。"
+                } else {
+                    messages[lessonID] = "英文字幕已保存"
+                }
             }
         } catch is CancellationError {
             return
@@ -219,7 +284,7 @@ final class CloudTranscription {
         return digest
     }
 
-    private static func isHex(_ value: String, digits: Int) -> Bool {
+    nonisolated static func isHex(_ value: String, digits: Int) -> Bool {
         value.utf8.count == digits &&
             value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
     }
@@ -241,6 +306,12 @@ final class CloudTranscription {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONEncoder().encode(fields)
         }
+        return try await send(request, expected: expected, allowMissing: allowMissing)
+    }
+
+    private func send(
+        _ request: URLRequest, expected: Int, allowMissing: Bool = false
+    ) async throws -> (Data, HTTPURLResponse) {
         let (data, response) = try await Self.foreground.data(for: request)
         guard let response = response as? HTTPURLResponse else { throw Failure.invalidReply }
         guard response.statusCode == expected || (allowMissing && response.statusCode == 404) else {
@@ -313,7 +384,12 @@ final class TranscriptionUpload: NSObject, URLSessionTaskDelegate {
 final class TranscriptionAppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         TranscriptionUpload.shared.restore()
+        UNUserNotificationCenter.current().delegate = TranscriptionNotifications.shared
         return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
+        Task { await TranscriptionNotifications.shared.register(token) }
     }
 
     func application(

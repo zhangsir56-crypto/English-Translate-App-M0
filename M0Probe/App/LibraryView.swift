@@ -3,6 +3,7 @@ import SwiftData
 import PDFKit
 import UniformTypeIdentifiers
 
+@MainActor
 struct LibraryView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
@@ -16,6 +17,7 @@ struct LibraryView: View {
     @State private var rename: Lesson?
     @State private var title = ""
     @State private var deleting: Lesson?
+    private let notifications = TranscriptionNotifications.shared
 
     private var recoveringCloudTasks: Bool {
         scenePhase == .active && lessons.contains { $0.cloudMediaSHA256 != nil }
@@ -50,7 +52,7 @@ struct LibraryView: View {
                     Button("PDF") { media = false; importing = true }
                 }.disabled(busy)
             }
-            .navigationDestination(item: $selected) { lesson in LearningView(lesson: lesson) }
+            .navigationDestination(item: $selected) { lesson in LearningView(lesson: lesson).id(lesson.id) }
             .fileImporter(isPresented: $importing, allowedContentTypes: media ? [.mp3, .mpeg4Movie] : [.pdf]) { result in
                 switch result {
                 case .failure(let failure): error = failure.localizedDescription
@@ -85,6 +87,18 @@ struct LibraryView: View {
                 Button("好") { error = nil }
             } message: { Text(error ?? "") }
         }
+        .task(id: scenePhase == .active) {
+            if scenePhase == .active { await notifications.refreshRegistration() }
+        }
+        .onChange(of: notifications.pendingRoute, initial: true) { _, route in
+            guard let route else { return }
+            if let lesson = lessons.first(where: { route.matches($0) }) {
+                selected = lesson
+            } else {
+                error = "通知对应的课程已删除，或当前设备找不到该课程。"
+            }
+            notifications.dismissRoute()
+        }
         .task(id: recoveringCloudTasks) {
             if recoveringCloudTasks { await recoverCloudTasks() }
         }
@@ -110,6 +124,9 @@ struct LibraryView: View {
                 if lesson.mediaPath != nil {
                     Text("\(Int(lesson.position)) / \(Int(lesson.duration)) 秒").font(.caption).foregroundStyle(.secondary)
                 } else { Text("PDF 阅读").font(.caption).foregroundStyle(.secondary) }
+                if let message = CloudTranscription.shared.messages[lesson.id] {
+                    Text(message).font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
         .disabled(busy)

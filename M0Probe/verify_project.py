@@ -56,6 +56,10 @@ assert 'ENABLE_TESTABILITY = YES' in project
 debug_config = re.search(r'D91913B8039A54DA811E39DE = \{ isa = XCBuildConfiguration;.*', project)[0]
 assert 'ONLY_ACTIVE_ARCH = YES;' in debug_config, 'Debug and SwiftPM must use the same destination architecture'
 assert '$(BUILT_PRODUCTS_DIR)/M0Probe.app/M0Probe' in project
+entitlement = plistlib.loads((root / 'App/M0Probe.entitlements').read_bytes())
+assert entitlement == {'aps-environment': '$(APS_ENVIRONMENT)'}, 'Expected only the APNs entitlement'
+for environment in ('development', 'production'):
+    assert f'CODE_SIGN_ENTITLEMENTS = App/M0Probe.entitlements; APS_ENVIRONMENT = {environment};' in project
 info = plistlib.loads((root / 'App/Info.plist').read_bytes())
 assert info['UIBackgroundModes'] == ['audio']
 assert info['UIApplicationSceneManifest']['UIApplicationSupportsMultipleScenes'] is False
