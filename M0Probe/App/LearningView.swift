@@ -241,20 +241,23 @@ struct LearningView: View {
         }
         .onChange(of: scenePhase) { _, value in if value != .active { persist() } }
         .onDisappear { persist(); playback.pause() }
-        .fileImporter(isPresented: $importing, allowedContentTypes: attachment.contentTypes) { result in
-            if ProcessInfo.processInfo.arguments.contains("-M1PDFDiagnostic") {
-                let log = Logger(subsystem: "local.englishlearning.M0Probe", category: "PDFDiagnostic")
-                switch result {
-                case .success: log.notice("fileImporter success")
-                case .failure: log.notice("fileImporter failure")
+        .background {
+            Color.clear
+                .fileImporter(isPresented: $importing, allowedContentTypes: attachment.contentTypes) { result in
+                    if ProcessInfo.processInfo.arguments.contains("-M1PDFDiagnostic") {
+                        let log = Logger(subsystem: "local.englishlearning.M0Probe", category: "PDFDiagnostic")
+                        switch result {
+                        case .success: log.notice("fileImporter success")
+                        case .failure: log.notice("fileImporter failure")
+                        }
+                    }
+                    switch result {
+                    case .failure(let failure): error = failure.localizedDescription
+                    case .success(let source):
+                        if attachment == .transcript { importTranscript(source) }
+                        else { attachFile(source) }
+                    }
                 }
-            }
-            switch result {
-            case .failure(let failure): error = failure.localizedDescription
-            case .success(let source):
-                if attachment == .transcript { importTranscript(source) }
-                else { attachFile(source) }
-            }
         }
         .alert("操作未完成", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("好") { error = nil }

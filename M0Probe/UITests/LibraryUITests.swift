@@ -65,9 +65,29 @@ final class LibraryUITests: XCTestCase {
                     settled = true
                     break
                 }
+                if attempt == 2 {
+                    let more = app.buttons["More"]
+                    if more.exists && more.isHittable {
+                        more.tap()
+                        let list = app.buttons.matching(NSPredicate(format: "label IN %@", ["List", "列表"])).firstMatch
+                        if list.waitForExistence(timeout: 2) {
+                            list.tap()
+                            _ = file.waitForExistence(timeout: 5)
+                        }
+                    }
+                }
                 if file.exists {
-                    // Aim at the file thumbnail center first rather than the filename label edge in Icon Mode.
-                    let offsetY: CGFloat = attempt == 0 ? 0.25 : (attempt == 1 ? 0.35 : 0.5)
+                    // Column 1 (midX < 132) can be covered up to y=284 by UIRemoteKeyboardWindow{{0,0},{131,284}} in iOS 18 Simulator.
+                    // Tap the cell label below y=284 first for column 1, or full-width List row center on attempt 2.
+                    let inTopLeftOverlay = file.frame.midX < 132 && file.frame.minY < 285
+                    let offsetY: CGFloat
+                    if attempt == 2 {
+                        offsetY = 0.5
+                    } else if inTopLeftOverlay {
+                        offsetY = attempt == 0 ? 0.65 : 0.25
+                    } else {
+                        offsetY = attempt == 0 ? 0.25 : 0.65
+                    }
                     file.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: offsetY)).tap()
                 }
                 capture(attempt == 0 ? "after tap" : "after retry \(attempt)")
