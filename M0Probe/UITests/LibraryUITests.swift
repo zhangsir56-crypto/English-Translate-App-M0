@@ -56,19 +56,30 @@ final class LibraryUITests: XCTestCase {
                 tree.lifetime = .keepAlways
                 self.add(tree)
             }
-            capture("before tap")
-            if filename == "010 - Driving Sales" {
-                file.tap()
-            } else {
-                file.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
-            }
             let open = app.buttons.matching(NSPredicate(format: "label IN %@", ["Open", "打开"])).firstMatch
-            capture("after tap")
             let cancel = app.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "取消"])).firstMatch
-            let outcome = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                !cancel.exists || (open.exists && open.isHittable && open.isEnabled)
-            }, object: nil)
-            XCTAssertEqual(XCTWaiter.wait(for: [outcome], timeout: 15), .completed, app.debugDescription)
+            capture("before tap")
+            var settled = false
+            for attempt in 0..<3 {
+                if attempt > 0, !cancel.exists || (open.exists && open.isHittable && open.isEnabled) {
+                    settled = true
+                    break
+                }
+                if file.exists {
+                    // Aim at the file thumbnail center first rather than the filename label edge in Icon Mode.
+                    let offsetY: CGFloat = attempt == 0 ? 0.25 : (attempt == 1 ? 0.35 : 0.5)
+                    file.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: offsetY)).tap()
+                }
+                capture(attempt == 0 ? "after tap" : "after retry \(attempt)")
+                let outcome = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                    !cancel.exists || (open.exists && open.isHittable && open.isEnabled)
+                }, object: nil)
+                if XCTWaiter.wait(for: [outcome], timeout: 5) == .completed {
+                    settled = true
+                    break
+                }
+            }
+            XCTAssertTrue(settled, app.debugDescription)
             if cancel.exists && open.exists && open.isHittable && open.isEnabled { open.tap() }
             let closed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                 !app.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "取消"])).firstMatch.exists
