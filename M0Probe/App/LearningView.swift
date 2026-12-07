@@ -398,13 +398,16 @@ struct LearningView: View {
                             Text("拖动到 \(LessonProgressSlider.clockTime(previewPosition))")
                                 .fontWeight(.medium)
                                 .foregroundStyle(Color.accentColor)
+                                .accessibilityHidden(true)
                         } else {
                             Text(LessonProgressSlider.clockTime(playback.position))
                                 .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
                         }
                         Spacer()
                         Text(LessonProgressSlider.clockTime(lesson.duration))
                             .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
                     }
                     .font(.caption)
                     .monospacedDigit()

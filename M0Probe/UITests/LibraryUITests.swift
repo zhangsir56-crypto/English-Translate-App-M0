@@ -66,13 +66,18 @@ final class LibraryUITests: XCTestCase {
                     break
                 }
                 if attempt == 2 {
-                    let more = app.buttons["More"]
-                    if more.exists && more.isHittable {
-                        more.tap()
-                        let list = app.buttons.matching(NSPredicate(format: "label IN %@", ["List", "列表"])).firstMatch
-                        if list.waitForExistence(timeout: 2) {
-                            list.tap()
-                            _ = file.waitForExistence(timeout: 5)
+                    let fileView = app.collectionViews["File View"]
+                    if (fileView.value as? String) != "List Mode" {
+                        let more = app.buttons.matching(NSPredicate(format: "label IN %@", ["More", "更多"])).firstMatch
+                        if more.exists && more.isHittable {
+                            more.tap()
+                            let list = app.buttons.matching(NSPredicate(format: "label IN %@", ["List", "列表"])).firstMatch
+                            if list.waitForExistence(timeout: 2) {
+                                list.tap()
+                                _ = file.waitForExistence(timeout: 5)
+                            } else {
+                                more.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                            }
                         }
                     }
                 }
