@@ -39,7 +39,8 @@ final class LibraryUITests: XCTestCase {
             XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "取消"])).firstMatch.waitForExistence(timeout: 15), app.debugDescription)
         }
 
-        func choose(_ filename: String) {
+        @discardableResult
+        func choose(_ filename: String, requireCompletion: Bool = true) -> Bool {
             // Files may reopen Recents. Browse through the actual local provider.
             if app.buttons["Browse"].exists { app.buttons["Browse"].tap() }
             let local = app.descendants(matching: .any)["On My iPhone"].firstMatch
@@ -105,12 +106,14 @@ final class LibraryUITests: XCTestCase {
                     break
                 }
             }
+            if !settled && !requireCompletion { return false }
             XCTAssertTrue(settled, app.debugDescription)
             if cancel.exists && open.exists && open.isHittable && open.isEnabled { open.tap() }
             let closed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                 !app.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "取消"])).firstMatch.exists
             }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 15), .completed, app.debugDescription)
+            return true
         }
 
         func position() -> Int {
@@ -172,7 +175,18 @@ final class LibraryUITests: XCTestCase {
             choose("englishpod_C0010pb")
             XCTAssertTrue(app.buttons["播放"].waitForExistence(timeout: 30))
             openPicker("关联 PDF", attach: true)
-            choose("010 - Driving Sales")
+            if !choose("010 - Driving Sales", requireCompletion: false) {
+                let cancel = app.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "取消"])).firstMatch
+                if cancel.exists {
+                    cancel.tap()
+                    let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !cancel.exists }, object: nil)
+                    XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 15), .completed, app.debugDescription)
+                }
+                if !app.descendants(matching: .any)["lessonPDF"].firstMatch.waitForExistence(timeout: 2) {
+                    openPicker("关联 PDF", attach: true)
+                    choose("010 - Driving Sales")
+                }
+            }
             XCTAssertTrue(app.descendants(matching: .any)["lessonPDF"].firstMatch.waitForExistence(timeout: 20), app.debugDescription)
             return
         }
