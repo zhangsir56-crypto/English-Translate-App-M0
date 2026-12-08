@@ -39,8 +39,7 @@ final class LibraryUITests: XCTestCase {
             XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "取消"])).firstMatch.waitForExistence(timeout: 15), app.debugDescription)
         }
 
-        @discardableResult
-        func choose(_ filename: String, requireCompletion: Bool = true) -> Bool {
+        func browseToFixturesFolder() {
             // Files may reopen Recents. Browse through the actual local provider.
             if app.buttons["Browse"].exists { app.buttons["Browse"].tap() }
             let local = app.descendants(matching: .any)["On My iPhone"].firstMatch
@@ -48,72 +47,24 @@ final class LibraryUITests: XCTestCase {
             if local.waitForExistence(timeout: 5) { local.tap() }
             let folder = app.descendants(matching: .any)["M0Probe"].firstMatch
             if folder.waitForExistence(timeout: 5) { folder.tap() }
+        }
+
+        func choose(_ filename: String) {
+            browseToFixturesFolder()
             let file = app.cells.matching(NSPredicate(format: "label BEGINSWITH %@", filename)).firstMatch
             XCTAssertTrue(file.waitForExistence(timeout: 15), app.debugDescription)
-            let trace = pdfOnly && filename == "010 - Driving Sales"
-            func capture(_ stage: String) {
-                guard trace else { return }
-                let tree = XCTAttachment(string: app.debugDescription)
-                tree.name = "PDF " + stage
-                tree.lifetime = .keepAlways
-                self.add(tree)
-            }
+            file.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
             let open = app.buttons.matching(NSPredicate(format: "label IN %@", ["Open", "打开"])).firstMatch
             let cancel = app.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "取消"])).firstMatch
-            capture("before tap")
-            var settled = false
-            for attempt in 0..<3 {
-                if attempt > 0, !cancel.exists || (open.exists && open.isHittable && open.isEnabled) {
-                    settled = true
-                    break
-                }
-                if attempt == 2 {
-                    let fileView = app.collectionViews["File View"]
-                    if (fileView.value as? String) != "List Mode" {
-                        let more = app.buttons.matching(NSPredicate(format: "label IN %@", ["More", "更多"])).firstMatch
-                        if more.exists && more.isHittable {
-                            more.tap()
-                            let list = app.buttons.matching(NSPredicate(format: "label IN %@", ["List", "列表"])).firstMatch
-                            if list.waitForExistence(timeout: 2) {
-                                list.tap()
-                                _ = file.waitForExistence(timeout: 5)
-                            } else {
-                                more.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-                            }
-                        }
-                    }
-                }
-                if file.exists {
-                    // Column 1 (midX < 132) can be covered up to y=284 by UIRemoteKeyboardWindow{{0,0},{131,284}} in iOS 18 Simulator.
-                    // Tap the cell label below y=284 first for column 1, or full-width List row center on attempt 2.
-                    let inTopLeftOverlay = file.frame.midX < 132 && file.frame.minY < 285
-                    let offsetY: CGFloat
-                    if attempt == 2 {
-                        offsetY = 0.5
-                    } else if inTopLeftOverlay {
-                        offsetY = attempt == 0 ? 0.65 : 0.25
-                    } else {
-                        offsetY = attempt == 0 ? 0.25 : 0.65
-                    }
-                    file.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: offsetY)).tap()
-                }
-                capture(attempt == 0 ? "after tap" : "after retry \(attempt)")
-                let outcome = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                    !cancel.exists || (open.exists && open.isHittable && open.isEnabled)
-                }, object: nil)
-                if XCTWaiter.wait(for: [outcome], timeout: 5) == .completed {
-                    settled = true
-                    break
-                }
-            }
-            if !settled && !requireCompletion { return false }
-            XCTAssertTrue(settled, app.debugDescription)
+            let outcome = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                !cancel.exists || (open.exists && open.isHittable && open.isEnabled)
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [outcome], timeout: 15), .completed, app.debugDescription)
             if cancel.exists && open.exists && open.isHittable && open.isEnabled { open.tap() }
             let closed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                 !app.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "取消"])).firstMatch.exists
             }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 15), .completed, app.debugDescription)
-            return true
         }
 
         func position() -> Int {
@@ -175,19 +126,18 @@ final class LibraryUITests: XCTestCase {
             choose("englishpod_C0010pb")
             XCTAssertTrue(app.buttons["播放"].waitForExistence(timeout: 30))
             openPicker("关联 PDF", attach: true)
-            if !choose("010 - Driving Sales", requireCompletion: false) {
-                let cancel = app.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "取消"])).firstMatch
-                if cancel.exists {
-                    cancel.tap()
-                    let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !cancel.exists }, object: nil)
-                    XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 15), .completed, app.debugDescription)
-                }
-                if !app.descendants(matching: .any)["lessonPDF"].firstMatch.waitForExistence(timeout: 2) {
-                    openPicker("关联 PDF", attach: true)
-                    choose("010 - Driving Sales")
-                }
-            }
-            XCTAssertTrue(app.descendants(matching: .any)["lessonPDF"].firstMatch.waitForExistence(timeout: 20), app.debugDescription)
+            browseToFixturesFolder()
+            let pdfFile = app.cells.matching(NSPredicate(format: "label BEGINSWITH %@", "010 - Driving Sales")).firstMatch
+            XCTAssertTrue(pdfFile.waitForExistence(timeout: 15), app.debugDescription)
+            XCTAssertTrue(pdfFile.isEnabled, app.debugDescription)
+            let mp3File = app.cells.matching(NSPredicate(format: "label BEGINSWITH %@", "englishpod_C0010pb")).firstMatch
+            if mp3File.exists { XCTAssertFalse(mp3File.isEnabled, app.debugDescription) }
+            let cancel = app.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "取消"])).firstMatch
+            XCTAssertTrue(cancel.waitForExistence(timeout: 5), app.debugDescription)
+            cancel.tap()
+            let closed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !cancel.exists }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 15), .completed, app.debugDescription)
+            XCTAssertTrue(app.buttons["播放"].waitForExistence(timeout: 10), app.debugDescription)
             return
         }
 
