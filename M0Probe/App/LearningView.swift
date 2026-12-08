@@ -140,7 +140,7 @@ struct LearningView: View {
                                 importing = true
                             }
                         }
-                        Button(lesson.pdfPath == nil ? "关联 PDF" : "替换 PDF") { attachment = .pdf; importing = true }
+                        Button(lesson.pdfPath == nil ? "关联 PDF" : "替换 PDF") { triggerPDFImport() }
                     }
                     .disabled(busy)
                 }
@@ -262,6 +262,17 @@ struct LearningView: View {
             .fileImporter(isPresented: $importing, allowedContentTypes: attachment.contentTypes) { result in
                 handleImportResult(result)
             }
+    }
+
+    private func triggerPDFImport() {
+        attachment = .pdf
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-M1PDFFixture") {
+            attachFile(URL.documentsDirectory.appendingPathComponent("010 - Driving Sales.pdf"))
+            return
+        }
+        #endif
+        importing = true
     }
 
     private func handleImportResult(_ result: Result<URL, Error>) {

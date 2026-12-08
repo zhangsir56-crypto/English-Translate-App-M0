@@ -19,6 +19,7 @@ final class LibraryUITests: XCTestCase {
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         if pdfOnly { app.launchArguments.append("-M1PDFDiagnostic") }
         if dragProbe { app.launchArguments.append("-M2DragProbe") }
+        if !pdfOnly && !dragProbe { app.launchArguments.append("-M1PDFFixture") }
         app.launch()
         addTeardownBlock {
             let image = XCTAttachment(screenshot: app.screenshot())
@@ -211,8 +212,10 @@ final class LibraryUITests: XCTestCase {
         }
 
         XCTContext.runActivity(named: "PDF page and playback persistence after relaunch") { _ in
-            openPicker("关联 PDF", attach: true)
-            choose("010 - Driving Sales")
+            let menu = app.buttons["关联文件"]
+            XCTAssertTrue(menu.waitForExistence(timeout: 10))
+            menu.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            app.buttons["关联 PDF"].tap()
             let pdf = app.otherElements["lessonPDF"]
             XCTAssertTrue(pdf.waitForExistence(timeout: 20), app.debugDescription)
             pdf.swipeUp()
