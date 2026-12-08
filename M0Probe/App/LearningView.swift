@@ -148,7 +148,7 @@ struct LearningView: View {
             .task {
                 guard !loaded else { return }
                 loaded = true
-                playback.rate = Float(savedRate)
+                playback.setRate(Float(savedRate))
                 if let path = lesson.mediaPath {
                     playback.load(LessonFiles.url(path), duration: lesson.duration)
                     playback.setTitle(lesson.title)
@@ -175,7 +175,6 @@ struct LearningView: View {
             }
             .onChange(of: playback.rate) { _, value in
                 savedRate = Double(value)
-                if playback.isPlaying { playback.player.rate = value }
             }
             .onChange(of: playback.error) { _, value in
                 if let value { error = value; playback.error = nil }
@@ -441,8 +440,11 @@ struct LearningView: View {
             }
 
             HStack(spacing: 12) {
-                rateMenu
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                PlaybackRateMenu(rate: playback.rate) { rate in
+                    playback.setRate(rate)
+                }
+                .equatable()
+                .frame(maxWidth: .infinity, alignment: .leading)
 
                 HStack(spacing: 24) {
                     Button {
@@ -489,36 +491,6 @@ struct LearningView: View {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .strokeBorder(Color(uiColor: .separator).opacity(0.35), lineWidth: 0.5)
         )
-    }
-
-    private func formattedRate(_ rate: Float) -> String {
-        String(format: "%.3g", Double(rate))
-    }
-
-    private var rateMenu: some View {
-        Menu {
-            ForEach([Float(0.5), 0.75, 1, 1.25, 1.5], id: \.self) { rate in
-                Button {
-                    playback.rate = rate
-                } label: {
-                    if playback.rate == rate {
-                        Label("\(formattedRate(rate))×", systemImage: "checkmark")
-                    } else {
-                        Text("\(formattedRate(rate))×")
-                    }
-                }
-            }
-        } label: {
-            Text("\(formattedRate(playback.rate))×")
-                .font(.subheadline.weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(.quaternary, in: Capsule())
-        }
-        .accessibilityLabel("倍速")
-        .accessibilityValue("\(formattedRate(playback.rate))倍")
     }
 
     @ViewBuilder
@@ -815,5 +787,48 @@ struct LessonProgressSlider: UIViewRepresentable {
         }
 
         @objc func cancelled() { parent.preview = nil }
+    }
+}
+
+struct PlaybackRateMenu: View, Equatable {
+    static let supportedRates: [Float] = [0.5, 0.75, 1, 1.25, 1.5]
+
+    let rate: Float
+    let onSelect: (Float) -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.rate == rhs.rate
+    }
+
+    private func formattedRate(_ value: Float) -> String {
+        String(format: "%.3g", Double(value))
+    }
+
+    var body: some View {
+        Menu {
+            ForEach(Self.supportedRates, id: \.self) { option in
+                Button {
+                    onSelect(option)
+                } label: {
+                    if rate == option {
+                        Label("\(formattedRate(option))×", systemImage: "checkmark")
+                    } else {
+                        Text("\(formattedRate(option))×")
+                    }
+                }
+            }
+        } label: {
+            Text("\(formattedRate(rate))×")
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(.quaternary, in: Capsule())
+                .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("倍速")
+        .accessibilityValue("\(formattedRate(rate))倍")
     }
 }

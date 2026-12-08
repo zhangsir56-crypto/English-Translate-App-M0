@@ -18,6 +18,94 @@ final class SampleImportTests: XCTestCase {
     }
 
     @MainActor
+    func testPlaybackRateSwitchesWhilePausedPlayingAndImmediatelyAfterSeek() async throws {
+        let source = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "englishpod_C0010pb", withExtension: "mp3"))
+        let imported = try await ImportFile.copy(source, media: true)
+        let playback = Playback()
+        defer {
+            playback.pause()
+            playback.player.replaceCurrentItem(with: nil)
+            try? FileManager.default.removeItem(at: imported.url)
+        }
+        let duration = try XCTUnwrap(imported.duration)
+        playback.load(imported.url, duration: duration)
+        for _ in 0..<100 {
+            if playback.player.currentItem?.status != .unknown { break }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        XCTAssertEqual(playback.player.currentItem?.status, .readyToPlay)
+
+        let rates: [Float] = PlaybackRateMenu.supportedRates
+        XCTAssertEqual(rates, [0.5, 0.75, 1, 1.25, 1.5])
+        XCTAssertEqual(PlaybackRateMenu(rate: 1.25) { _ in }, PlaybackRateMenu(rate: 1.25) { _ in })
+        XCTAssertNotEqual(PlaybackRateMenu(rate: 1.25) { _ in }, PlaybackRateMenu(rate: 1.5) { _ in })
+
+        // Paused: switching all 5 rates updates state & defaultRate while keeping player paused.
+        for rate in rates {
+            playback.setRate(rate)
+            XCTAssertEqual(playback.rate, rate)
+            XCTAssertEqual(playback.player.defaultRate, rate, accuracy: 0.001)
+            XCTAssertFalse(playback.isPlaying)
+            XCTAssertEqual(playback.player.rate, 0)
+        }
+
+        // Starting playback adopts the last rate chosen while paused (1.5x).
+        playback.toggle()
+        XCTAssertTrue(playback.isPlaying)
+        for _ in 0..<60 {
+            if abs(playback.player.rate - 1.5) < 0.01 { break }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(playback.player.rate, 1.5, accuracy: 0.01)
+
+        // Playing: switching all 5 rates immediately updates AVPlayer.rate.
+        for rate in rates {
+            playback.setRate(rate)
+            XCTAssertEqual(playback.rate, rate)
+            XCTAssertEqual(playback.player.defaultRate, rate, accuracy: 0.001)
+            XCTAssertTrue(playback.isPlaying)
+            for _ in 0..<40 {
+                if abs(playback.player.rate - rate) < 0.01 { break }
+                try await Task.sleep(nanoseconds: 50_000_000)
+            }
+            XCTAssertEqual(playback.player.rate, rate, accuracy: 0.01)
+        }
+
+        // Immediately after seek while playing: rate change persists through seek completion.
+        playback.seek(to: 120)
+        playback.setRate(1.25)
+        for _ in 0..<100 {
+            if abs(playback.player.currentTime().seconds - 120) < 2.0,
+               abs(playback.player.rate - 1.25) < 0.01 { break }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(playback.rate, 1.25)
+        XCTAssertEqual(playback.player.defaultRate, 1.25, accuracy: 0.001)
+        XCTAssertTrue(playback.isPlaying)
+        XCTAssertEqual(playback.player.rate, 1.25, accuracy: 0.01)
+
+        // Immediately after seek while paused: stays paused and adopts chosen rate on next play.
+        playback.pause()
+        playback.seek(to: 45)
+        playback.setRate(0.75)
+        for _ in 0..<100 {
+            if abs(playback.position - 45) < 0.25 { break }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertFalse(playback.isPlaying)
+        XCTAssertEqual(playback.player.rate, 0)
+        XCTAssertEqual(playback.rate, 0.75)
+        XCTAssertEqual(playback.player.defaultRate, 0.75, accuracy: 0.001)
+        playback.toggle()
+        for _ in 0..<60 {
+            if abs(playback.player.rate - 0.75) < 0.01 { break }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertTrue(playback.isPlaying)
+        XCTAssertEqual(playback.player.rate, 0.75, accuracy: 0.01)
+    }
+
+    @MainActor
     private func checkMedia(_ source: URL, hasVideo: Bool, durationRange: ClosedRange<Double>, positions: [Double]) async throws {
         let imported = try await ImportFile.copy(source, media: true)
         let playback = Playback()

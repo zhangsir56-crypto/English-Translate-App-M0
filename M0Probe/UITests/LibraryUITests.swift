@@ -165,6 +165,32 @@ final class LibraryUITests: XCTestCase {
             XCTAssertTrue(app.buttons["播放"].exists)
             let seeked = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in position() > 100 }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [seeked], timeout: 10), .completed)
+            let rateButton = app.buttons["倍速"]
+            XCTAssertTrue(rateButton.waitForExistence(timeout: 5), app.debugDescription)
+            XCTAssertGreaterThanOrEqual(rateButton.frame.width, 43.5)
+            XCTAssertGreaterThanOrEqual(rateButton.frame.height, 43.5)
+            func selectRate(_ title: String, expectedValue: String) {
+                rateButton.tap()
+                let option = app.buttons[title]
+                XCTAssertTrue(option.waitForExistence(timeout: 5), app.debugDescription)
+                option.tap()
+                let updated = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                    (rateButton.value as? String) == expectedValue
+                }, object: nil)
+                XCTAssertEqual(XCTWaiter.wait(for: [updated], timeout: 5), .completed, app.debugDescription)
+            }
+            selectRate("1.5×", expectedValue: "1.5倍")
+            XCTAssertTrue(app.buttons["播放"].exists)
+            app.buttons["播放"].tap()
+            XCTAssertTrue(app.buttons["暂停"].waitForExistence(timeout: 5))
+            selectRate("0.75×", expectedValue: "0.75倍")
+            XCTAssertTrue(app.buttons["暂停"].exists)
+            app.sliders["playbackSlider"].adjust(toNormalizedSliderPosition: 0.25)
+            selectRate("1.25×", expectedValue: "1.25倍")
+            XCTAssertTrue(app.buttons["暂停"].exists)
+            selectRate("1×", expectedValue: "1倍")
+            app.buttons["暂停"].tap()
+            XCTAssertTrue(app.buttons["播放"].waitForExistence(timeout: 5))
             app.buttons["盲听"].tap()
             XCTAssertTrue(app.staticTexts["盲听中"].waitForExistence(timeout: 10), app.debugDescription)
             app.buttons["盲听"].tap()

@@ -24,7 +24,8 @@ final class Playback: ObservableObject {
                 guard let self else { return }
                 let current = self.player.currentTime().seconds
                 if !self.seeking, current.isFinite { self.position = current }
-                self.isPlaying = self.player.rate != 0
+                let playing = self.player.timeControlStatus != .paused
+                if self.isPlaying != playing { self.isPlaying = playing }
                 self.updateNowPlaying()
                 if self.isPlaying, self.speech.isSpeaking { self.speech.stopSpeaking(at: .immediate) }
             }
@@ -127,6 +128,16 @@ final class Playback: ObservableObject {
         updateNowPlaying()
     }
 
+    func setRate(_ newRate: Float) {
+        guard newRate.isFinite, newRate > 0 else { return }
+        if rate != newRate { rate = newRate }
+        player.defaultRate = newRate
+        if isPlaying || player.timeControlStatus != .paused {
+            player.rate = newRate
+        }
+        updateNowPlaying()
+    }
+
     func toggle() {
         if isPlaying { pause(); return }
         guard player.currentItem != nil else { return }
@@ -135,6 +146,7 @@ final class Playback: ObservableObject {
             try AVAudioSession.sharedInstance().setActive(true)
             speech.stopSpeaking(at: .immediate)
             if position >= duration { seek(to: 0) }
+            player.defaultRate = rate
             player.playImmediately(atRate: rate)
             isPlaying = true
             updateNowPlaying()
@@ -152,6 +164,10 @@ final class Playback: ObservableObject {
                 guard let self, version == self.seekVersion else { return }
                 self.seeking = false
                 if finished { self.position = target }
+                if self.isPlaying || self.player.timeControlStatus != .paused {
+                    self.player.defaultRate = self.rate
+                    if self.player.rate != self.rate { self.player.rate = self.rate }
+                }
             }
         }
     }
