@@ -52,6 +52,139 @@ struct LearningView: View {
     @State private var loaded = false
 
     var body: some View {
+        configuredContent
+            .confirmationDialog("请选择字幕语言", isPresented: $confirmCloud, titleVisibility: .visible) {
+                if supportsCloudDuration {
+                    if lesson.cloudMediaSHA256 != nil {
+                        Button("继续上传") { Task { await runCloud(.upload(bilingual: lesson.cloudBilingual == true)) } }
+                    } else {
+                        Button("仅英文（默认）") { Task { await runCloud(.upload(bilingual: false)) } }
+                        Button("英文＋中文") { Task { await runCloud(.upload(bilingual: true)) } }
+                    }
+                }
+                Button("取消", role: .cancel) {}
+            } message: {
+                if supportsCloudDuration {
+                    Text("音频将上传到学习后端，由 Azure Speech 处理。预计用量 \(LessonProgressSlider.clockTime(ceil(lesson.duration)))。选择双语时，整集英文字幕还会发给 Azure Translator。可允许通知，在锁屏时收到完成提醒。")
+                } else {
+                    Text("直接云转写限 15 分钟。超长音频仍可在本地播放。")
+                }
+            }
+            .confirmationDialog("为现有英文字幕补译中文？", isPresented: $confirmSupplement, titleVisibility: .visible) {
+                Button("补译中文") { Task { await runCloud(.supplement) } }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("现有英文字幕将发送到 Azure Translator，时间轴保持原样。")
+            }
+            .alert("绑定转写设备", isPresented: $showBinding) {
+                TextField("一次性绑定码", text: $bindingCode)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Button("绑定并继续") {
+                    let code = bindingCode
+                    bindingCode = ""
+                    if let action = pendingCloudAction {
+                        pendingCloudAction = nil
+                        Task { await runCloud(action, code: code) }
+                    }
+                }
+                Button("取消", role: .cancel) {
+                    bindingCode = ""
+                    pendingCloudAction = nil
+                }
+            } message: {
+                Text("输入管理员发给你的一次性绑定码。")
+            }
+            .background { attachmentImporter }
+            .alert("操作未完成", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+                Button("好") { error = nil }
+            } message: { Text(error ?? "") }
+    }
+
+    @State private var lastSavedPosition = 0.0
+
+    private var configuredContent: some View {
+        mainContent
+            .navigationTitle(lesson.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarBackButtonHidden(busy)
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if lesson.mediaPath != nil {
+                        Button {
+                            blind.toggle()
+                        } label: {
+                            Image(systemName: blind ? "headphones.circle.fill" : "headphones")
+                        }
+                        .accessibilityLabel("盲听")
+                        .accessibilityValue(blind ? "已开启" : "已关闭")
+                        .accessibilityAddTraits(blind ? .isSelected : [])
+                        .tint(blind ? .accentColor : .primary)
+                    }
+                    Menu("关联文件") {
+                        if lesson.mediaPath == nil {
+                            Button("关联 MP3 / MP4") { attachment = .media; importing = true }
+                        } else {
+                            if lesson.transcriptData == nil &&
+                                (lesson.cloudMediaSHA256 == nil || cloud.retryable.contains(lesson.id)) {
+                                Button(lesson.cloudMediaSHA256 == nil ? "上传并转写…" : "继续上传…") {
+                                    confirmCloud = true
+                                }.disabled(cloudBusy)
+                            }
+                            if lesson.cloudMediaSHA256 == nil, !captions.isEmpty,
+                               captions.allSatisfy({ $0.translation == nil }) {
+                                Button("为英文字幕补译中文…") { confirmSupplement = true }.disabled(cloudBusy)
+                            }
+                            Button(lesson.transcriptData == nil ? "导入字幕" : "替换字幕") {
+                                attachment = .transcript
+                                importing = true
+                            }
+                        }
+                        Button(lesson.pdfPath == nil ? "关联 PDF" : "替换 PDF") { attachment = .pdf; importing = true }
+                    }
+                    .disabled(busy)
+                }
+            }
+            .task {
+                guard !loaded else { return }
+                loaded = true
+                playback.rate = Float(savedRate)
+                if let path = lesson.mediaPath {
+                    playback.load(LessonFiles.url(path), duration: lesson.duration)
+                    playback.setTitle(lesson.title)
+                    playback.seek(to: lesson.position)
+                }
+                #if DEBUG
+                if ProcessInfo.processInfo.arguments.contains("-M2DragProbe"), lesson.transcriptData == nil {
+                    let fixture = URL.documentsDirectory.appendingPathComponent("M2DragCaptions.json")
+                    importTranscript(fixture)
+                }
+                #endif
+                readSavedTranscript(selectReader: true)
+                if let path = lesson.pdfPath {
+                    document = PDFDocument(url: LessonFiles.url(path))
+                    if document == nil { error = "无法打开已保存的 PDF。" }
+                }
+            }
+            .onChange(of: lesson.transcriptData) { _, _ in
+                readSavedTranscript(selectReader: false)
+            }
+            .onChange(of: playback.position) { _, value in
+                lesson.position = value
+                if abs(value - lastSavedPosition) >= 1 { persist(); lastSavedPosition = value }
+            }
+            .onChange(of: playback.rate) { _, value in
+                savedRate = Double(value)
+                if playback.isPlaying { playback.player.rate = value }
+            }
+            .onChange(of: playback.error) { _, value in
+                if let value { error = value; playback.error = nil }
+            }
+            .onChange(of: scenePhase) { _, value in if value != .active { persist() } }
+            .onDisappear { persist(); playback.pause() }
+    }
+
+    private var mainContent: some View {
         VStack(spacing: 0) {
             if lesson.mediaPath != nil, lesson.hasVideo, !collapsed {
                 VideoSurface(player: playback.player)
@@ -122,149 +255,30 @@ struct LearningView: View {
                     .shadow(color: .black.opacity(0.1), radius: 8, y: 2)
             }
         }
-        .navigationTitle(lesson.title)
-        .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(busy)
-        .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                if lesson.mediaPath != nil {
-                    Button {
-                        blind.toggle()
-                    } label: {
-                        Image(systemName: blind ? "headphones.circle.fill" : "headphones")
-                    }
-                    .accessibilityLabel("盲听")
-                    .accessibilityValue(blind ? "已开启" : "已关闭")
-                    .accessibilityAddTraits(blind ? .isSelected : [])
-                    .tint(blind ? .accentColor : .primary)
-                }
-                Menu("关联文件") {
-                    if lesson.mediaPath == nil {
-                        Button("关联 MP3 / MP4") { attachment = .media; importing = true }
-                    } else {
-                        if lesson.transcriptData == nil &&
-                            (lesson.cloudMediaSHA256 == nil || cloud.retryable.contains(lesson.id)) {
-                            Button(lesson.cloudMediaSHA256 == nil ? "上传并转写…" : "继续上传…") {
-                                confirmCloud = true
-                            }.disabled(cloudBusy)
-                        }
-                        if lesson.cloudMediaSHA256 == nil, !captions.isEmpty,
-                           captions.allSatisfy({ $0.translation == nil }) {
-                            Button("为英文字幕补译中文…") { confirmSupplement = true }.disabled(cloudBusy)
-                        }
-                        Button(lesson.transcriptData == nil ? "导入字幕" : "替换字幕") {
-                            attachment = .transcript
-                            importing = true
-                        }
-                    }
-                    Button(lesson.pdfPath == nil ? "关联 PDF" : "替换 PDF") { attachment = .pdf; importing = true }
-                }
-                .disabled(busy)
-            }
-        }
-        .confirmationDialog("请选择字幕语言", isPresented: $confirmCloud, titleVisibility: .visible) {
-            if supportsCloudDuration {
-                if lesson.cloudMediaSHA256 != nil {
-                    Button("继续上传") { Task { await runCloud(.upload(bilingual: lesson.cloudBilingual == true)) } }
-                } else {
-                    Button("仅英文（默认）") { Task { await runCloud(.upload(bilingual: false)) } }
-                    Button("英文＋中文") { Task { await runCloud(.upload(bilingual: true)) } }
-                }
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            if supportsCloudDuration {
-                Text("音频将上传到学习后端，由 Azure Speech 处理。预计用量 \(LessonProgressSlider.clockTime(ceil(lesson.duration)))。选择双语时，整集英文字幕还会发给 Azure Translator。可允许通知，在锁屏时收到完成提醒。")
-            } else {
-                Text("直接云转写限 15 分钟。超长音频仍可在本地播放。")
-            }
-        }
-        .confirmationDialog("为现有英文字幕补译中文？", isPresented: $confirmSupplement, titleVisibility: .visible) {
-            Button("补译中文") { Task { await runCloud(.supplement) } }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("现有英文字幕将发送到 Azure Translator，时间轴保持原样。")
-        }
-        .alert("绑定转写设备", isPresented: $showBinding) {
-            TextField("一次性绑定码", text: $bindingCode)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            Button("绑定并继续") {
-                let code = bindingCode
-                bindingCode = ""
-                if let action = pendingCloudAction {
-                    pendingCloudAction = nil
-                    Task { await runCloud(action, code: code) }
-                }
-            }
-            Button("取消", role: .cancel) {
-                bindingCode = ""
-                pendingCloudAction = nil
-            }
-        } message: {
-            Text("输入管理员发给你的一次性绑定码。")
-        }
-        .task {
-            guard !loaded else { return }
-            loaded = true
-            playback.rate = Float(savedRate)
-            if let path = lesson.mediaPath {
-                playback.load(LessonFiles.url(path), duration: lesson.duration)
-                playback.setTitle(lesson.title)
-                playback.seek(to: lesson.position)
-            }
-            #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("-M2DragProbe"), lesson.transcriptData == nil {
-                let fixture = URL.documentsDirectory.appendingPathComponent("M2DragCaptions.json")
-                importTranscript(fixture)
-            }
-            #endif
-            readSavedTranscript(selectReader: true)
-            if let path = lesson.pdfPath {
-                document = PDFDocument(url: LessonFiles.url(path))
-                if document == nil { error = "无法打开已保存的 PDF。" }
-            }
-        }
-        .onChange(of: lesson.transcriptData) { _, _ in
-            readSavedTranscript(selectReader: false)
-        }
-        .onChange(of: playback.position) { _, value in
-            lesson.position = value
-            if abs(value - lastSavedPosition) >= 1 { persist(); lastSavedPosition = value }
-        }
-        .onChange(of: playback.rate) { _, value in
-            savedRate = Double(value)
-            if playback.isPlaying { playback.player.rate = value }
-        }
-        .onChange(of: playback.error) { _, value in
-            if let value { error = value; playback.error = nil }
-        }
-        .onChange(of: scenePhase) { _, value in if value != .active { persist() } }
-        .onDisappear { persist(); playback.pause() }
-        .background {
-            Color.clear
-                .fileImporter(isPresented: $importing, allowedContentTypes: attachment.contentTypes) { result in
-                    if ProcessInfo.processInfo.arguments.contains("-M1PDFDiagnostic") {
-                        let log = Logger(subsystem: "local.englishlearning.M0Probe", category: "PDFDiagnostic")
-                        switch result {
-                        case .success: log.notice("fileImporter success")
-                        case .failure: log.notice("fileImporter failure")
-                        }
-                    }
-                    switch result {
-                    case .failure(let failure): error = failure.localizedDescription
-                    case .success(let source):
-                        if attachment == .transcript { importTranscript(source) }
-                        else { attachFile(source) }
-                    }
-                }
-        }
-        .alert("操作未完成", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
-            Button("好") { error = nil }
-        } message: { Text(error ?? "") }
     }
 
-    @State private var lastSavedPosition = 0.0
+    private var attachmentImporter: some View {
+        Color.clear
+            .fileImporter(isPresented: $importing, allowedContentTypes: attachment.contentTypes) { result in
+                handleImportResult(result)
+            }
+    }
+
+    private func handleImportResult(_ result: Result<URL, Error>) {
+        if ProcessInfo.processInfo.arguments.contains("-M1PDFDiagnostic") {
+            let log = Logger(subsystem: "local.englishlearning.M0Probe", category: "PDFDiagnostic")
+            switch result {
+            case .success: log.notice("fileImporter success")
+            case .failure: log.notice("fileImporter failure")
+            }
+        }
+        switch result {
+        case .failure(let failure): error = failure.localizedDescription
+        case .success(let source):
+            if attachment == .transcript { importTranscript(source) }
+            else { attachFile(source) }
+        }
+    }
 
     private var pdfEmptyState: some View {
         ContentUnavailableView {
