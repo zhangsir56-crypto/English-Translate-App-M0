@@ -100,6 +100,41 @@ final class TimelineTests: XCTestCase {
     }
 
     @MainActor
+    func testCaptionTimingRecordsPaintBeforeAnOffscreenCueEntersTheViewport() {
+        let captions = [
+            Caption(start: 0, end: 2, text: Array(repeating: "First line", count: 12).joined(separator: "\n")),
+            Caption(start: 2, end: 3, text: "Next")
+        ]
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+        let view = UITextView(frame: CGRect(x: 0, y: 0, width: 240, height: 80))
+        window.addSubview(view)
+        var position = 2.065
+        let trace = CaptionTimingTrace { position }
+        let coordinator = CaptionReader.Coordinator(CaptionReader(
+            captions: captions, active: 0, followsPlayback: true, timing: trace, onSeek: { _ in }
+        ))
+        defer { coordinator.stopTimingVisibilityCheck() }
+        coordinator.render(view)
+        coordinator.parent = CaptionReader(
+            captions: captions, active: 1, followsPlayback: true, timing: trace,
+            sampledPosition: 2.05, onSeek: { _ in }
+        )
+        coordinator.render(view)
+        view.layoutIfNeeded()
+
+        coordinator.checkTimingVisibility(nil)
+        XCTAssertEqual(trace.report, "cue\tstartMs\tsampledMs\tpaintedMs\tvisibleMs\n2\t2000\t2050\t2065\t—")
+
+        let bottom = view.contentSize.height - view.bounds.height
+        XCTAssertGreaterThan(bottom, 0)
+        view.setContentOffset(CGPoint(x: 0, y: bottom), animated: false)
+        view.layoutIfNeeded()
+        position = 2.14
+        coordinator.checkTimingVisibility(nil)
+        XCTAssertEqual(trace.report, "cue\tstartMs\tsampledMs\tpaintedMs\tvisibleMs\n2\t2000\t2050\t2065\t2140")
+    }
+
+    @MainActor
     func testCaptionHighlightAdvancesAfterSeekWhileSelectionPausesScrolling() {
         let captions = [
             Caption(start: 0.5, end: 1.5, text: "First"),

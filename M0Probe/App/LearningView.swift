@@ -23,6 +23,7 @@ struct LearningView: View {
     @State private var attachment = Attachment.pdf
     @State private var captions: [Caption] = []
     @State private var paintedCues = "—"
+    @State private var captionTimingTrace: CaptionTimingTrace?
     @State private var followsCaption = true
     @State private var confirmCloud = false
     @State private var confirmSupplement = false
@@ -144,6 +145,7 @@ struct LearningView: View {
                                 Button("复制字幕时间（诊断）") {
                                     UIPasteboard.general.string = Timeline.timingReport(captions)
                                 }
+                                captionTimingAction
                             }
                         }
                         Button(lesson.pdfPath == nil ? "关联 PDF" : "替换 PDF") { triggerPDFImport() }
@@ -173,6 +175,7 @@ struct LearningView: View {
                 }
             }
             .onChange(of: lesson.transcriptData) { _, _ in
+                captionTimingTrace = nil
                 readSavedTranscript(selectReader: false)
             }
             .onChange(of: playback.position) { _, value in
@@ -296,6 +299,17 @@ struct LearningView: View {
         }
     }
 
+    private var captionTimingAction: some View {
+        Button(captionTimingTrace == nil ? "开始记录高亮延迟（诊断）" : "复制高亮延迟并停止（诊断）") {
+            if let captionTimingTrace {
+                UIPasteboard.general.string = captionTimingTrace.report
+                self.captionTimingTrace = nil
+            } else {
+                captionTimingTrace = CaptionTimingTrace(readPosition: playback.captionTimingPosition)
+            }
+        }
+    }
+
     private var pdfEmptyState: some View {
         ContentUnavailableView {
             Label("尚未关联 PDF", systemImage: "doc.text")
@@ -385,6 +399,9 @@ struct LearningView: View {
                 ZStack(alignment: .bottom) {
                     CaptionReader(
                         captions: captions, active: active, previewing: previewPosition != nil, followsPlayback: followsCaption && !blind,
+                        timing: scenePhase == .active ? captionTimingTrace : nil,
+                        sampledPosition: playback.position,
+                        seekVersion: playback.seekVersion,
                         onManualScroll: { followsCaption = false }, onPainted: { paintedCues = $0 }, onSeek: { time in
                             followsCaption = true
                             playback.seek(to: time)

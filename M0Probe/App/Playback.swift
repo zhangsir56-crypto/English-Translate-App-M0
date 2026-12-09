@@ -13,7 +13,7 @@ final class Playback: ObservableObject {
     @Published var error: String?
     private var observer: Any?
     private var itemStatus: NSKeyValueObservation?
-    private var seekVersion = 0
+    private(set) var seekVersion = 0
     private var seeking = false
     private var notifications = Set<AnyCancellable>()
     private var remoteTargets: [(MPRemoteCommand, Any)] = []
@@ -151,6 +151,12 @@ final class Playback: ObservableObject {
             isPlaying = true
             updateNowPlaying()
         } catch { self.error = "无法启用音频播放：\(error.localizedDescription)" }
+    }
+
+    func captionTimingPosition() -> Double? {
+        let position = player.currentTime().seconds
+        guard !seeking, player.timeControlStatus == .playing, position.isFinite else { return nil }
+        return position
     }
 
     func seek(to time: Double) {

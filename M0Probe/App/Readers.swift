@@ -3,11 +3,40 @@ import UIKit
 import PDFKit
 import AVFoundation
 
+@MainActor
+final class CaptionTimingTrace {
+    struct Sample {
+        let cue: Int
+        let startMs: Int
+        let sampledMs: Int
+        let paintedMs: Int
+        var visibleMs: Int?
+    }
+
+    let readPosition: () -> Double?
+    var samples: [Sample] = []
+
+    init(readPosition: @escaping () -> Double?) {
+        self.readPosition = readPosition
+    }
+
+    var report: String {
+        let rows = samples.map { sample in
+            let visible = sample.visibleMs.map { String($0) } ?? "—"
+            return "\(sample.cue)\t\(sample.startMs)\t\(sample.sampledMs)\t\(sample.paintedMs)\t\(visible)"
+        }
+        return (["cue\tstartMs\tsampledMs\tpaintedMs\tvisibleMs"] + rows).joined(separator: "\n")
+    }
+}
+
 struct CaptionReader: UIViewRepresentable {
     let captions: [Caption]
     let active: Int?
     var previewing = false
     var followsPlayback = false
+    var timing: CaptionTimingTrace?
+    var sampledPosition: Double = 0
+    var seekVersion = 0
     var onManualScroll: (() -> Void)?
     var onQuery: ((String) -> Void)?
     var onSelection: ((String) -> Void)?
@@ -34,6 +63,10 @@ struct CaptionReader: UIViewRepresentable {
         context.coordinator.render(view)
     }
 
+    static func dismantleUIView(_ uiView: UITextView, coordinator: Coordinator) {
+        coordinator.stopTimingVisibilityCheck()
+    }
+
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: CaptionReader
         private var ranges: [NSRange] = []
@@ -44,10 +77,22 @@ struct CaptionReader: UIViewRepresentable {
         #endif
         private var wasFollowing = false
         private var lastSelection = ""
+        private var timingLink: CADisplayLink?
+        private weak var timingView: UITextView?
+        private var pendingTiming: (trace: CaptionTimingTrace, sample: Int, range: NSRange)?
+        private var lastSeekVersion: Int?
+
         init(_ parent: CaptionReader) { self.parent = parent }
 
         func render(_ view: UITextView) {
+            let canMeasure = parent.timing != nil && parent.followsPlayback && !parent.previewing
+                && view.selectedRange.length == 0 && lastSeekVersion == parent.seekVersion
+            lastSeekVersion = parent.seekVersion
+            if let pendingTiming, !canMeasure || pendingTiming.trace !== parent.timing || highlighted != parent.active {
+                stopTimingVisibilityCheck()
+            }
             if renderedCaptions != parent.captions {
+                stopTimingVisibilityCheck()
                 renderedCaptions = parent.captions
                 highlighted = nil
                 let text = NSMutableString(capacity: 0)
@@ -75,6 +120,9 @@ struct CaptionReader: UIViewRepresentable {
                     ], range: ranges[highlighted])
                 }
                 view.textStorage.endEditing()
+                if canMeasure, let previous, let highlighted, highlighted == previous + 1 {
+                    startTimingVisibilityCheck(view, cue: highlighted)
+                }
                 if let report = parent.onPainted {
                     let painted = ranges.indices.filter {
                         view.textStorage.attribute(.backgroundColor, at: ranges[$0].location, effectiveRange: nil) != nil
@@ -106,7 +154,56 @@ struct CaptionReader: UIViewRepresentable {
             wasFollowing = canFollow
         }
 
+        private func startTimingVisibilityCheck(_ view: UITextView, cue: Int) {
+            guard let trace = parent.timing, let painted = trace.readPosition(),
+                  parent.sampledPosition >= renderedCaptions[cue].start else { return }
+            let sample = CaptionTimingTrace.Sample(
+                cue: cue + 1,
+                startMs: Int((renderedCaptions[cue].start * 1_000).rounded()),
+                sampledMs: Int((parent.sampledPosition * 1_000).rounded()),
+                paintedMs: Int((painted * 1_000).rounded())
+            )
+            trace.samples.append(sample)
+            pendingTiming = (trace, trace.samples.count - 1, ranges[cue])
+            timingView = view
+            let link = CADisplayLink(target: self, selector: #selector(checkTimingVisibility(_:)))
+            timingLink = link
+            link.add(to: .main, forMode: .common)
+        }
+
+        @objc func checkTimingVisibility(_ link: CADisplayLink?) {
+            guard let pendingTiming, let view = timingView, view.window != nil,
+                  let position = pendingTiming.trace.readPosition(),
+                  view.selectedRange.length == 0 else {
+                stopTimingVisibilityCheck()
+                return
+            }
+            let visibleMs = Int((position * 1_000).rounded())
+            let paintedMs = pendingTiming.trace.samples[pendingTiming.sample].paintedMs
+            guard (0...1_000).contains(visibleMs - paintedMs),
+                  let start = view.position(from: view.beginningOfDocument, offset: pendingTiming.range.location),
+                  let end = view.position(from: start, offset: pendingTiming.range.length),
+                  let line = view.textRange(from: start, to: end) else {
+                stopTimingVisibilityCheck()
+                return
+            }
+            let rect = view.convert(view.firstRect(for: line), from: view.textInputView ?? view)
+            let visible = view.bounds.intersection(rect)
+            if !visible.isNull, visible.height >= 1, visible.width >= 1 {
+                pendingTiming.trace.samples[pendingTiming.sample].visibleMs = visibleMs
+                stopTimingVisibilityCheck()
+            }
+        }
+
+        func stopTimingVisibilityCheck() {
+            timingLink?.invalidate()
+            timingLink = nil
+            timingView = nil
+            pendingTiming = nil
+        }
+
         func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+            stopTimingVisibilityCheck()
             parent.onManualScroll?()
         }
         func textViewDidChangeSelection(_ textView: UITextView) {
