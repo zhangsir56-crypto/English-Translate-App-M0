@@ -34,6 +34,12 @@ final class TimelineTests: XCTestCase {
         XCTAssertThrowsError(try SavedTranscript.decode(data, fingerprint: "abc", duration: 5))
     }
 
+    func testTimingReportPreservesStoredMillisecondsAndCueOrder() throws {
+        let data = Data(#"{"mediaSHA256":"abc","captions":[{"text":"First.\nNext line.","startMs":1001,"endMs":2000,"translation":"第一句。"},{"text":"Definitely.","startMs":691997,"endMs":692999,"translation":"当然。"}]}"#.utf8)
+        let captions = try SavedTranscript.decode(data, fingerprint: "abc", duration: 720)
+        XCTAssertEqual(Timeline.timingReport(captions), "cue\tstartMs\ttext\n1\t1001\tFirst. Next line.\n2\t691997\tDefinitely.")
+    }
+
     func testBilingualRowsShareOneTimeline() throws {
         let full = Data(#"{"mediaSHA256":"abc","captions":[{"text":"First.","translation":"第一句。","startMs":0,"endMs":1500},{"text":"Next.","translation":"下一句。","startMs":1500,"endMs":3000}]}"#.utf8)
         let captions = try SavedTranscript.decode(full, fingerprint: "abc", duration: 4)

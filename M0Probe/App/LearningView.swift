@@ -139,6 +139,12 @@ struct LearningView: View {
                                 attachment = .transcript
                                 importing = true
                             }
+                            // shortcut: M2 TestFlight timing check, remove after device timing verification.
+                            if !captions.isEmpty {
+                                Button("复制字幕时间（诊断）") {
+                                    UIPasteboard.general.string = Timeline.timingReport(captions)
+                                }
+                            }
                         }
                         Button(lesson.pdfPath == nil ? "关联 PDF" : "替换 PDF") { triggerPDFImport() }
                     }

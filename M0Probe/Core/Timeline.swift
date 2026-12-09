@@ -74,6 +74,15 @@ enum Timeline {
         return captions.lastIndex { $0.start <= time } ?? captions.startIndex
     }
 
+    static func timingReport(_ captions: [Caption]) -> String {
+        let rows = captions.enumerated().map { index, caption in
+            let startMs = Int((caption.start * 1_000).rounded())
+            let text = caption.text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            return "\(index + 1)\t\(startMs)\t\(text)"
+        }
+        return (["cue\tstartMs\ttext"] + rows).joined(separator: "\n")
+    }
+
     static func clamped(_ time: Double, duration: Double) -> Double {
         guard time.isFinite, duration.isFinite, duration > 0 else { return 0 }
         return min(max(time, 0), duration)
