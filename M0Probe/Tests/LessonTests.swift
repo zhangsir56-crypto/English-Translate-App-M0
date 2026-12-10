@@ -8,6 +8,89 @@ import CryptoKit
 
 final class LessonTests: XCTestCase {
     @MainActor
+    func testManualTranscriptionRetryChoosesOneProviderAndRecoversOriginalTask() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let configuration = ModelConfiguration(url: folder.appendingPathComponent("retry.store"))
+        try FileManager.default.createDirectory(at: LessonFiles.directory, withIntermediateDirectories: true)
+        let file = LessonFiles.url(UUID().uuidString + ".mp3")
+        try Data("offline audio fixture".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+
+        let fingerprint = try LessonFiles.fingerprint(file)
+        let taskID = String(repeating: "a", count: 32)
+        let path = "/v1/tasks/\(taskID)"
+        let fakeToken = String(repeating: "x", count: 43)
+        let interrupted = Data(#"{"state":"interrupted","retry":{"number":0,"durationMs":7000,"azureUsedMs":19000,"azureQuotaMs":25000,"youdaoEnabled":true}}"#.utf8)
+        var status = interrupted
+        var queriedPaths: [String] = []
+        let uploads = RetryUploads()
+
+        func makeClient() -> CloudTranscription {
+            CloudTranscription(uploads: uploads, requestData: { request in
+                let url = try XCTUnwrap(request.url)
+                queriedPaths.append(url.path)
+                XCTAssertEqual(request.httpMethod, "GET")
+                XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer " + fakeToken)
+                let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+                return (status, response)
+            }, readCredential: { fakeToken })
+        }
+
+        do {
+            let store = try ModelContainer(for: Lesson.self, configurations: configuration)
+            let lesson = Lesson(title: "Retry fixture")
+            lesson.mediaPath = file.lastPathComponent
+            lesson.mediaFingerprint = fingerprint
+            lesson.duration = 7
+            lesson.cloudMediaSHA256 = fingerprint
+            lesson.cloudTaskID = taskID
+            lesson.cloudBilingual = true
+            store.mainContext.insert(lesson)
+            try store.mainContext.save()
+            let client = makeClient()
+
+            await client.refresh(lesson, in: store.mainContext)
+            let offer = try XCTUnwrap(client.retryOffers[lesson.id])
+            XCTAssertEqual((offer.durationMs), 7000)
+            XCTAssertEqual(offer.azureUsedMs, 19000)
+            XCTAssertEqual(offer.azureQuotaMs, 25000)
+            XCTAssertTrue(offer.youdaoEnabled)
+            XCTAssertTrue(uploads.requests.isEmpty)
+
+            try client.restart(lesson, in: store.mainContext, offer: offer, provider: .azure)
+            XCTAssertThrowsError(try client.restart(lesson, in: store.mainContext, offer: offer, provider: .youdao))
+            XCTAssertEqual(uploads.requests.count, 1)
+            uploads.responseStatus = 409
+            await client.refresh(lesson, in: store.mainContext)
+            XCTAssertEqual(client.messages[lesson.id], "本月转写额度不足。")
+
+            let rejected = try XCTUnwrap(client.retryOffers[lesson.id])
+            try client.restart(lesson, in: store.mainContext, offer: rejected, provider: .youdao)
+            XCTAssertEqual(uploads.requests.map { $0.url?.path }, [path + "/retry", path + "/retry"])
+            XCTAssertEqual(uploads.requests.map { $0.value(forHTTPHeaderField: "X-Retry-Provider") }, ["azure", "youdao"])
+            for request in uploads.requests {
+                XCTAssertEqual(request.httpMethod, "POST")
+                XCTAssertEqual(request.value(forHTTPHeaderField: "X-Retry-Number"), "0")
+                XCTAssertEqual(request.value(forHTTPHeaderField: "X-Media-SHA256"), fingerprint)
+                XCTAssertEqual(request.value(forHTTPHeaderField: "X-Subtitle-Language"), "en-zh")
+            }
+        }
+
+        status = Data(#"{"state":"polling","provider":"youdao"}"#.utf8)
+        let store = try ModelContainer(for: Lesson.self, configurations: configuration)
+        let reopened = try XCTUnwrap(store.mainContext.fetch(FetchDescriptor<Lesson>()).first)
+        let client = makeClient()
+        await client.refresh(reopened, in: store.mainContext)
+        XCTAssertEqual(client.messages[reopened.id], "有道整集转写中")
+        XCTAssertNil(client.retryOffers[reopened.id])
+        XCTAssertEqual(reopened.cloudTaskID, taskID)
+        XCTAssertEqual(queriedPaths, [path, path, path])
+        XCTAssertEqual(uploads.requests.count, 2)
+    }
+
+    @MainActor
     func testCourseSurvivesReopeningStoreWithProgressAndPDFPage() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -173,5 +256,20 @@ final class LessonTests: XCTestCase {
             XCTAssertEqual(reportedPages.last, target + 1)
         }
     }
+}
+
+@MainActor
+private final class RetryUploads: TranscriptionUploading {
+    var requests: [URLRequest] = []
+    var responseStatus: Int?
+
+    func enqueue(_ request: URLRequest, file: URL, fingerprint: String) {
+        requests.append(request)
+        responseStatus = nil
+    }
+
+    func contains(_ fingerprint: String) async -> Bool { false }
+    func rejection(_ fingerprint: String) -> Int? { responseStatus }
+    func clearRejection(_ fingerprint: String) { responseStatus = nil }
 }
 #endif

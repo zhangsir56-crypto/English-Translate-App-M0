@@ -12,6 +12,10 @@ class IncompleteRecognition(RuntimeError):
     """The task has not produced a complete, deliverable result."""
 
 
+class ConfirmedInterruption(IncompleteRecognition):
+    """Azure canceled the original session with a connection failure."""
+
+
 def recognize_pcm(audio, stream, recognizer):
     """Read the entire prepared WAV and require normal Azure EOF and session stop."""
     if (audio.getnchannels(), audio.getsampwidth(), audio.getframerate(), audio.getcomptype()) != (1, 2, 16000, "NONE"):
@@ -69,6 +73,8 @@ def recognize_pcm(audio, stream, recognizer):
             sent += count
             activity.wait(count / 16000)
         with lock:
+            if canceled == ("Error", "ConnectionFailure"):
+                raise ConfirmedInterruption("Azure canceled before input EOF")
             if sent != frames or stopped or canceled is not None or malformed:
                 raise IncompleteRecognition("Recognition ended before input EOF")
             activity.clear()
@@ -77,6 +83,8 @@ def recognize_pcm(audio, stream, recognizer):
         deadline = monotonic() + 20
         while True:
             with lock:
+                if canceled == ("Error", "ConnectionFailure"):
+                    raise ConfirmedInterruption("Azure canceled before completing the result")
                 if malformed or (canceled is not None and canceled != ("EndOfStream", "NoError")):
                     raise IncompleteRecognition("Azure did not end normally")
                 if stopped and canceled == ("EndOfStream", "NoError"):

@@ -1,10 +1,12 @@
-"""Loopback HTTP entry point for M2 Azure transcription tasks."""
+"""Loopback HTTP entry point for M2 transcription tasks."""
 import argparse
 import hashlib
+import http.client
 import json
 import logging
 import os
 import re
+import time
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
@@ -15,13 +17,14 @@ from threading import Event, Thread
 
 from apns import APNsProvider
 from azure_audio import prepare_azure_audio
-from azure_recognition import recognize_azure_file
+from azure_recognition import ConfirmedInterruption, recognize_azure_file
 from azure_translation import TranslationError, request_azure_batch, translate_english
 from transcript_result import MAXIMUM_BYTES
-from transcription_jobs import QuotaExceeded, TranscriptionJobs
+from transcription_jobs import QuotaExceeded, RetryUnavailable, TranscriptionJobs, read_translation_meter
+from youdao_recognition import POLL_SECONDS, YoudaoRecognition
 
 
-TASK_PATH = re.compile(r"/v1/tasks/([0-9a-f]{32})(/result|/receipt)?")
+TASK_PATH = re.compile(r"/v1/tasks/([0-9a-f]{32})(/result|/receipt|/retry)?")
 MEDIA_TASK_PATH = re.compile(r"/v1/tasks/by-media/([0-9a-f]{64})")
 MEDIA_TYPES = {"audio/mpeg": ".mp3", "video/mp4": ".mp4", "audio/mp4": ".mp4"}
 MEDIA_MAX_BYTES = 15_000_000
@@ -29,31 +32,66 @@ MEDIA_MAX_DURATION_MS = 15 * 60_000
 
 
 class TranscriptionServer(ThreadingHTTPServer):
-    def __init__(self, port, jobs, quota_ms=None, *, translate=None):
+    def __init__(self, port, jobs, quota_ms=None, *, translate=None, youdao=None, youdao_quota_ms=None):
         self.jobs = jobs
         self.quota_ms = quota_ms
         self.translate = translate
+        self.youdao = youdao
+        self.youdao_quota_ms = youdao_quota_ms if youdao is not None else None
         super().__init__(("127.0.0.1", port), TranscriptionHandler)
 
     def process_one(self, recognize):
-        task = self.jobs.claim(with_audio=True)
+        task = self.jobs.claim(with_audio=True, allow_youdao=self.youdao_quota_ms is not None)
         if task is None:
             return False
         task_id = task["id"]
+        retry_no = task["retry_no"]
         try:
-            with BytesIO(task["wav"]) as wav:
-                result = recognize(wav, task["fingerprint"], task["media_duration_ms"])
+            if task["provider"] == "youdao":
+                result = self.youdao_result(task)
+                if result is None:
+                    return True
+            else:
+                with BytesIO(task["wav"]) as wav:
+                    result = recognize(wav, task["fingerprint"], task["media_duration_ms"])
             if task["bilingual"] and self.translate is not None:
-                self.jobs.finish(task_id, result, pending_translation=True)
+                self.jobs.finish(task_id, result, pending_translation=True, retry_no=retry_no)
                 try:
                     result = self.translate(result, task["fingerprint"], task["media_duration_ms"])
                 except Exception as exc:
                     logging.warning("Task %s is retaining English (%s)", task_id, type(exc).__name__)
-            self.jobs.finish(task_id, result)
+            self.jobs.finish(task_id, result, retry_no=retry_no)
+        except ConfirmedInterruption:
+            self.jobs.mark_interrupted(task_id, retry_no)
         except Exception as exc:
-            self.jobs.mark_unknown(task_id)
-            logging.error("Azure task %s requires review (%s)", task_id, type(exc).__name__)
+            self.jobs.mark_unknown(task_id, retry_no)
+            logging.error("Transcription task %s requires review (%s)", task_id, type(exc).__name__)
         return True
+
+    def youdao_result(self, task):
+        task_id, retry_no = task["id"], task["retry_no"]
+        def poll_after():
+            return int(time.time()) + POLL_SECONDS
+        if task["remote_id"] is None:
+            try:
+                self.youdao.submit(task["wav"], lambda remote_id: self.jobs.remember_youdao_task(
+                    task_id, retry_no, remote_id, poll_after(),
+                ))
+            except Exception:
+                if not self.jobs.defer_youdao_poll(task_id, retry_no, poll_after()):
+                    raise
+                # Upload or merge may have reached Youdao. Query the known ID after the interruption.
+                logging.warning("Youdao submission review for task %s with a saved provider ID", task_id)
+            else:
+                self.jobs.defer_youdao_poll(task_id, retry_no, poll_after())
+            return None
+        try:
+            result = self.youdao.poll(task["remote_id"], task["fingerprint"], task["media_duration_ms"])
+        except (OSError, http.client.HTTPException):
+            result = None
+        if result is None:
+            self.jobs.defer_youdao_poll(task_id, retry_no, poll_after())
+        return result
 
     def run_worker(self, stop, recognize):
         while not stop.is_set():
@@ -141,9 +179,16 @@ class TranscriptionHandler(BaseHTTPRequestHandler):
             raise ValueError("Invalid fingerprint")
         return fingerprint
 
-    def upload(self, owner):
-        quota_ms = self.server.quota_ms
-        if quota_ms is None:
+    def upload(self, owner, retry_task=None):
+        provider, previous = "azure", None
+        if retry_task is not None:
+            provider = self.headers.get("X-Retry-Provider", "")
+            number = self.headers.get("X-Retry-Number", "")
+            if provider not in ("azure", "youdao") or not re.fullmatch(r"[0-9]{1,9}", number):
+                raise ValueError("Invalid retry selection")
+            previous = int(number)
+        quota_ms = self.server.youdao_quota_ms if provider == "youdao" else self.server.quota_ms
+        if retry_task is None and quota_ms is None:
             return self.json_response(503, error="upload_unavailable")
         size = self.content_length()
         if not 0 < size <= MEDIA_MAX_BYTES:
@@ -171,15 +216,24 @@ class TranscriptionHandler(BaseHTTPRequestHandler):
                     if self.owner() != owner:
                         raise LookupError("Device credential changed")
                     duration_ms = max(prepared.duration_ms, prepared.pcm_duration_ms)
-                    task_id = self.server.jobs.reserve(
-                        owner, fingerprint, duration_ms, quota_ms,
-                        audio=(prepared.duration_ms, prepared.path.read_bytes()),
-                        bilingual=(language == "en-zh"),
-                    )
+                    audio = (prepared.duration_ms, prepared.path.read_bytes())
+                    if retry_task is None:
+                        task_id = self.server.jobs.reserve(
+                            owner, fingerprint, duration_ms, quota_ms, audio=audio, bilingual=(language == "en-zh"),
+                        )
+                    else:
+                        try:
+                            task_id = self.server.jobs.reserve_retry(
+                                owner, retry_task, fingerprint, previous, provider, quota_ms, duration_ms, audio,
+                            )
+                        except LookupError:
+                            return self.json_response(404, error="not_found")
         except LookupError:
             return self.json_response(401, error="invalid_device")
         except QuotaExceeded:
             return self.json_response(409, error="speech_quota_exceeded")
+        except RetryUnavailable:
+            return self.json_response(412, error="retry_unavailable")
         except SubprocessError:
             return self.json_response(422, error="invalid_media")
         except TimeoutError:
@@ -249,13 +303,19 @@ class TranscriptionHandler(BaseHTTPRequestHandler):
                 return self.json_response(404, error="media_task_not_found")
             return self.json_response(200, taskId=task_id)
         task_id, action = route.groups()
-        if method == "GET" and action in (None, "/result"):
+        if method == "POST" and action == "/retry":
+            return self.upload(owner, retry_task=task_id)
+        if method == "GET" and action is None:
+            try:
+                status = jobs.status(owner, task_id, self.server.quota_ms, self.server.youdao_quota_ms)
+            except LookupError:
+                return self.json_response(404, error="not_found")
+            return self.json_response(200, **status)
+        if method == "GET" and action == "/result":
             try:
                 task = jobs.read(owner, task_id)
             except LookupError:
                 return self.json_response(404, error="not_found")
-            if action is None:
-                return self.json_response(200, state=task["state"])
             if task["state"] == "ready":
                 return self.write_response(200, task["result"], digest=task["digest"])
             status = 410 if task["state"] in ("expired", "delivered") else 409
@@ -286,9 +346,13 @@ if __name__ == "__main__":
     parser.add_argument("--db", required=True)
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--quota-ms", type=int, help="Enable Azure uploads within this monthly Speech allowance.")
+    parser.add_argument("--youdao-quota-ms", type=int, help="Enable Youdao retries within a monthly audio allowance.")
     parser.add_argument("--translation-quota-chars", type=int, help="Enable Translator within this monthly allowance.")
-    parser.add_argument("command", choices=["serve", "bind-code"])
+    parser.add_argument("command", choices=["serve", "bind-code", "translation-meter"])
     args = parser.parse_args()
+    if args.command == "translation-meter":
+        print(json.dumps(read_translation_meter(args.db)))
+        raise SystemExit(0)
     jobs = TranscriptionJobs(args.db)
     if args.command == "bind-code":
         print(jobs.issue_binding())
@@ -302,6 +366,13 @@ if __name__ == "__main__":
             import azure.cognitiveservices.speech as speech
             config = speech.SpeechConfig(subscription=key, region=region)
             recognize = partial(recognize_azure_file, speech_config=config)
+        youdao = None
+        if args.youdao_quota_ms is not None:
+            app_id = os.environ.get("YOUDAO_ASR_APP_ID")
+            secret = os.environ.get("YOUDAO_ASR_SECRET")
+            if args.quota_ms is None or args.youdao_quota_ms < 0 or not app_id or not secret:
+                parser.error("Youdao retries require Azure enabled, a nonnegative allowance and server credentials.")
+            youdao = YoudaoRecognition(app_id, secret)
         translate = None
         if args.translation_quota_chars is not None:
             key = os.environ.get("AZURE_TRANSLATOR_KEY")
@@ -310,7 +381,9 @@ if __name__ == "__main__":
                 parser.error("Translation requires a nonnegative allowance and server-side Translator credentials.")
             translate = partial(
                 translate_english,
-                request_batch=partial(request_azure_batch, key=key, region=region),
+                request_batch=partial(
+                    request_azure_batch, key=key, region=region, record_usage=jobs.record_translation_usage,
+                ),
                 reserve_characters=partial(jobs.reserve_translation, quota=args.translation_quota_chars),
             )
         push = None
@@ -322,7 +395,8 @@ if __name__ == "__main__":
                 )
             except (ImportError, OSError, TypeError, ValueError):
                 parser.error("APNs requires an installed HTTP/2 client, a signing key, IDs and an environment.")
-        with TranscriptionServer(args.port, jobs, args.quota_ms, translate=translate) as server:
+        with TranscriptionServer(args.port, jobs, args.quota_ms, translate=translate,
+                                 youdao=youdao, youdao_quota_ms=args.youdao_quota_ms) as server:
             stop = Event()
             if recognize is not None:
                 jobs.recover_running()

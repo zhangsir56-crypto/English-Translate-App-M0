@@ -26,6 +26,7 @@ struct LearningView: View {
     @State private var captionTimingTrace: CaptionTimingTrace?
     @State private var followsCaption = true
     @State private var confirmCloud = false
+    @State private var retryForConfirmation: CloudTranscription.RetryOffer?
     @State private var confirmSupplement = false
     @State private var pendingCloudAction: CloudAction?
     @State private var showBinding = false
@@ -35,6 +36,7 @@ struct LearningView: View {
 
     private enum CloudAction {
         case upload(bilingual: Bool)
+        case restart(CloudTranscription.RetryOffer, CloudTranscription.RetryProvider)
         case supplement
     }
 
@@ -54,8 +56,16 @@ struct LearningView: View {
 
     var body: some View {
         configuredContent
-            .confirmationDialog("请选择字幕语言", isPresented: $confirmCloud, titleVisibility: .visible) {
-                if supportsCloudDuration {
+            .confirmationDialog(retryForConfirmation == nil ? "请选择字幕语言" : "选择重转方式",
+                                isPresented: $confirmCloud, titleVisibility: .visible) {
+                if let offer = retryForConfirmation {
+                    if offer.azureQuotaMs != nil {
+                        Button("用 Azure 从头重转") { Task { await runCloud(.restart(offer, .azure)) } }
+                    }
+                    if offer.youdaoEnabled {
+                        Button("用有道整集重转") { Task { await runCloud(.restart(offer, .youdao)) } }
+                    }
+                } else if supportsCloudDuration {
                     if lesson.cloudMediaSHA256 != nil {
                         Button("继续上传") { Task { await runCloud(.upload(bilingual: lesson.cloudBilingual == true)) } }
                     } else {
@@ -65,7 +75,9 @@ struct LearningView: View {
                 }
                 Button("取消", role: .cancel) {}
             } message: {
-                if supportsCloudDuration {
+                if let offer = retryForConfirmation {
+                    Text(retrySummary(offer))
+                } else if supportsCloudDuration {
                     Text("音频将上传到学习后端，由 Azure Speech 处理。预计用量 \(LessonProgressSlider.clockTime(ceil(lesson.duration)))。选择双语时，整集英文字幕还会发给 Azure Translator。可允许通知，在锁屏时收到完成提醒。")
                 } else {
                     Text("直接云转写限 15 分钟。超长音频仍可在本地播放。")
@@ -129,6 +141,13 @@ struct LearningView: View {
                             if lesson.transcriptData == nil &&
                                 (lesson.cloudMediaSHA256 == nil || cloud.retryable.contains(lesson.id)) {
                                 Button(lesson.cloudMediaSHA256 == nil ? "上传并转写…" : "继续上传…") {
+                                    retryForConfirmation = nil
+                                    confirmCloud = true
+                                }.disabled(cloudBusy)
+                            }
+                            if lesson.transcriptData == nil, let offer = cloud.retryOffers[lesson.id] {
+                                Button("选择重转方式…") {
+                                    retryForConfirmation = offer
                                     confirmCloud = true
                                 }.disabled(cloudBusy)
                             }
@@ -539,6 +558,18 @@ struct LearningView: View {
         lesson.duration.isFinite && lesson.duration > 0 && lesson.duration <= 900
     }
 
+    private func retrySummary(_ offer: CloudTranscription.RetryOffer) -> String {
+        let duration = LessonProgressSlider.clockTime(ceil(Double(offer.durationMs) / 1000))
+        var summary = "将从 0:00 重送整段音频，预计新增转写用量 \(duration)。"
+        if let quota = offer.azureQuotaMs {
+            let used = LessonProgressSlider.clockTime(ceil(Double(offer.azureUsedMs) / 1000))
+            let allowance = LessonProgressSlider.clockTime(Double(quota) / 1000)
+            summary += "本后端本月已预留 Azure \(used) / \(allowance)。"
+        }
+        if offer.youdaoEnabled { summary += "选择有道时按账户计费。" }
+        return summary
+    }
+
     @MainActor
     private func runCloud(_ action: CloudAction, code: String? = nil) async {
         guard !cloudBusy else { return }
@@ -555,6 +586,8 @@ struct LearningView: View {
             case .upload(let bilingual):
                 await TranscriptionNotifications.shared.refreshRegistration(askPermission: true)
                 try cloud.start(lesson, in: context, bilingual: bilingual)
+            case .restart(let offer, let provider):
+                try cloud.restart(lesson, in: context, offer: offer, provider: provider)
             case .supplement: try await cloud.supplement(lesson, in: context)
             }
         } catch { self.error = error.localizedDescription }

@@ -20,6 +20,42 @@ final class CloudTranscription {
 
     private(set) var messages: [UUID: String] = [:]
     private(set) var retryable: Set<UUID> = []
+    private(set) var retryOffers: [UUID: RetryOffer] = [:]
+    private let uploads: any TranscriptionUploading
+    private let requestData: (URLRequest) async throws -> (Data, URLResponse)
+    private let readCredential: (() throws -> String?)?
+
+    private convenience init() {
+        self.init(uploads: TranscriptionUpload.shared, requestData: { try await CloudTranscription.foreground.data(for: $0) })
+    }
+
+    init(
+        uploads: any TranscriptionUploading,
+        requestData: @escaping (URLRequest) async throws -> (Data, URLResponse),
+        readCredential: (() throws -> String?)? = nil
+    ) {
+        self.uploads = uploads
+        self.requestData = requestData
+        self.readCredential = readCredential
+    }
+
+    enum RetryProvider: String, Decodable {
+        case azure, youdao
+    }
+
+    struct RetryOffer: Decodable, Equatable {
+        let number: Int
+        let durationMs: Int
+        let azureUsedMs: Int
+        let azureQuotaMs: Int?
+        let youdaoEnabled: Bool
+    }
+
+    private struct TaskStatus: Decodable {
+        let state: String
+        let provider: RetryProvider?
+        let retry: RetryOffer?
+    }
 
     enum Failure: LocalizedError {
         case bindingNeeded, keychain, invalidReply, oversized, mediaChanged, unavailable, translationQuota, http(Int)
@@ -35,12 +71,14 @@ final class CloudTranscription {
             case .translationQuota: return "本月中文翻译额度不足。"
             case .http(401): return "设备凭据或绑定码已失效。"
             case .http(409): return "转写额度不足或任务状态已经变化。"
+            case .http(412): return "重转选项已变化，请查看当前任务。"
             case .http(let status): return "服务器请求失败（HTTP \(status)）。"
             }
         }
     }
 
     func credential() throws -> String? {
+        if let readCredential { return try readCredential() }
         var query = Self.keychainQuery
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -79,14 +117,32 @@ final class CloudTranscription {
     }
 
     func start(_ lesson: Lesson, in context: ModelContext, bilingual: Bool) throws {
+        let continuing = lesson.cloudMediaSHA256 == lesson.mediaFingerprint && retryable.contains(lesson.id)
+        guard lesson.transcriptData == nil, lesson.cloudTaskID == nil,
+              lesson.cloudMediaSHA256 == nil || continuing else { throw Failure.unavailable }
+        try enqueueUpload(lesson, in: context, wantsChinese: continuing ? lesson.cloudBilingual == true : bilingual)
+    }
+
+    func restart(_ lesson: Lesson, in context: ModelContext, offer: RetryOffer, provider: RetryProvider) throws {
+        guard let currentOffer = retryOffers[lesson.id],
+              currentOffer.number == offer.number, lesson.transcriptData == nil,
+              let taskID = lesson.cloudTaskID, Self.isHex(taskID, digits: 32),
+              lesson.cloudMediaSHA256 == lesson.mediaFingerprint,
+              provider == .youdao ? currentOffer.youdaoEnabled : currentOffer.azureQuotaMs != nil
+        else { throw Failure.unavailable }
+        try enqueueUpload(lesson, in: context, wantsChinese: lesson.cloudBilingual == true,
+                          retry: (taskID, offer.number, provider))
+    }
+
+    private func enqueueUpload(
+        _ lesson: Lesson, in context: ModelContext, wantsChinese: Bool,
+        retry: (taskID: String, number: Int, provider: RetryProvider)? = nil
+    ) throws {
         guard let token = try credential() else { throw Failure.bindingNeeded }
         guard let path = lesson.mediaPath, let fingerprint = lesson.mediaFingerprint,
               Self.isHex(fingerprint, digits: 64), lesson.modelContext != nil, !lesson.isDeleted else {
             throw Failure.mediaChanged
         }
-        let continuing = lesson.cloudMediaSHA256 == fingerprint && retryable.contains(lesson.id)
-        guard lesson.transcriptData == nil, lesson.cloudTaskID == nil,
-              lesson.cloudMediaSHA256 == nil || continuing else { throw Failure.unavailable }
         let file = LessonFiles.url(path)
         guard lesson.duration.isFinite, lesson.duration > 0, lesson.duration <= 900,
               let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize,
@@ -99,17 +155,22 @@ final class CloudTranscription {
         }
 
         let lessonID = lesson.id
-        var request = Self.request("/v1/tasks", method: "POST", token: token)
+        let requestPath = retry.map { "/v1/tasks/\($0.taskID)/retry" } ?? "/v1/tasks"
+        var request = Self.request(requestPath, method: "POST", token: token)
+        if let retry {
+            request.setValue(retry.provider.rawValue, forHTTPHeaderField: "X-Retry-Provider")
+            request.setValue(String(retry.number), forHTTPHeaderField: "X-Retry-Number")
+        }
         request.setValue(type, forHTTPHeaderField: "Content-Type")
         request.setValue(fingerprint, forHTTPHeaderField: "X-Media-SHA256")
-        let wantsChinese = continuing ? lesson.cloudBilingual == true : bilingual
         if wantsChinese { request.setValue("en-zh", forHTTPHeaderField: "X-Subtitle-Language") }
         lesson.cloudMediaSHA256 = fingerprint
         lesson.cloudBilingual = wantsChinese
         try save(context)
         retryable.remove(lessonID)
-        messages[lessonID] = "等待系统上传"
-        TranscriptionUpload.shared.enqueue(request, file: file, fingerprint: fingerprint)
+        retryOffers.removeValue(forKey: lessonID)
+        messages[lessonID] = retry == nil ? "等待系统上传" : "等待系统上传整段音频"
+        uploads.enqueue(request, file: file, fingerprint: fingerprint)
     }
 
     func supplement(_ lesson: Lesson, in context: ModelContext) async throws {
@@ -174,14 +235,14 @@ final class CloudTranscription {
                     guard try JSONDecoder().decode(MissingTask.self, from: data).error == "media_task_not_found" else {
                         throw Failure.invalidReply
                     }
-                    let active = await TranscriptionUpload.shared.contains(fingerprint)
+                    let active = await uploads.contains(fingerprint)
                     try ensureCurrent(lesson, fingerprint: fingerprint)
                     if active {
                         retryable.remove(lessonID)
                         messages[lessonID] = "正在等待上传完成"
                     } else {
                         retryable.insert(lessonID)
-                        if let status = TranscriptionUpload.shared.rejection(fingerprint) {
+                        if let status = uploads.rejection(fingerprint) {
                             messages[lessonID] = "上传未接收。\(Failure.http(status).localizedDescription)"
                         } else {
                             messages[lessonID] = "待核对：还没有找到云端任务，可手动继续上传。"
@@ -199,12 +260,32 @@ final class CloudTranscription {
             let path = "/v1/tasks/\(taskID)"
 
             if lesson.cloudReceiptSHA256 == nil {
-                struct State: Decodable { let state: String }
                 let (data, _) = try await send(path, expected: 200, token: token)
                 try ensureCurrent(lesson, fingerprint: fingerprint)
-                switch try JSONDecoder().decode(State.self, from: data).state {
+                let status = try JSONDecoder().decode(TaskStatus.self, from: data)
+                if status.state != "interrupted" { retryOffers.removeValue(forKey: lessonID) }
+                switch status.state {
                 case "queued": messages[lessonID] = "云端排队中"; return
-                case "running": messages[lessonID] = "Azure 英文转写中"; return
+                case "running", "polling":
+                    messages[lessonID] = status.provider == .youdao ? "有道整集转写中" : "Azure 英文转写中"
+                    return
+                case "interrupted":
+                    let uploading = await uploads.contains(fingerprint)
+                    try ensureCurrent(lesson, fingerprint: fingerprint)
+                    if uploading {
+                        messages[lessonID] = "正在上传整段音频"
+                        return
+                    }
+                    guard let offer = status.retry, offer.number >= 0, offer.durationMs > 0,
+                          offer.azureUsedMs >= 0, lesson.transcriptData == nil else { throw Failure.invalidReply }
+                    retryOffers[lessonID] = offer
+                    if let rejection = uploads.rejection(fingerprint) {
+                        messages[lessonID] = rejection == 409 ? "本月转写额度不足。" :
+                            "重转上传未接收。\(Failure.http(rejection).localizedDescription)"
+                    } else {
+                        messages[lessonID] = "Azure 转写已中断。可选择重转方式。"
+                    }
+                    return
                 case "unknown": messages[lessonID] = "待核对：服务端未确认完整结果。"; return
                 case "quota_review": messages[lessonID] = "任务需要复核转写额度。"; return
                 case "delivered", "expired":
@@ -242,7 +323,7 @@ final class CloudTranscription {
                 lesson.cloudMediaSHA256 = nil
                 lesson.cloudBilingual = nil
                 try save(context)
-                TranscriptionUpload.shared.clearRejection(fingerprint)
+                uploads.clearRejection(fingerprint)
                 if hasChinese {
                     messages[lessonID] = "双语字幕已保存"
                 } else if wantedChinese {
@@ -256,6 +337,7 @@ final class CloudTranscription {
         } catch {
             guard !Task.isCancelled, lesson.modelContext != nil, !lesson.isDeleted else { return }
             if lesson.cloudTaskID == nil { retryable.remove(lessonID) }
+            retryOffers.removeValue(forKey: lessonID)
             messages[lessonID] = "待核对：\(error.localizedDescription)"
         }
     }
@@ -312,7 +394,7 @@ final class CloudTranscription {
     private func send(
         _ request: URLRequest, expected: Int, allowMissing: Bool = false
     ) async throws -> (Data, HTTPURLResponse) {
-        let (data, response) = try await Self.foreground.data(for: request)
+        let (data, response) = try await requestData(request)
         guard let response = response as? HTTPURLResponse else { throw Failure.invalidReply }
         guard response.statusCode == expected || (allowMissing && response.statusCode == 404) else {
             throw Failure.http(response.statusCode)
@@ -322,7 +404,15 @@ final class CloudTranscription {
 }
 
 @MainActor
-final class TranscriptionUpload: NSObject, URLSessionTaskDelegate {
+protocol TranscriptionUploading {
+    func enqueue(_ request: URLRequest, file: URL, fingerprint: String)
+    func contains(_ fingerprint: String) async -> Bool
+    func rejection(_ fingerprint: String) -> Int?
+    func clearRejection(_ fingerprint: String)
+}
+
+@MainActor
+final class TranscriptionUpload: NSObject, URLSessionTaskDelegate, TranscriptionUploading {
     static let shared = TranscriptionUpload()
     static let identifier = "com.irvinbrooks.englishtranslate.transcription-upload"
     private var backgroundCompletion: (() -> Void)?
@@ -365,7 +455,7 @@ final class TranscriptionUpload: NSObject, URLSessionTaskDelegate {
 
     nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard error == nil, let response = task.response as? HTTPURLResponse,
-              [400, 401, 409, 413, 415, 422].contains(response.statusCode),
+              [400, 401, 404, 409, 412, 413, 415, 422, 503].contains(response.statusCode),
               let fingerprint = task.taskDescription ?? task.originalRequest?.value(forHTTPHeaderField: "X-Media-SHA256")
         else { return }
         UserDefaults.standard.set(response.statusCode, forKey: "transcription.failed." + fingerprint)

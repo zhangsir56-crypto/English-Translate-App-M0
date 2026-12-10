@@ -1,11 +1,13 @@
 """Persistent state and quota reservation for the M2 Azure English path."""
 import hashlib
+import logging
 import re
 import secrets
 import sqlite3
 import time
 from contextlib import closing, contextmanager
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from uuid import uuid4
 
 from transcript_result import MAXIMUM_BYTES, validate_saved_transcript
@@ -13,9 +15,32 @@ from transcript_result import MAXIMUM_BYTES, validate_saved_transcript
 
 CHINA = timezone(timedelta(hours=8))
 RETENTION_SECONDS = 7 * 24 * 60 * 60
+F0_MONTHLY_CHARACTERS = 2_000_000
+
+
+def read_translation_meter(path, now=None):
+    """Report this backend's observed usage on its existing China-time month boundary."""
+    now = int(time.time()) if now is None else now
+    month = datetime.fromtimestamp(now, CHINA).strftime("%Y-%m")
+    uri = Path(path).absolute().as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True)) as db:
+        row = db.execute("""
+            SELECT characters, unmetered_responses FROM translation_metered_usage WHERE month = ?
+        """, (month,)).fetchone()
+    characters, unmetered = row or (0, 0)
+    return {
+        "month": month,
+        "metered_chars": characters,
+        "unmetered_responses": unmetered,
+        "estimated_f0_remaining_chars": max(0, F0_MONTHLY_CHARACTERS - characters),
+    }
 
 
 class QuotaExceeded(Exception):
+    pass
+
+
+class RetryUnavailable(Exception):
     pass
 
 
@@ -41,6 +66,21 @@ class TranscriptionJobs:
             columns = {row["name"] for row in db.execute("PRAGMA table_info(transcription_job)")}
             if "bilingual" not in columns:
                 db.execute("ALTER TABLE transcription_job ADD COLUMN bilingual INTEGER NOT NULL DEFAULT 0")
+            if "retry_no" not in columns:
+                db.execute("ALTER TABLE transcription_job ADD COLUMN retry_no INTEGER NOT NULL DEFAULT 0")
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS transcription_retry (
+                    task_id TEXT NOT NULL,
+                    retry_no INTEGER NOT NULL,
+                    provider TEXT NOT NULL,
+                    quota_month TEXT NOT NULL,
+                    duration_ms INTEGER NOT NULL,
+                    media_duration_ms INTEGER NOT NULL,
+                    remote_id TEXT,
+                    poll_after INTEGER,
+                    PRIMARY KEY (task_id, retry_no)
+                )
+            """)
 
             db.execute("""
                 CREATE TABLE IF NOT EXISTS queued_audio (
@@ -53,6 +93,14 @@ class TranscriptionJobs:
                 CREATE TABLE IF NOT EXISTS translation_usage (
                     month TEXT PRIMARY KEY,
                     characters INTEGER NOT NULL
+                )
+            """)
+
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS translation_metered_usage (
+                    month TEXT PRIMARY KEY,
+                    characters INTEGER NOT NULL,
+                    unmetered_responses INTEGER NOT NULL
                 )
             """)
 
@@ -151,10 +199,7 @@ class TranscriptionJobs:
                     raise ValueError("Duration does not match the existing media job")
                 task_id = existing["id"]
             else:
-                reserved = db.execute(
-                    "SELECT COALESCE(SUM(duration_ms), 0) FROM transcription_job WHERE quota_month = ?",
-                    (month,),
-                ).fetchone()[0]
+                reserved = self.reserved_speech(db, "azure", month)
                 if reserved + duration_ms > quota_ms:
                     raise QuotaExceeded("Azure Speech quota is insufficient")
                 task_id = uuid4().hex
@@ -164,6 +209,51 @@ class TranscriptionJobs:
                 """, (task_id, owner, fingerprint, duration_ms, month, bilingual))
             if audio is not None and (existing is None or existing["state"] == "queued"):
                 db.execute("INSERT OR IGNORE INTO queued_audio VALUES (?, ?, ?)", (task_id, *audio))
+            return task_id
+
+    @staticmethod
+    def reserved_speech(db, provider, month):
+        retries = db.execute("""
+            SELECT COALESCE(SUM(duration_ms), 0) FROM transcription_retry
+            WHERE provider = ? AND quota_month = ?
+        """, (provider, month)).fetchone()[0]
+        if provider != "azure":
+            return retries
+        return retries + db.execute("""
+            SELECT COALESCE(SUM(duration_ms), 0) FROM transcription_job WHERE quota_month = ?
+        """, (month,)).fetchone()[0]
+
+    def reserve_retry(self, owner, task_id, fingerprint, previous, provider, quota_ms,
+                      duration_ms, audio, now=None):
+        """Serialize a deliberate full-media retry with duplicate requests and result delivery."""
+        month = datetime.fromtimestamp(time.time() if now is None else now, CHINA).strftime("%Y-%m")
+        with self.transaction() as db:
+            job = db.execute("""
+                SELECT state, result, duration_ms, retry_no FROM transcription_job
+                WHERE owner = ? AND id = ? AND fingerprint = ?
+            """, (owner, task_id, fingerprint)).fetchone()
+            if job is None:
+                raise LookupError("No such media task")
+            if job["result"] is not None or job["state"] in ("delivered", "expired"):
+                return task_id
+            current = job["retry_no"]
+            if previous < current:
+                return task_id
+            if previous != current or job["state"] != "interrupted":
+                raise RetryUnavailable("The original task has not confirmed an interruption")
+            if provider not in ("azure", "youdao") or quota_ms is None:
+                raise RetryUnavailable("The selected provider is disabled")
+            if duration_ms != job["duration_ms"]:
+                raise ValueError("Duration does not match the original media")
+            if self.reserved_speech(db, provider, month) + duration_ms > quota_ms:
+                raise QuotaExceeded("Selected provider quota is insufficient")
+            db.execute("""
+                INSERT INTO transcription_retry (task_id, retry_no, provider, quota_month, duration_ms, media_duration_ms)
+                VALUES (?, ?, ?, ?, ?, ?)
+            """, (task_id, current + 1, provider, month, duration_ms, audio[0]))
+            db.execute("UPDATE transcription_job SET state = 'retry_queued', retry_no = ? WHERE id = ?",
+                       (current + 1, task_id))
+            db.execute("INSERT INTO queued_audio VALUES (?, ?, ?)", (task_id, *audio))
             return task_id
 
     def set_push_token(self, owner, token):
@@ -221,22 +311,45 @@ class TranscriptionJobs:
                 ON CONFLICT(month) DO UPDATE SET characters = excluded.characters
             """, (month, used + characters))
 
-    def claim(self, now=None, *, with_audio=False):
-        """Claim at most one Azure session across workers."""
+    def record_translation_usage(self, characters, now=None):
+        now = int(time.time()) if now is None else now
+        month = datetime.fromtimestamp(now, CHINA).strftime("%Y-%m")
+        try:
+            with self.transaction() as db:
+                db.execute("""
+                    INSERT INTO translation_metered_usage (month, characters, unmetered_responses)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(month) DO UPDATE SET
+                        characters = translation_metered_usage.characters + excluded.characters,
+                        unmetered_responses = translation_metered_usage.unmetered_responses + excluded.unmetered_responses
+                """, (month, characters or 0, int(characters is None)))
+        except sqlite3.Error:
+            logging.exception("Could not record Azure Translator metered usage")
+
+    def claim(self, now=None, *, with_audio=False, allow_youdao=False):
+        """Claim queued media or one due poll of an already-submitted Youdao task."""
         now = int(time.time()) if now is None else now
         month = datetime.fromtimestamp(now, CHINA).strftime("%Y-%m")
         with self.transaction() as db:
-            if db.execute("SELECT 1 FROM transcription_job WHERE state IN ('running', 'unknown')").fetchone():
+            if db.execute("SELECT 1 FROM transcription_job WHERE state = 'running'").fetchone():
                 return None
             db.execute("UPDATE transcription_job SET state = 'quota_review' "
-                       "WHERE state = 'queued' AND quota_month != ?", (month,))
+                       "WHERE state IN ('queued', 'retry_queued') AND COALESCE((SELECT quota_month FROM transcription_retry "
+                       "WHERE task_id = transcription_job.id AND retry_no = transcription_job.retry_no), "
+                       "quota_month) != ?", (month,))
             db.execute("DELETE FROM queued_audio WHERE task_id IN "
                        "(SELECT id FROM transcription_job WHERE state = 'quota_review')")
             row = db.execute("""
-                SELECT id, owner, fingerprint, duration_ms, bilingual FROM transcription_job
-                WHERE state = 'queued' AND (? = 0 OR id IN (SELECT task_id FROM queued_audio))
-                ORDER BY rowid LIMIT 1
-            """, (with_audio,)).fetchone()
+                SELECT j.id, j.owner, j.fingerprint, j.duration_ms, j.bilingual, j.retry_no,
+                       COALESCE(r.provider, 'azure') AS provider, r.remote_id, r.media_duration_ms
+                FROM transcription_job AS j
+                LEFT JOIN transcription_retry AS r ON r.task_id = j.id AND r.retry_no = j.retry_no
+                WHERE (j.state = 'polling' AND ? AND r.poll_after <= ?)
+                  OR (j.state IN ('queued', 'retry_queued') AND (? = 0 OR j.id IN (SELECT task_id FROM queued_audio))
+                      AND (? OR r.provider IS NULL OR r.provider = 'azure')
+                      AND NOT EXISTS (SELECT 1 FROM transcription_job AS other WHERE other.state = 'unknown'))
+                ORDER BY j.rowid LIMIT 1
+            """, (allow_youdao, now, with_audio, allow_youdao)).fetchone()
             if row is None:
                 return None
             job = dict(row)
@@ -255,19 +368,52 @@ class TranscriptionJobs:
         """Keep saved English results and flag unfinished recognition after a restart."""
         with self.transaction() as db:
             db.execute("""
-                UPDATE transcription_job SET state = CASE WHEN result IS NULL THEN 'unknown' ELSE 'ready' END
+                UPDATE transcription_job SET state = CASE
+                    WHEN result IS NOT NULL THEN 'ready'
+                    WHEN EXISTS (SELECT 1 FROM transcription_retry AS r WHERE r.task_id = transcription_job.id
+                        AND r.retry_no = transcription_job.retry_no AND r.remote_id IS NOT NULL) THEN 'polling'
+                    ELSE 'unknown' END
                 WHERE state = 'running'
             """)
 
-    def mark_unknown(self, task_id):
+    def mark_interrupted(self, task_id, retry_no):
+        with self.transaction() as db:
+            db.execute("""
+                UPDATE transcription_job SET state = CASE WHEN result IS NULL THEN 'interrupted' ELSE 'ready' END
+                WHERE id = ? AND retry_no = ? AND state = 'running'
+            """, (task_id, retry_no))
+
+    def remember_youdao_task(self, task_id, retry_no, remote_id, poll_after):
+        with self.transaction() as db:
+            updated = db.execute("""
+                UPDATE transcription_retry SET remote_id = ?, poll_after = ?
+                WHERE task_id = ? AND retry_no = ? AND provider = 'youdao' AND remote_id IS NULL
+            """, (remote_id, poll_after, task_id, retry_no)).rowcount
+            if updated != 1:
+                raise LookupError("No active Youdao submission")
+
+    def defer_youdao_poll(self, task_id, retry_no, poll_after):
+        with self.transaction() as db:
+            updated = db.execute("""
+                UPDATE transcription_retry SET poll_after = ?
+                WHERE task_id = ? AND retry_no = ? AND provider = 'youdao' AND remote_id IS NOT NULL
+            """, (poll_after, task_id, retry_no)).rowcount
+            if updated:
+                db.execute("""
+                    UPDATE transcription_job SET state = 'polling'
+                    WHERE id = ? AND retry_no = ? AND state = 'running' AND result IS NULL
+                """, (task_id, retry_no))
+            return updated == 1
+
+    def mark_unknown(self, task_id, retry_no=0):
         """Preserve complete English when an attempt cannot finish."""
         with self.transaction() as db:
             db.execute("""
                 UPDATE transcription_job SET state = CASE WHEN result IS NULL THEN 'unknown' ELSE 'ready' END
-                WHERE id = ? AND state = 'running'
-            """, (task_id,))
+                WHERE id = ? AND retry_no = ? AND state = 'running'
+            """, (task_id, retry_no))
 
-    def finish(self, task_id, result, now=None, *, pending_translation=False):
+    def finish(self, task_id, result, now=None, *, pending_translation=False, retry_no=0):
         """Store complete subtitles, waiting to publish when Chinese was requested."""
         if type(result) is not bytes or not 0 < len(result) <= MAXIMUM_BYTES:
             raise ValueError("Invalid transcript payload")
@@ -275,15 +421,21 @@ class TranscriptionJobs:
         digest = hashlib.sha256(result).hexdigest()
         with self.transaction() as db:
             job = db.execute("""
-                SELECT fingerprint, duration_ms FROM transcription_job
-                WHERE id = ? AND state IN ('running', 'unknown')
-            """, (task_id,)).fetchone()
+                SELECT fingerprint, duration_ms, state, retry_no FROM transcription_job
+                WHERE id = ? AND ((retry_no = ? AND state IN ('running', 'unknown', 'interrupted'))
+                    OR (retry_no = ? AND state = 'retry_queued'))
+            """, (task_id, retry_no, retry_no + 1)).fetchone()
             if job is None:
                 raise LookupError("No active job for this result")
             validate_saved_transcript(result, job["fingerprint"], job["duration_ms"])
+            if job["state"] == "retry_queued":
+                db.execute("DELETE FROM queued_audio WHERE task_id = ?", (task_id,))
+                db.execute("DELETE FROM transcription_retry WHERE task_id = ? AND retry_no = ?",
+                           (task_id, job["retry_no"]))
+                pending_translation = False
             db.execute("""
                 UPDATE transcription_job SET state = ?, result = ?, digest = ?, expires_at = ?
-                WHERE id = ? AND state IN ('running', 'unknown')
+                WHERE id = ?
             """, ("running" if pending_translation else "ready", result, digest, now + RETENTION_SECONDS, task_id))
         return digest
 
@@ -317,6 +469,31 @@ class TranscriptionJobs:
             if job is None:
                 raise LookupError("No such task")
             return dict(job)
+
+    def status(self, owner, task_id, azure_quota, youdao_quota, now=None):
+        now = int(time.time()) if now is None else now
+        month = datetime.fromtimestamp(now, CHINA).strftime("%Y-%m")
+        with self.transaction() as db:
+            self.expire_ready(db, now)
+            job = db.execute("""
+                SELECT j.state, j.retry_no, j.duration_ms, COALESCE(r.provider, 'azure') AS provider
+                FROM transcription_job AS j
+                LEFT JOIN transcription_retry AS r ON r.task_id = j.id AND r.retry_no = j.retry_no
+                WHERE j.owner = ? AND j.id = ?
+            """, (owner, task_id)).fetchone()
+            if job is None:
+                raise LookupError("No such task")
+            state = job["state"]
+            status = {"state": "queued" if state == "retry_queued" else state}
+            if job["provider"] == "youdao":
+                status["provider"] = "youdao"
+            if state == "interrupted":
+                status["retry"] = dict(
+                    number=job["retry_no"], durationMs=job["duration_ms"],
+                    azureUsedMs=self.reserved_speech(db, "azure", month),
+                    azureQuotaMs=azure_quota, youdaoEnabled=youdao_quota is not None,
+                )
+            return status
 
     def acknowledge(self, owner, task_id, digest, now=None):
         """Accept the saved result's exact digest, including a repeated receipt."""

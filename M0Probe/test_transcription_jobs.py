@@ -7,17 +7,23 @@ import sqlite3
 import unittest
 import wave
 from contextlib import closing, contextmanager
+from datetime import datetime, timezone
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
+from urllib.parse import parse_qs
 
 from apns import TOPIC, completion_message
 from azure_audio import PreparedAudio
-from azure_translation import TranslationError, translate_english
+from azure_recognition import ConfirmedInterruption, IncompleteRecognition, recognize_pcm
+from azure_translation import TranslationError, request_azure_batch, translate_english
 from transcription_http import MEDIA_MAX_BYTES, TranscriptionServer
 from transcript_result import add_chinese_translations
-from transcription_jobs import QuotaExceeded, RETENTION_SECONDS, TranscriptionJobs
+from transcription_jobs import QuotaExceeded, RETENTION_SECONDS, RetryUnavailable, TranscriptionJobs, read_translation_meter
+from youdao_recognition import YoudaoRecognition, encode_youdao_transcript
 
 
 class TranscriptionTests(unittest.TestCase):
@@ -203,6 +209,263 @@ class TranscriptionTests(unittest.TestCase):
         self.assertEqual(resumed.read("owner", task, self.now)["state"], "unknown")
         self.assertIsNone(resumed.claim(self.now))
 
+    def test_only_azure_connection_cancel_confirms_an_interruption(self):
+        for code, expected in (("ConnectionFailure", ConfirmedInterruption),
+                               ("AuthenticationFailure", IncompleteRecognition)):
+            with self.subTest(code=code):
+                buffer = BytesIO()
+                with wave.open(buffer, "wb") as audio:
+                    audio.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+                    audio.writeframes(bytes(250 * 2))
+                buffer.seek(0)
+                with wave.open(buffer, "rb") as audio:
+                    stream, recognizer = Mock(), Mock()
+
+                    def send_then_cancel(_):
+                        callback = recognizer.canceled.connect.call_args.args[0]
+                        callback(SimpleNamespace(cancellation_details=SimpleNamespace(
+                            reason=SimpleNamespace(name="Error"), code=SimpleNamespace(name=code),
+                        )))
+
+                    stream.write.side_effect = send_then_cancel
+                    with self.assertRaises(expected) as failure:
+                        recognize_pcm(audio, stream, recognizer)
+                    self.assertIs(type(failure.exception), expected)
+                    recognizer.stop_continuous_recognition_async.assert_called_once()
+
+    def test_azure_retry_rejects_unknown_running_wrong_owner_and_over_budget(self):
+        task = self.jobs.reserve("owner", "a" * 64, 250, 500, audio=(250, b"full wav"))
+        self.jobs.claim(with_audio=True)
+
+        def retry(quota=500, owner="owner", provider="azure"):
+            return self.jobs.reserve_retry(owner, task, "a" * 64, 0, provider, quota, 250, (250, b"full wav"))
+
+        with self.assertRaises(RetryUnavailable):
+            retry()
+        self.jobs.mark_unknown(task)
+        with self.assertRaises(RetryUnavailable):
+            retry()
+        self.assertEqual(self.jobs.status("owner", task, 500, None), {"state": "unknown"})
+        with self.jobs.transaction() as db:
+            db.execute("UPDATE transcription_job SET state = 'running' WHERE id = ?", (task,))
+        self.jobs.mark_interrupted(task, 0)
+        with self.assertRaises(LookupError):
+            retry(owner="other")
+        with self.assertRaises(QuotaExceeded):
+            retry(quota=499)
+        with self.assertRaises(RetryUnavailable):
+            retry(provider="youdao", quota=None)
+        self.assertEqual(self.jobs.status("owner", task, 500, None)["retry"],
+                         dict(number=0, durationMs=250, azureUsedMs=250, azureQuotaMs=500, youdaoEnabled=False))
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+            self.assertEqual(set(pool.map(lambda _: retry(), range(6))), {task})
+        with self.assertRaises(QuotaExceeded):
+            self.jobs.reserve("owner", "b" * 64, 1, 500)
+        with TranscriptionServer(0, TranscriptionJobs(self.db)) as restarted:
+            def recognize(stream, fingerprint, duration):
+                self.assertEqual((stream.read(), fingerprint, duration), (b"full wav", "a" * 64, 250))
+                return self.result_for()
+
+            azure = Mock(side_effect=recognize)
+            self.assertTrue(restarted.process_one(azure))
+            self.assertFalse(restarted.process_one(azure))
+            azure.assert_called_once()
+        self.assertEqual(self.jobs.read("owner", task)["state"], "ready")
+
+    def test_late_original_result_wins_and_releases_unstarted_retry(self):
+        task = self.jobs.reserve("owner", "a" * 64, 250, 500, audio=(250, b"wav"))
+        with TranscriptionServer(0, self.jobs) as server:
+            self.assertTrue(server.process_one(Mock(side_effect=ConfirmedInterruption())))
+            self.jobs.reserve_retry("owner", task, "a" * 64, 0, "azure", 500, 250, (250, b"wav"))
+            original_digest = self.jobs.finish(task, self.result_for())
+            self.assertEqual(self.jobs.reserve_retry("owner", task, "a" * 64, 0, "youdao", 500,
+                                                    250, (250, b"wav")), task)
+            recognize = Mock()
+            self.assertFalse(server.process_one(recognize))
+            recognize.assert_not_called()
+            self.assertTrue(self.jobs.acknowledge("owner", task, original_digest))
+            with self.jobs.transaction() as db:
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM transcription_retry").fetchone()[0], 0)
+            self.jobs.reserve("owner", "b" * 64, 250, 500)
+
+    def test_retry_http_binds_task_to_media_and_two_choices_cannot_both_run(self):
+        owner, token = self.jobs.bind(self.jobs.issue_binding())
+        other, other_token = self.jobs.bind(self.jobs.issue_binding())
+        original = b"synthetic original"
+        fingerprint = hashlib.sha256(original).hexdigest()
+        task = self.jobs.reserve(owner, fingerprint, 250, 500, audio=(250, b"prepared"), bilingual=True)
+        wav = Path(self.directory.name) / "prepared.wav"
+        wav.write_bytes(b"prepared")
+        azure = Mock(side_effect=ConfirmedInterruption())
+        youdao = Mock()
+
+        @contextmanager
+        def prepare(source, digest, *_):
+            if hashlib.sha256(source.read_bytes()).hexdigest() != digest:
+                raise ValueError("Wrong media")
+            yield PreparedAudio(wav, digest, 250, 250)
+
+        with TranscriptionServer(0, self.jobs, 249, youdao=youdao, youdao_quota_ms=249) as server, \
+                patch("transcription_http.prepare_azure_audio", side_effect=prepare):
+            thread = Thread(target=server.serve_forever)
+            thread.start()
+            try:
+                path = f"/v1/tasks/{task}"
+
+                def request(provider=None, credential=token, data=original):
+                    headers = {"Authorization": "Bearer " + credential}
+                    if provider is not None:
+                        headers.update({"Content-Type": "audio/mpeg", "X-Retry-Number": "0",
+                                        "X-Retry-Provider": provider,
+                                        "X-Media-SHA256": hashlib.sha256(data).hexdigest()})
+                    connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+                    try:
+                        connection.request("GET" if provider is None else "POST",
+                                           path if provider is None else path + "/retry",
+                                           None if provider is None else data, headers)
+                        response = connection.getresponse()
+                        return response.status, json.loads(response.read())
+                    finally:
+                        connection.close()
+
+                self.assertEqual(request(), (200, {"state": "queued"}))
+                self.assertEqual(request("azure"), (412, {"error": "retry_unavailable"}))
+                self.assertTrue(server.process_one(azure))
+                self.assertEqual(request()[1]["retry"]["azureUsedMs"], 250)
+                self.assertEqual(request("azure", other_token)[0], 404)
+                self.assertEqual(request("youdao", data=b"wrong media")[0], 404)
+                self.assertEqual(request("youdao")[1]["error"], "speech_quota_exceeded")
+                server.quota_ms, server.youdao_quota_ms = 500, 250
+                with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+                    responses = list(pool.map(request, ("azure", "youdao")))
+                self.assertEqual(responses, [(202, {"taskId": task})] * 2)
+                self.assertIsNone(self.jobs.task_for_media(other, fingerprint))
+                with self.jobs.transaction() as db:
+                    self.assertEqual(db.execute("SELECT COUNT(*) FROM transcription_retry").fetchone()[0], 1)
+                    self.assertEqual(db.execute("SELECT state FROM transcription_job WHERE id = ?", (task,))
+                                     .fetchone()[0], "retry_queued")
+                azure.assert_called_once()
+                youdao.submit.assert_not_called()
+            finally:
+                server.shutdown()
+                thread.join()
+
+    def test_youdao_known_id_recovers_after_merge_reply_or_worker_is_lost(self):
+        task = self.jobs.reserve("owner", "a" * 64, 250, 500, audio=(250, b"wav"), bilingual=True)
+        azure = Mock(side_effect=ConfirmedInterruption())
+        youdao = Mock()
+        self.assertEqual(self.jobs.task_for_media("owner", "a" * 64), task)
+
+        def merge_with_lost_reply(_audio, remember):
+            remember("saved-youdao-id")
+            # Simulate a restarted backend seeing this exact crash window.
+            TranscriptionJobs(self.db).recover_running()
+            raise TimeoutError()
+
+        youdao.submit.side_effect = merge_with_lost_reply
+        youdao.poll.side_effect = (TimeoutError(), None, self.result_for())
+        translate = Mock(side_effect=lambda data, *_: add_chinese_translations(data, ["你好。"]))
+        with patch("transcription_http.POLL_SECONDS", 0):
+            with TranscriptionServer(0, self.jobs, youdao=youdao, youdao_quota_ms=250) as server:
+                self.assertTrue(server.process_one(azure))
+                self.jobs.reserve_retry("owner", task, "a" * 64, 0, "youdao", 250, 250, (250, b"wav"))
+                with self.assertLogs(level="WARNING"):
+                    self.assertTrue(server.process_one(azure))
+            with TranscriptionServer(0, TranscriptionJobs(self.db), translate=translate,
+                                     youdao=youdao, youdao_quota_ms=250) as restarted:
+                self.assertEqual(self.jobs.status("owner", task, 500, 250),
+                                 {"state": "polling", "provider": "youdao"})
+                for _ in range(3):
+                    self.assertTrue(restarted.process_one(azure))
+                self.assertFalse(restarted.process_one(azure))
+        azure.assert_called_once()
+        youdao.submit.assert_called_once()
+        self.assertEqual([call.args[0] for call in youdao.poll.call_args_list], ["saved-youdao-id"] * 3)
+        translate.assert_called_once()
+        saved = self.jobs.read("owner", task)
+        self.assertEqual(json.loads(saved["result"])["captions"][0]["translation"], "你好。")
+        self.assertTrue(self.jobs.acknowledge("owner", task, saved["digest"]))
+        self.assertIsNone(self.jobs.read("owner", task)["result"])
+
+    def test_youdao_missing_prepare_reply_freezes_same_task_without_resubmitting(self):
+        task = self.jobs.reserve("owner", "a" * 64, 250, 500, audio=(250, b"wav"))
+        azure = Mock(side_effect=ConfirmedInterruption())
+        youdao = Mock()
+        youdao.submit.side_effect = TimeoutError()
+        with TranscriptionServer(0, self.jobs, youdao=youdao, youdao_quota_ms=250) as server:
+            self.assertTrue(server.process_one(azure))
+            self.jobs.reserve_retry("owner", task, "a" * 64, 0, "youdao", 250, 250, (250, b"wav"))
+            with self.assertLogs(level="ERROR"):
+                self.assertTrue(server.process_one(azure))
+            self.jobs.recover_running()
+            self.assertEqual(self.jobs.status("owner", task, 500, 250), {"state": "unknown", "provider": "youdao"})
+            self.assertEqual(self.jobs.reserve_retry("owner", task, "a" * 64, 0, "azure", 500,
+                                                    250, (250, b"wav")), task)
+            with self.assertRaises(RetryUnavailable):
+                self.jobs.reserve_retry("owner", task, "a" * 64, 1, "azure", 500, 250, (250, b"wav"))
+            self.assertFalse(server.process_one(azure))
+        azure.assert_called_once()
+        youdao.submit.assert_called_once()
+        youdao.poll.assert_not_called()
+
+    def test_youdao_slices_keep_order_and_only_complete_timestamps_are_published(self):
+        provider = YoudaoRecognition("test-app", "test-secret")
+        original = bytes(1025)
+        segments = [
+            dict(sentence="First. Again.", partial=True, words=["First.", "Again."],
+                 word_timestamps=[20, 100], word_timestamps_eds=[95, 120]),
+            dict(sentence="Last.", partial=False, words=["Last."],
+                 word_timestamps=[200], word_timestamps_eds=[242]),
+        ]
+        events = []
+
+        def request(stage, fields, audio=None):
+            events.append(stage)
+            if stage == "prepare":
+                self.assertEqual((fields["sliceNum"], fields["fileSize"], fields["format"]), ("2", "1025", "wav"))
+                return "test-id"
+            self.assertEqual(fields["q"], "test-id")
+            if stage == "upload":
+                self.assertEqual(len(audio), 1024 if fields["sliceId"] == "1" else 1)
+            if stage == "get_progress":
+                return [{"status": "9", "taskId": "test-id"}]
+            if stage == "get_result":
+                return segments
+
+        with patch.object(provider, "request", side_effect=request), patch("youdao_recognition.SLICE_BYTES", 1024):
+            provider.submit(original, lambda value: events.append(value))
+            result = json.loads(provider.poll("test-id", "a" * 64, 250))
+        self.assertEqual(events, ["prepare", "test-id", "upload", "upload", "merge", "get_progress", "get_result"])
+        self.assertEqual([(cue["startMs"], cue["endMs"]) for cue in result["captions"]],
+                         [(20, 95), (100, 120), (200, 242)])
+        segments[-1]["partial"] = True
+        with self.assertRaises(ValueError):
+            encode_youdao_transcript(segments, "a" * 64, 250)
+
+    def test_youdao_transport_signs_form_and_sends_raw_audio(self):
+        provider = YoudaoRecognition("test-app", "test-secret")
+        with patch("youdao_recognition.http.client.HTTPSConnection") as connect, \
+                patch("youdao_recognition.time.time", return_value=self.now):
+            connection = connect.return_value
+            response = connection.getresponse.return_value
+            response.status = 200
+            response.read.side_effect = (b'{"errorCode":"0","result":"id"}', b'{"errorCode":"0","result":null}')
+            self.assertEqual(provider.request("prepare", {"format": "wav"}), "id")
+            method, path, body, headers = connection.request.call_args.args
+            self.assertEqual((method, path), ("POST", "/api/audio/prepare"))
+            self.assertEqual(headers["Content-Type"], "application/x-www-form-urlencoded")
+            fields = parse_qs(body.decode())
+            expected = hashlib.sha256(f"test-app{fields['salt'][0]}{self.now}test-secret".encode()).hexdigest()
+            self.assertEqual(fields["sign"], [expected])
+            provider.request("upload", {"q": "id", "sliceId": "1"}, b"RIFF\x00\xff")
+            _, path, body, headers = connection.request.call_args.args
+            self.assertEqual(path, "/api/audio/upload")
+            self.assertTrue(headers["Content-Type"].startswith("multipart/form-data; boundary="))
+            self.assertIn(b'name="file"; filename="lesson.wav"', body)
+            self.assertIn(b"\r\n\r\nRIFF\x00\xff\r\n", body)
+            connect.assert_called_with("openapi.youdao.com", timeout=30)
+
     def test_delivery_is_owner_bound_and_idempotent(self):
         task = self.jobs.reserve("owner", "a" * 64, 250, 500, self.now)
         self.assertEqual(self.jobs.claim(self.now)["id"], task)
@@ -227,6 +490,54 @@ class TranscriptionTests(unittest.TestCase):
         expired = self.jobs.read("owner", task, self.now + RETENTION_SECONDS)
         self.assertEqual(expired["state"], "expired")
         self.assertIsNone(expired["result"])
+
+    def test_azure_meter_records_per_response_even_if_body_is_invalid(self):
+        record = Mock()
+        with patch("azure_translation.HTTPSConnection") as connect:
+            response = connect.return_value.getresponse.return_value
+            response.status = 200
+            response.read.return_value = b"[]"
+            response.getheader.return_value = "56"
+            self.assertEqual(request_azure_batch([], 1, key="test", region=None, record_usage=record), [])
+            response.getheader.assert_called_with("X-metered-usage")
+            response.getheader.return_value = "14"
+            response.read.return_value = b"invalid JSON"
+            with self.assertRaises(TranslationError):
+                request_azure_batch([], 1, key="test", region=None, record_usage=record)
+            response.read.return_value = b"[]"
+            for header in (None, "-10"):
+                response.getheader.return_value = header
+                self.assertEqual(request_azure_batch([], 1, key="test", region=None, record_usage=record), [])
+        self.assertEqual([entry.args for entry in record.call_args_list], [(56,), (14,), (None,), (None,)])
+
+    def test_translation_meter_persists_and_resets_at_china_month_boundary(self):
+        boundary = int(datetime(2027, 1, 1, tzinfo=timezone.utc).timestamp()) - 8 * 3600
+        self.jobs.reserve_translation(50, 50, now=boundary - 1)
+        with concurrent.futures.ThreadPoolExecutor() as pool:
+            list(pool.map(lambda _: self.jobs.record_translation_usage(30, now=boundary - 1), range(8)))
+        reopened = TranscriptionJobs(self.db)
+        reopened.record_translation_usage(None, now=boundary - 1)
+        reopened.record_translation_usage(7, now=boundary)
+        self.assertEqual(read_translation_meter(self.db, now=boundary - 1), {
+            "month": "2026-12",
+            "metered_chars": 240,
+            "unmetered_responses": 1,
+            "estimated_f0_remaining_chars": 1_999_760,
+        })
+        self.assertEqual(read_translation_meter(self.db, now=boundary), {
+            "month": "2027-01",
+            "metered_chars": 7,
+            "unmetered_responses": 0,
+            "estimated_f0_remaining_chars": 1_999_993,
+        })
+        with self.assertRaises(QuotaExceeded):
+            reopened.reserve_translation(1, 50, now=boundary - 1)
+
+    def test_translation_meter_write_error_is_logged_without_failing_translation(self):
+        with patch.object(self.jobs, "transaction", side_effect=sqlite3.OperationalError("disk is full")):
+            with self.assertLogs(level="ERROR") as logs:
+                self.jobs.record_translation_usage(56)
+        self.assertIn("Could not record Azure Translator metered usage", logs.output[0])
 
     def test_bilingual_context_extracts_only_the_target_and_reserves_before_call(self):
         fingerprint = "a" * 64
