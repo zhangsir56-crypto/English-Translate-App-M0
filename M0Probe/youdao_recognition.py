@@ -12,6 +12,7 @@ from transcript_result import MAXIMUM_BYTES, encode_azure_transcript
 
 SLICE_BYTES = 10_000_000
 POLL_SECONDS = 600
+FINAL_WORD_OVERFLOW_MS = 30
 
 
 class YoudaoRecognition:
@@ -87,7 +88,7 @@ def encode_youdao_transcript(rows, media_sha256, duration_ms):
         raise ValueError("Youdao result is still partial")
     segments = []
     previous_end = 0
-    for row in rows:
+    for row_index, row in enumerate(rows):
         words, starts, ends = (row.get(key) for key in ("words", "word_timestamps", "word_timestamps_eds"))
         sentence = row.get("sentence")
         if (type(row.get("partial")) is not bool or not isinstance(sentence, str)
@@ -95,9 +96,14 @@ def encode_youdao_transcript(rows, media_sha256, duration_ms):
                 or not words or len(words) != len(starts) or len(words) != len(ends)):
             raise ValueError("Malformed Youdao word timing")
         timed_words = []
-        for word, first, last in zip(words, starts, ends):
+        for word_index, (word, first, last) in enumerate(zip(words, starts, ends)):
             if (not isinstance(word, str) or not word.strip() or type(first) is not int
-                    or type(last) is not int or not previous_end <= first < last <= duration_ms):
+                    or type(last) is not int):
+                raise ValueError("Invalid Youdao word time")
+            if (row_index == len(rows) - 1 and word_index == len(words) - 1
+                    and duration_ms < last <= duration_ms + FINAL_WORD_OVERFLOW_MS):
+                last = duration_ms
+            if not previous_end <= first < last <= duration_ms:
                 raise ValueError("Invalid Youdao word time")
             previous_end = last
             # The shared sentence splitter consumes 100 ns ticks.

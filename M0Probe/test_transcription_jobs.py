@@ -443,6 +443,36 @@ class TranscriptionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             encode_youdao_transcript(segments, "a" * 64, 250)
 
+    def test_youdao_clamps_only_a_small_final_word_end_overflow(self):
+        duration_ms = 29651
+        preceding = dict(sentence="First.", partial=True, words=["First."],
+                         word_timestamps=[29100], word_timestamps_eds=[29400])
+        for provider_end in (29670, duration_ms + 30):
+            with self.subTest(provider_end=provider_end):
+                final = dict(sentence="Last.", partial=False, words=["Last."],
+                             word_timestamps=[29610], word_timestamps_eds=[provider_end])
+                result = json.loads(encode_youdao_transcript([preceding, final], "a" * 64, duration_ms))
+                self.assertEqual(result["captions"], [
+                    dict(text="First.", startMs=29100, endMs=29400),
+                    dict(text="Last.", startMs=29610, endMs=duration_ms),
+                ])
+                self.assertEqual(final["word_timestamps_eds"], [provider_end])
+
+    def test_youdao_still_rejects_unsafe_word_boundaries(self):
+        duration_ms = 29651
+        for case, starts, ends in (
+            ("beyond allowance", [29100, 29610], [29400, duration_ms + 31]),
+            ("starts at media end", [29100, duration_ms], [29400, 29670]),
+            ("overlaps the previous word", [29100, 29390], [29400, 29670]),
+            ("ends before it starts", [29100, 29610], [29400, 29500]),
+            ("nonfinal word past media end", [29100, 29610], [29660, 29640]),
+        ):
+            with self.subTest(case=case):
+                result = [dict(sentence="First. Last.", partial=False, words=["First.", "Last."],
+                               word_timestamps=starts, word_timestamps_eds=ends)]
+                with self.assertRaisesRegex(ValueError, "Invalid Youdao word time"):
+                    encode_youdao_transcript(result, "a" * 64, duration_ms)
+
     def test_youdao_transport_signs_form_and_sends_raw_audio(self):
         provider = YoudaoRecognition("test-app", "test-secret")
         with patch("youdao_recognition.http.client.HTTPSConnection") as connect, \
