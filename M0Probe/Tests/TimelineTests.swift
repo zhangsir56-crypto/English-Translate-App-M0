@@ -100,14 +100,21 @@ final class TimelineTests: XCTestCase {
     }
 
     @MainActor
-    func testCaptionTimingRecordsPaintBeforeAnOffscreenCueEntersTheViewport() {
+    func testCaptionTimingRecordsPaintBeforeAnOffscreenCueEntersTheViewport() throws {
         let captions = [
             Caption(start: 0, end: 2, text: Array(repeating: "First line", count: 12).joined(separator: "\n")),
             Caption(start: 2, end: 3, text: "Next")
         ]
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let controller = UIViewController()
+        window.rootViewController = controller
         let view = UITextView(frame: CGRect(x: 0, y: 0, width: 240, height: 80))
-        window.addSubview(view)
+        view.isEditable = false
+        view.font = .preferredFont(forTextStyle: .body)
+        controller.view.addSubview(view)
+        window.isHidden = false
+        defer { window.isHidden = true }
         var position = 2.065
         let trace = CaptionTimingTrace { position }
         let coordinator = CaptionReader.Coordinator(CaptionReader(
@@ -129,6 +136,7 @@ final class TimelineTests: XCTestCase {
         XCTAssertGreaterThan(bottom, 0)
         view.setContentOffset(CGPoint(x: 0, y: bottom), animated: false)
         view.layoutIfNeeded()
+        XCTAssertGreaterThan(view.contentOffset.y, 0)
         position = 2.14
         coordinator.checkTimingVisibility(nil)
         XCTAssertEqual(trace.report, "cue\tstartMs\tsampledMs\tpaintedMs\tvisibleMs\n2\t2000\t2050\t2065\t2140")

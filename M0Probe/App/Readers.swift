@@ -172,7 +172,7 @@ struct CaptionReader: UIViewRepresentable {
         }
 
         @objc func checkTimingVisibility(_ link: CADisplayLink?) {
-            guard let pendingTiming, let view = timingView, view.window != nil,
+            guard let pendingTiming, let view = timingView,
                   let position = pendingTiming.trace.readPosition(),
                   view.selectedRange.length == 0 else {
                 stopTimingVisibilityCheck()
@@ -180,16 +180,17 @@ struct CaptionReader: UIViewRepresentable {
             }
             let visibleMs = Int((position * 1_000).rounded())
             let paintedMs = pendingTiming.trace.samples[pendingTiming.sample].paintedMs
-            guard (0...1_000).contains(visibleMs - paintedMs),
-                  let start = view.position(from: view.beginningOfDocument, offset: pendingTiming.range.location),
-                  let end = view.position(from: start, offset: pendingTiming.range.length),
-                  let line = view.textRange(from: start, to: end) else {
+            guard (0...1_000).contains(visibleMs - paintedMs) else {
                 stopTimingVisibilityCheck()
                 return
             }
-            let rect = view.convert(view.firstRect(for: line), from: view.textInputView ?? view)
-            let visible = view.bounds.intersection(rect)
-            if !visible.isNull, visible.height >= 1, visible.width >= 1 {
+            let bounds = view.bounds.insetBy(dx: 1, dy: 1)
+            guard view.window != nil, !bounds.isEmpty,
+                  let first = view.closestPosition(to: CGPoint(x: bounds.minX, y: bounds.minY)),
+                  let last = view.closestPosition(to: CGPoint(x: bounds.maxX, y: bounds.maxY)) else { return }
+            let lower = view.offset(from: view.beginningOfDocument, to: first)
+            let upper = view.offset(from: view.beginningOfDocument, to: last)
+            if lower < NSMaxRange(pendingTiming.range), upper > pendingTiming.range.location {
                 pendingTiming.trace.samples[pendingTiming.sample].visibleMs = visibleMs
                 stopTimingVisibilityCheck()
             }
