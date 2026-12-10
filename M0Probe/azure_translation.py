@@ -20,7 +20,7 @@ class TranslationError(RuntimeError):
     pass
 
 
-def request_azure_batch(entries, timeout, *, key, region):
+def request_azure_batch(entries, timeout, *, key, region, record_usage):
     headers = {"Ocp-Apim-Subscription-Key": key, "Content-Type": "application/json; charset=utf-8"}
     if region:
         headers["Ocp-Apim-Subscription-Region"] = region
@@ -28,6 +28,11 @@ def request_azure_batch(entries, timeout, *, key, region):
         with closing(HTTPSConnection(HOST, timeout=timeout)) as connection:
             connection.request("POST", ROUTE, json.dumps(entries, ensure_ascii=False).encode(), headers)
             response = connection.getresponse()
+            usage = (response.getheader("X-metered-usage") or "").strip()
+            if re.fullmatch(r"[0-9]{1,18}", usage):
+                record_usage(int(usage))
+            elif response.status == 200:
+                record_usage(None)
             if response.status != 200:
                 raise TranslationError(f"Translator returned HTTP {response.status}")
             data = response.read(MAXIMUM_BYTES + 1)
