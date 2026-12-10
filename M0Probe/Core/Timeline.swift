@@ -71,7 +71,17 @@ enum Timeline {
 
     static func activeIndex(at time: Double, captions: [Caption], duration: Double = .infinity) -> Int? {
         guard time.isFinite, time >= 0, time < duration, !captions.isEmpty else { return nil }
-        return captions.lastIndex { $0.start <= time } ?? captions.startIndex
+        var low = 0
+        var high = captions.count
+        while low < high {
+            let mid = low + (high - low) / 2
+            if captions[mid].start <= time {
+                low = mid + 1
+            } else {
+                high = mid
+            }
+        }
+        return low == 0 ? captions.startIndex : low - 1
     }
 
     static func timingReport(_ captions: [Caption]) -> String {

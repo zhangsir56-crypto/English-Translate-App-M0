@@ -180,6 +180,47 @@ final class LessonTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: orphan.path))
     }
 
+    @MainActor
+    func testCloudRefreshDeduplicatesConcurrentRequestsForSameLesson() async throws {
+        let config = ModelConfiguration(isStoredInMemoryOnly: true)
+        let store = try ModelContainer(for: Lesson.self, configurations: config)
+        let lesson = Lesson(title: "Concurrent poll")
+        let fingerprint = String(repeating: "f", count: 64)
+        let taskID = String(repeating: "a", count: 32)
+        let fakeToken = String(repeating: "x", count: 43)
+        lesson.mediaFingerprint = fingerprint
+        lesson.cloudMediaSHA256 = fingerprint
+        lesson.cloudTaskID = taskID
+        store.mainContext.insert(lesson)
+        try store.mainContext.save()
+
+        var requestCount = 0
+        let client = CloudTranscription(uploads: RetryUploads(), requestData: { request in
+            requestCount += 1
+            try await Task.sleep(for: .milliseconds(80))
+            let url = try XCTUnwrap(request.url)
+            let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+            return (Data(#"{"state":"queued"}"#.utf8), response)
+        }, readCredential: { fakeToken })
+
+        async let first: Void = client.refresh(lesson, in: store.mainContext)
+        async let second: Void = client.refresh(lesson, in: store.mainContext)
+        _ = await (first, second)
+        XCTAssertEqual(requestCount, 1)
+        XCTAssertEqual(client.messages[lesson.id], "云端排队中")
+    }
+
+    func testTotalBytesCountsOnlyRegularFilesInDirectory() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        XCTAssertEqual(LessonFiles.totalBytes(in: directory), 0)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try Data(repeating: 1, count: 128).write(to: directory.appendingPathComponent("a.mp3"))
+        try Data(repeating: 2, count: 256).write(to: directory.appendingPathComponent("b.pdf"))
+        try FileManager.default.createDirectory(at: directory.appendingPathComponent("nested"), withIntermediateDirectories: true)
+        XCTAssertEqual(LessonFiles.totalBytes(in: directory), 384)
+    }
+
     func testFingerprintUsesBytesRegardlessOfName() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

@@ -11,7 +11,12 @@ import UserNotifications
 final class CloudTranscription {
     static let shared = CloudTranscription()
     private static let origin = URL(string: "https://114.55.58.31:8443")!
-    private static let foreground = URLSession(configuration: .ephemeral)
+    private static let foreground: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 20
+        config.timeoutIntervalForResource = 135
+        return URLSession(configuration: config)
+    }()
     private static let keychainQuery: [String: Any] = [
         kSecClass as String: kSecClassGenericPassword,
         kSecAttrService as String: "com.irvinbrooks.englishtranslate.transcription",
@@ -21,6 +26,7 @@ final class CloudTranscription {
     private(set) var messages: [UUID: String] = [:]
     private(set) var retryable: Set<UUID> = []
     private(set) var retryOffers: [UUID: RetryOffer] = [:]
+    @ObservationIgnored private var refreshingLessons: Set<UUID> = []
     private let uploads: any TranscriptionUploading
     private let requestData: (URLRequest) async throws -> (Data, URLResponse)
     private let readCredential: (() throws -> String?)?
@@ -88,6 +94,10 @@ final class CloudTranscription {
         guard status == errSecSuccess, let data = item as? Data,
               let token = String(data: data, encoding: .utf8) else { throw Failure.keychain }
         return token
+    }
+
+    func hasCredential() -> Bool {
+        (try? credential()) != nil
     }
 
     func setNotificationToken(_ hex: String) async throws {
@@ -217,6 +227,8 @@ final class CloudTranscription {
     func refresh(_ lesson: Lesson, in context: ModelContext) async {
         guard lesson.modelContext != nil, !lesson.isDeleted, let fingerprint = lesson.cloudMediaSHA256 else { return }
         let lessonID = lesson.id
+        guard refreshingLessons.insert(lessonID).inserted else { return }
+        defer { refreshingLessons.remove(lessonID) }
         do {
             try ensureCurrent(lesson, fingerprint: fingerprint)
             guard let token = try credential() else { throw Failure.bindingNeeded }

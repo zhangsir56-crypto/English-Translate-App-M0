@@ -154,6 +154,12 @@ final class LibraryUITests: XCTestCase {
             XCTAssertTrue(app.buttons["播放"].waitForExistence(timeout: 30))
             app.navigationBars.buttons.element(boundBy: 0).tap()
             XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "englishpod_C0010pb")).count, 1)
+            app.tabBars.buttons["生词本"].tap()
+            XCTAssertTrue(app.staticTexts["生词本即将上线"].waitForExistence(timeout: 5), app.debugDescription)
+            app.tabBars.buttons["设置"].tap()
+            XCTAssertTrue(app.staticTexts["设备状态"].waitForExistence(timeout: 5), app.debugDescription)
+            app.tabBars.buttons["课程库"].tap()
+            XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "englishpod_C0010pb")).firstMatch.waitForExistence(timeout: 5))
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "englishpod_C0010pb")).firstMatch.tap()
         }
 

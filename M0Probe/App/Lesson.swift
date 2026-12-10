@@ -10,7 +10,7 @@ final class Lesson {
     var mediaFingerprint: String?
     var pdfPath: String?
     var pdfFingerprint: String?
-    var transcriptData: Data?
+    @Attribute(.externalStorage) var transcriptData: Data?
     var cloudMediaSHA256: String?
     var cloudBilingual: Bool?
     var cloudTaskID: String?
@@ -48,6 +48,19 @@ enum LessonFiles {
             if !paths.contains(url.lastPathComponent), try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true {
                 try manager.removeItem(at: url)
             }
+        }
+    }
+
+    static func totalBytes(in directory: URL = directory) -> Int64 {
+        let manager = FileManager.default
+        guard let urls = try? manager.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey]
+        ) else { return 0 }
+        return urls.reduce(Int64(0)) { total, url in
+            guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                  values.isRegularFile == true, let size = values.fileSize else { return total }
+            return total + Int64(size)
         }
     }
 

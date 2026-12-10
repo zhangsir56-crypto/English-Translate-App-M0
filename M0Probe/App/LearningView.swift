@@ -22,7 +22,11 @@ struct LearningView: View {
     @State private var busy = false
     @State private var attachment = Attachment.pdf
     @State private var captions: [Caption] = []
+    @State private var captionVersion = 0
+    @State private var transcriptLoadVersion = 0
+    #if DEBUG
     @State private var paintedCues = "—"
+    #endif
     @State private var captionTimingTrace: CaptionTimingTrace?
     @State private var followsCaption = true
     @State private var confirmCloud = false
@@ -121,6 +125,7 @@ struct LearningView: View {
             .navigationTitle(lesson.title)
             .navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden(busy)
+            .toolbar(.hidden, for: .tabBar)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if lesson.mediaPath != nil {
@@ -200,7 +205,17 @@ struct LearningView: View {
             }
             .onChange(of: playback.position) { _, value in
                 lesson.position = value
-                if abs(value - lastSavedPosition) >= 1 { persist(); lastSavedPosition = value }
+                if abs(value - lastSavedPosition) >= 5 || !playback.isPlaying {
+                    persist()
+                    lastSavedPosition = value
+                }
+            }
+            .onChange(of: playback.isPlaying) { _, playing in
+                if !playing {
+                    lesson.position = playback.position
+                    persist()
+                    lastSavedPosition = playback.position
+                }
             }
             .onChange(of: playback.rate) { _, value in
                 savedRate = Double(value)
@@ -264,7 +279,9 @@ struct LearningView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             if let message = cloud.messages[lesson.id] {
-                Text(message).font(.footnote).foregroundStyle(.secondary)
+                cloudStatusBanner(message)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
             }
 
             if lesson.mediaPath != nil {
@@ -401,6 +418,7 @@ struct LearningView: View {
                 Timeline.activeIndex(at: $0, captions: captions, duration: lesson.duration)
             } ?? expected
             VStack(spacing: 8) {
+                #if DEBUG
                 HStack(spacing: 6) {
                     Image(systemName: "text.alignleft")
                         .font(.caption2)
@@ -417,14 +435,16 @@ struct LearningView: View {
                 .padding(.vertical, 6)
                 .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .padding(.horizontal, 16)
+                #endif
 
                 ZStack(alignment: .bottom) {
                     CaptionReader(
-                        captions: captions, active: active, previewing: previewPosition != nil, followsPlayback: followsCaption && !blind,
+                        captions: captions, active: active, captionVersion: captionVersion,
+                        previewing: previewPosition != nil, followsPlayback: followsCaption && !blind,
                         timing: scenePhase == .active ? captionTimingTrace : nil,
                         sampledPosition: playback.position,
                         seekVersion: playback.seekVersion,
-                        onManualScroll: { followsCaption = false }, onPainted: { paintedCues = $0 }, onSeek: { time in
+                        onManualScroll: { followsCaption = false }, onPainted: captionPaintedHandler, onSeek: { time in
                             followsCaption = true
                             playback.seek(to: time)
                         }
@@ -557,6 +577,14 @@ struct LearningView: View {
         }
     }
 
+    private var captionPaintedHandler: ((String) -> Void)? {
+        #if DEBUG
+        { paintedCues = $0 }
+        #else
+        nil
+        #endif
+    }
+
     private var supportsCloudDuration: Bool {
         lesson.duration.isFinite && lesson.duration > 0 && lesson.duration <= 900
     }
@@ -596,15 +624,75 @@ struct LearningView: View {
         } catch { self.error = error.localizedDescription }
     }
 
+    @ViewBuilder
+    private func cloudStatusBanner(_ message: String) -> some View {
+        let retryOffer = lesson.transcriptData == nil ? cloud.retryOffers[lesson.id] : nil
+        let canContinueUpload = lesson.transcriptData == nil && cloud.retryable.contains(lesson.id)
+        let isProcessing = lesson.cloudMediaSHA256 != nil && retryOffer == nil && !canContinueUpload && !message.hasPrefix("待核对")
+        let isDone = message.hasSuffix("已保存")
+
+        HStack(spacing: 8) {
+            if isProcessing {
+                ProgressView()
+                    .controlSize(.small)
+            } else {
+                Image(systemName: isDone ? "checkmark.circle.fill" : (retryOffer != nil || canContinueUpload ? "exclamationmark.triangle.fill" : "info.circle"))
+                    .font(.footnote)
+                    .foregroundStyle(isDone ? .green : (retryOffer != nil || canContinueUpload ? .orange : .secondary))
+            }
+            Text(message)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+            Spacer(minLength: 0)
+            if let retryOffer {
+                Button("选择重转") {
+                    retryForConfirmation = retryOffer
+                    confirmCloud = true
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(cloudBusy)
+            } else if canContinueUpload {
+                Button("继续上传") {
+                    retryForConfirmation = nil
+                    confirmCloud = true
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(cloudBusy)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
     private func readSavedTranscript(selectReader: Bool) {
+        transcriptLoadVersion += 1
+        let loadVersion = transcriptLoadVersion
         guard let data = lesson.transcriptData, let fingerprint = lesson.mediaFingerprint else {
             captions = []
+            captionVersion += 1
             return
         }
-        do {
-            captions = try SavedTranscript.decode(data, fingerprint: fingerprint, duration: lesson.duration)
-            if selectReader { reader = 0 }
-        } catch { self.error = error.localizedDescription }
+        let duration = lesson.duration
+        Task { @MainActor in
+            do {
+                let decoded = try await Task.detached(priority: .userInitiated) {
+                    try SavedTranscript.decode(data, fingerprint: fingerprint, duration: duration)
+                }.value
+                guard loadVersion == transcriptLoadVersion, lesson.transcriptData == data else { return }
+                captions = decoded
+                captionVersion += 1
+                if selectReader { reader = 0 }
+            } catch {
+                guard loadVersion == transcriptLoadVersion else { return }
+                self.error = error.localizedDescription
+            }
+        }
     }
 
     private func persist() {
@@ -631,6 +719,7 @@ struct LearningView: View {
                 do { try context.save() }
                 catch { context.rollback(); throw error }
                 captions = decoded
+                captionVersion += 1
                 followsCaption = true
                 reader = 0
             } catch { self.error = "字幕未导入：\(error.localizedDescription)" }

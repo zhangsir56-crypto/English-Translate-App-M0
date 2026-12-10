@@ -32,6 +32,7 @@ final class CaptionTimingTrace {
 struct CaptionReader: UIViewRepresentable {
     let captions: [Caption]
     let active: Int?
+    var captionVersion = 0
     var previewing = false
     var followsPlayback = false
     var timing: CaptionTimingTrace?
@@ -71,6 +72,7 @@ struct CaptionReader: UIViewRepresentable {
         var parent: CaptionReader
         private var ranges: [NSRange] = []
         private var renderedCaptions: [Caption] = []
+        private var renderedVersion: Int?
         private var highlighted: Int?
         #if DEBUG
         private var sawPaintedPreview = false
@@ -91,9 +93,16 @@ struct CaptionReader: UIViewRepresentable {
             if let pendingTiming, !canMeasure || pendingTiming.trace !== parent.timing || highlighted != parent.active {
                 stopTimingVisibilityCheck()
             }
-            if renderedCaptions != parent.captions {
+            let captionsChanged: Bool
+            if parent.captionVersion != 0 {
+                captionsChanged = renderedVersion != parent.captionVersion
+            } else {
+                captionsChanged = renderedVersion != 0 || renderedCaptions != parent.captions
+            }
+            if captionsChanged {
                 stopTimingVisibilityCheck()
                 renderedCaptions = parent.captions
+                renderedVersion = parent.captionVersion
                 highlighted = nil
                 let text = NSMutableString(capacity: 0)
                 ranges = renderedCaptions.map { caption in
@@ -223,11 +232,28 @@ struct CaptionReader: UIViewRepresentable {
             let selected = (textView.text as NSString).substring(with: range)
             return UIMenu(children: suggestedActions + [UIAction(title: "查询所选内容（验证）") { [weak self] _ in self?.parent.onQuery?(selected) }])
         }
+        static func captionIndex(at offset: Int, in ranges: [NSRange]) -> Int? {
+            var low = 0
+            var high = ranges.count
+            while low < high {
+                let mid = low + (high - low) / 2
+                let range = ranges[mid]
+                if offset < range.location {
+                    high = mid
+                } else if offset >= NSMaxRange(range) {
+                    low = mid + 1
+                } else {
+                    return mid
+                }
+            }
+            return nil
+        }
+
         @objc func tap(_ recognizer: UITapGestureRecognizer) {
             guard let view = recognizer.view as? UITextView, view.selectedRange.length == 0,
                   let point = view.closestPosition(to: recognizer.location(in: view)) else { return }
             let offset = view.offset(from: view.beginningOfDocument, to: point)
-            if let index = ranges.firstIndex(where: { NSLocationInRange(offset, $0) }) {
+            if let index = Self.captionIndex(at: offset, in: ranges) {
                 parent.onSeek(renderedCaptions[index].start)
             }
         }

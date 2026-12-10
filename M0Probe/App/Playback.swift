@@ -22,11 +22,14 @@ final class Playback: ObservableObject {
         observer = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.1, preferredTimescale: 600), queue: .main) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
-                let current = self.player.currentTime().seconds
-                if !self.seeking, current.isFinite { self.position = current }
                 let playing = self.player.timeControlStatus != .paused
-                if self.isPlaying != playing { self.isPlaying = playing }
-                self.updateNowPlaying()
+                let playingChanged = self.isPlaying != playing
+                if playingChanged { self.isPlaying = playing }
+                let current = self.player.currentTime().seconds
+                if !self.seeking, current.isFinite, playing || abs(current - self.position) >= 0.05 {
+                    if self.position != current { self.position = current }
+                }
+                if playingChanged { self.updateNowPlaying() }
                 if self.isPlaying, self.speech.isSpeaking { self.speech.stopSpeaking(at: .immediate) }
             }
         }
@@ -78,6 +81,7 @@ final class Playback: ObservableObject {
                     guard let self, item === self.player.currentItem else { return }
                     self.pause()
                     self.position = self.duration
+                    self.updateNowPlaying()
                 }
             }.store(in: &notifications)
     }
@@ -174,6 +178,7 @@ final class Playback: ObservableObject {
                     self.player.defaultRate = self.rate
                     if self.player.rate != self.rate { self.player.rate = self.rate }
                 }
+                self.updateNowPlaying()
             }
         }
     }

@@ -22,6 +22,22 @@ final class TimelineTests: XCTestCase {
         }
         XCTAssertNil(Timeline.activeIndex(at: 0, captions: []))
     }
+    func testBinarySearchActiveIndexAcrossManyCaptions() {
+        let captions = (0..<1_000).map { i in
+            Caption(start: Double(i) * 2.0 + 0.5, end: Double(i) * 2.0 + 1.5, text: "Cue \(i)")
+        }
+        let duration = 2_002.0
+        XCTAssertEqual(Timeline.activeIndex(at: 0, captions: captions, duration: duration), 0)
+        XCTAssertEqual(Timeline.activeIndex(at: 0.499, captions: captions, duration: duration), 0)
+        XCTAssertEqual(Timeline.activeIndex(at: 0.5, captions: captions, duration: duration), 0)
+        XCTAssertEqual(Timeline.activeIndex(at: 2.499, captions: captions, duration: duration), 0)
+        XCTAssertEqual(Timeline.activeIndex(at: 2.5, captions: captions, duration: duration), 1)
+        XCTAssertEqual(Timeline.activeIndex(at: 1_000.5, captions: captions, duration: duration), 500)
+        XCTAssertEqual(Timeline.activeIndex(at: 1_002.4, captions: captions, duration: duration), 500)
+        XCTAssertEqual(Timeline.activeIndex(at: 2_001.9, captions: captions, duration: duration), 999)
+        XCTAssertNil(Timeline.activeIndex(at: duration, captions: captions, duration: duration))
+    }
+
     func testSavedTranscriptDecodesMillisecondsAndFollowsMediaTime() throws {
         let data = Data(#"{"mediaSHA256":"abc","captions":[{"text":"First.","startMs":1470,"endMs":3510},{"text":"Next.","startMs":4100,"endMs":5500}]}"#.utf8)
         let captions = try SavedTranscript.decode(data, fingerprint: "abc", duration: 8)
@@ -172,6 +188,25 @@ final class TimelineTests: XCTestCase {
         XCTAssertEqual(view.selectedRange, selection)
         XCTAssertNil(view.textStorage.attribute(.backgroundColor, at: targetOffset, effectiveRange: nil))
         XCTAssertNotNil(view.textStorage.attribute(.backgroundColor, at: nextOffset, effectiveRange: nil))
+    }
+
+    @MainActor
+    func testCaptionIndexBinarySearchFindsRangeAndIgnoresGaps() {
+        let ranges = [
+            NSRange(location: 0, length: 5),
+            NSRange(location: 7, length: 11),
+            NSRange(location: 20, length: 4)
+        ]
+        XCTAssertEqual(CaptionReader.Coordinator.captionIndex(at: 0, in: ranges), 0)
+        XCTAssertEqual(CaptionReader.Coordinator.captionIndex(at: 4, in: ranges), 0)
+        XCTAssertNil(CaptionReader.Coordinator.captionIndex(at: 5, in: ranges))
+        XCTAssertNil(CaptionReader.Coordinator.captionIndex(at: 6, in: ranges))
+        XCTAssertEqual(CaptionReader.Coordinator.captionIndex(at: 7, in: ranges), 1)
+        XCTAssertEqual(CaptionReader.Coordinator.captionIndex(at: 17, in: ranges), 1)
+        XCTAssertNil(CaptionReader.Coordinator.captionIndex(at: 19, in: ranges))
+        XCTAssertEqual(CaptionReader.Coordinator.captionIndex(at: 20, in: ranges), 2)
+        XCTAssertEqual(CaptionReader.Coordinator.captionIndex(at: 23, in: ranges), 2)
+        XCTAssertNil(CaptionReader.Coordinator.captionIndex(at: 24, in: ranges))
     }
     #endif
 

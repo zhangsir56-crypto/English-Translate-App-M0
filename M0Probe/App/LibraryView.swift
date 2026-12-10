@@ -17,22 +17,43 @@ struct LibraryView: View {
     @State private var rename: Lesson?
     @State private var title = ""
     @State private var deleting: Lesson?
+    private let cloud = CloudTranscription.shared
     private let notifications = TranscriptionNotifications.shared
 
     private var recoveringCloudTasks: Bool {
         scenePhase == .active && lessons.contains { $0.cloudMediaSHA256 != nil }
     }
 
+    private var filteredLessons: [Lesson] {
+        lessons.filter { search.isEmpty || $0.title.localizedStandardContains($0) }
+    }
+
     var body: some View {
         NavigationStack {
-            List {
-                if busy { ProgressView("正在导入文件…") }
-                if lessons.isEmpty { Text("导入 MP3、MP4 或 PDF 开始学习") }
-                ForEach(lessons.filter { search.isEmpty || $0.title.localizedStandardContains(search) }) { lesson in
-                    courseRow(lesson)
+            Group {
+                if lessons.isEmpty {
+                    emptyLibraryState
+                } else if filteredLessons.isEmpty {
+                    ContentUnavailableView.search(text: search)
+                } else {
+                    List {
+                        ForEach(filteredLessons) { lesson in
+                            courseRow(lesson)
+                        }
+                    }
+                    .listStyle(.insetGrouped)
                 }
             }
             .navigationTitle("课程库")
+            .overlay {
+                if busy {
+                    ProgressView("正在导入文件…")
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 16)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .shadow(color: .black.opacity(0.1), radius: 8, y: 2)
+                }
+            }
             .task {
                 guard !busy else { return }
                 busy = true
@@ -107,27 +128,51 @@ struct LibraryView: View {
     @MainActor
     private func recoverCloudTasks() async {
         let descriptor = FetchDescriptor<Lesson>(predicate: #Predicate { $0.cloudMediaSHA256 != nil })
+        var delaySeconds = 3
         while !Task.isCancelled {
             guard let pending = try? context.fetch(descriptor), !pending.isEmpty else { return }
+            let beforeMessages = cloud.messages
+            let beforeOffers = cloud.retryOffers
+            let beforeRetryable = cloud.retryable
             for lesson in pending {
                 guard !Task.isCancelled else { return }
-                await CloudTranscription.shared.refresh(lesson, in: context)
+                await cloud.refresh(lesson, in: context)
             }
-            try? await Task.sleep(for: .seconds(3))
+            let changed = cloud.messages != beforeMessages || cloud.retryOffers != beforeOffers || cloud.retryable != beforeRetryable
+            delaySeconds = changed ? 3 : min(delaySeconds * 2, 20)
+            try? await Task.sleep(for: .seconds(delaySeconds))
+        }
+    }
+
+    private var emptyLibraryState: some View {
+        ContentUnavailableView {
+            Label("导入 MP3、MP4 或 PDF 开始学习", systemImage: "books.vertical")
+        } description: {
+            Text("支持离线音视频播放、PDF 同步阅读与云端字幕转写。")
+        } actions: {
+            Button("导入音频或视频") {
+                media = true
+                importing = true
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(busy)
+
+            Button("导入 PDF 教材") {
+                media = false
+                importing = true
+            }
+            .buttonStyle(.bordered)
+            .disabled(busy)
         }
     }
 
     private func courseRow(_ lesson: Lesson) -> some View {
         Button { selected = lesson } label: {
-            VStack(alignment: .leading) {
-                Text(lesson.title).foregroundStyle(.primary)
-                if lesson.mediaPath != nil {
-                    Text("\(Int(lesson.position)) / \(Int(lesson.duration)) 秒").font(.caption).foregroundStyle(.secondary)
-                } else { Text("PDF 阅读").font(.caption).foregroundStyle(.secondary) }
-                if let message = CloudTranscription.shared.messages[lesson.id] {
-                    Text(message).font(.caption).foregroundStyle(.secondary)
-                }
-            }
+            LessonRowContent(
+                lesson: lesson,
+                cloudMessage: cloud.messages[lesson.id],
+                needsAction: cloud.retryable.contains(lesson.id) || cloud.retryOffers[lesson.id] != nil
+            )
         }
         .disabled(busy)
         .contextMenu {
@@ -181,5 +226,75 @@ struct LibraryView: View {
                 self.error = "导入失败：\(error.localizedDescription)。请检查文件、音轨、加密状态及空间。"
             }
         }
+    }
+}
+
+private struct LessonRowContent: View {
+    let lesson: Lesson
+    let cloudMessage: String?
+    let needsAction: Bool
+
+    private var progress: Double {
+        guard lesson.duration.isFinite, lesson.duration > 0 else { return 0 }
+        return min(max(lesson.position / lesson.duration, 0), 1)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(lesson.title)
+                .font(.headline)
+                .foregroundStyle(.primary)
+                .lineLimit(2)
+
+            if lesson.mediaPath != nil {
+                VStack(alignment: .leading, spacing: 4) {
+                    ProgressView(value: progress)
+                        .tint(.accentColor)
+                        .accessibilityHidden(true)
+                    HStack {
+                        Text(LessonProgressSlider.clockTime(lesson.position))
+                        Spacer()
+                        Text(LessonProgressSlider.clockTime(lesson.duration))
+                    }
+                    .font(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                }
+            }
+
+            HStack(spacing: 6) {
+                if lesson.mediaPath != nil {
+                    badge(lesson.hasVideo ? "视频" : "音频", systemImage: lesson.hasVideo ? "video.fill" : "waveform")
+                }
+                if lesson.pdfPath != nil {
+                    badge("PDF · 第 \(lesson.pdfPage + 1) 页", systemImage: "doc.text")
+                }
+                if lesson.transcriptData != nil {
+                    badge("字幕", systemImage: "captions.bubble")
+                }
+            }
+
+            if let cloudMessage {
+                HStack(spacing: 6) {
+                    Image(systemName: needsAction ? "exclamationmark.triangle.fill" : "icloud.and.arrow.up")
+                        .font(.caption2)
+                        .foregroundStyle(needsAction ? .orange : .secondary)
+                    Text(cloudMessage)
+                        .font(.caption)
+                        .foregroundStyle(needsAction ? .orange : .secondary)
+                        .lineLimit(2)
+                }
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func badge(_ text: String, systemImage: String) -> some View {
+        Label(text, systemImage: systemImage)
+            .font(.caption2.weight(.medium))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(.quaternary, in: Capsule())
     }
 }
