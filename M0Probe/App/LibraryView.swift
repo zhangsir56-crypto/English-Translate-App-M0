@@ -25,7 +25,7 @@ struct LibraryView: View {
     }
 
     private var filteredLessons: [Lesson] {
-        lessons.filter { search.isEmpty || $0.title.localizedStandardContains($0) }
+        lessons.filter { search.isEmpty || $0.title.localizedStandardContains(search) }
     }
 
     var body: some View {
