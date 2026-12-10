@@ -481,14 +481,14 @@ struct LearningView: View {
                 }
             }
 
-            HStack(spacing: 12) {
+            HStack(spacing: 8) {
                 PlaybackRateMenu(rate: playback.rate) { rate in
                     playback.setRate(rate)
                 }
                 .equatable()
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                HStack(spacing: 24) {
+                HStack(spacing: 16) {
                     Button {
                         playback.seek(to: playback.position - 15)
                     } label: {
@@ -874,17 +874,22 @@ struct PlaybackRateMenu: View, Equatable {
                 }
             }
         } label: {
-            Text("\(formattedRate(rate))×")
-                .font(.subheadline.weight(.semibold))
-                .monospacedDigit()
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(.quaternary, in: Capsule())
-                .frame(minWidth: 44, minHeight: 44, alignment: .leading)
-                .contentShape(Rectangle())
+            ZStack {
+                Text("0.75×")
+                    .hidden()
+                    .accessibilityHidden(true)
+                Text("\(formattedRate(rate))×")
+            }
+            .font(.subheadline.weight(.semibold))
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(.quaternary, in: Capsule())
+            .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
         }
         .accessibilityLabel("倍速")
         .accessibilityValue("\(formattedRate(rate))倍")

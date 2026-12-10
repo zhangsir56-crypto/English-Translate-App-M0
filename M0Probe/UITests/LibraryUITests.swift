@@ -166,9 +166,12 @@ final class LibraryUITests: XCTestCase {
             let seeked = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in position() > 100 }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [seeked], timeout: 10), .completed)
             let rateButton = app.buttons["倍速"]
+            let backButton = app.buttons["后退15秒"]
             XCTAssertTrue(rateButton.waitForExistence(timeout: 5), app.debugDescription)
             XCTAssertGreaterThanOrEqual(rateButton.frame.width, 43.5)
             XCTAssertGreaterThanOrEqual(rateButton.frame.height, 43.5)
+            XCTAssertLessThan(rateButton.frame.maxX, backButton.frame.minX)
+            let initialRateWidth = rateButton.frame.width
             func selectRate(_ title: String, expectedValue: String) {
                 // XCTest reports an invalid hit point for this visible SwiftUI Menu container,
                 // matching the toolbar Menu workaround in openPicker.
@@ -180,6 +183,8 @@ final class LibraryUITests: XCTestCase {
                     (rateButton.value as? String) == expectedValue && !option.exists
                 }, object: nil)
                 XCTAssertEqual(XCTWaiter.wait(for: [updated], timeout: 5), .completed, app.debugDescription)
+                XCTAssertEqual(rateButton.frame.width, initialRateWidth, accuracy: 1.0)
+                XCTAssertLessThan(rateButton.frame.maxX, backButton.frame.minX)
             }
             selectRate("0.5×", expectedValue: "0.5倍")
             XCTAssertTrue(app.buttons["播放"].exists)
