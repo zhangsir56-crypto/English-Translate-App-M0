@@ -205,7 +205,7 @@ struct LearningView: View {
             }
             .onChange(of: playback.position) { _, value in
                 lesson.position = value
-                if abs(value - lastSavedPosition) >= 5 || !playback.isPlaying {
+                if abs(value - lastSavedPosition) >= 1 || !playback.isPlaying {
                     persist()
                     lastSavedPosition = value
                 }
@@ -628,8 +628,11 @@ struct LearningView: View {
     private func cloudStatusBanner(_ message: String) -> some View {
         let retryOffer = lesson.transcriptData == nil ? cloud.retryOffers[lesson.id] : nil
         let canContinueUpload = lesson.transcriptData == nil && cloud.retryable.contains(lesson.id)
-        let isProcessing = lesson.cloudMediaSHA256 != nil && retryOffer == nil && !canContinueUpload && !message.hasPrefix("待核对")
-        let isDone = message.hasSuffix("已保存")
+        let isProcessing = lesson.cloudMediaSHA256 != nil && [
+            "等待系统上传", "等待系统上传整段音频", "正在等待上传完成", "正在上传整段音频",
+            "云端排队中", "Azure 英文转写中", "有道整集转写中"
+        ].contains(message)
+        let isDone = message.hasSuffix("已保存") || message.hasPrefix("英文已保存，")
 
         HStack(spacing: 8) {
             if isProcessing {
@@ -643,7 +646,6 @@ struct LearningView: View {
             Text(message)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-                .lineLimit(2)
             Spacer(minLength: 0)
             if let retryOffer {
                 Button("选择重转") {
@@ -679,6 +681,7 @@ struct LearningView: View {
             return
         }
         let duration = lesson.duration
+        let readerAtLoad = reader
         Task { @MainActor in
             do {
                 let decoded = try await Task.detached(priority: .userInitiated) {
@@ -687,7 +690,7 @@ struct LearningView: View {
                 guard loadVersion == transcriptLoadVersion, lesson.transcriptData == data else { return }
                 captions = decoded
                 captionVersion += 1
-                if selectReader { reader = 0 }
+                if selectReader && reader == readerAtLoad { reader = 0 }
             } catch {
                 guard loadVersion == transcriptLoadVersion else { return }
                 self.error = error.localizedDescription

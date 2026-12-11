@@ -42,7 +42,9 @@ struct SettingsView: View {
 
     private var notificationLabel: String {
         switch notificationStatus {
-        case .authorized, .provisional, .ephemeral: return "已开启"
+        case .authorized: return "已允许"
+        case .provisional: return "静默授权"
+        case .ephemeral: return "临时授权"
         case .denied: return "已关闭"
         case .notDetermined: return "未申请"
         @unknown default: return "未知"
@@ -59,12 +61,12 @@ struct SettingsView: View {
                 Section("云转写与设备绑定") {
                     LabeledContent("设备状态") {
                         Label(
-                            isBound ? "已绑定" : "未绑定",
+                            isBound ? "已保存凭据" : "未绑定",
                             systemImage: isBound ? "checkmark.circle.fill" : "exclamationmark.circle"
                         )
                         .foregroundStyle(isBound ? .green : .secondary)
                     }
-                    LabeledContent("进行中任务", value: "\(activeCloudCount) 项")
+                    LabeledContent("待完成转写", value: "\(activeCloudCount) 项")
                     if !isBound {
                         Button("绑定转写设备…") { showBinding = true }
                             .disabled(bindingBusy)
@@ -72,7 +74,7 @@ struct SettingsView: View {
                 }
 
                 Section("通知提醒") {
-                    LabeledContent("锁屏完成通知", value: notificationLabel)
+                    LabeledContent("系统通知权限", value: notificationLabel)
                     if notificationStatus == .notDetermined {
                         Button("开启完成通知") {
                             Task { await requestNotificationPermission() }
@@ -89,7 +91,7 @@ struct SettingsView: View {
                 Section("本地存储") {
                     LabeledContent("课程总数", value: "\(lessons.count) 门")
                     LabeledContent("音视频 / PDF / 字幕", value: "\(mediaCount) / \(pdfCount) / \(transcriptCount)")
-                    LabeledContent("本地文件占用", value: formattedStorage)
+                    LabeledContent("音视频与 PDF 占用", value: formattedStorage)
                 }
 
                 Section("关于") {

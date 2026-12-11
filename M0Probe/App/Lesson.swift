@@ -10,7 +10,7 @@ final class Lesson {
     var mediaFingerprint: String?
     var pdfPath: String?
     var pdfFingerprint: String?
-    @Attribute(.externalStorage) var transcriptData: Data?
+    var transcriptData: Data?
     var cloudMediaSHA256: String?
     var cloudBilingual: Bool?
     var cloudTaskID: String?
