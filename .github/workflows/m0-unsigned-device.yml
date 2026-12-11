@@ -7,39 +7,39 @@ jobs:
   build:
     runs-on: macos-15
     timeout-minutes: 20
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Build unsigned iPhone Release app
+      - name: Build universal iOS Simulator Release app for Appetize
         working-directory: M0Probe
         shell: bash
         run: |
           set -euo pipefail
           xcodebuild -version
-          xcrun --sdk iphoneos --show-sdk-version
+          xcrun --sdk iphonesimulator --show-sdk-version
           xcodebuild -project M0Probe.xcodeproj -scheme M0Probe \
-            -configuration Release -destination 'generic/platform=iOS' \
-            -derivedDataPath "$RUNNER_TEMP/m0-device" -onlyUsePackageVersionsFromResolvedFile \
+            -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/appetize-sim" \
+            -onlyUsePackageVersionsFromResolvedFile \
+            ONLY_ACTIVE_ARCH=NO ARCHS='arm64 x86_64' \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
-      - name: Verify device build
+      - name: Verify and package simulator app zip
         shell: bash
         run: |
           set -euo pipefail
-          app="$RUNNER_TEMP/m0-device/Build/Products/Release-iphoneos/M0Probe.app"
+          products="$RUNNER_TEMP/appetize-sim/Build/Products/Release-iphonesimulator"
+          app="$products/M0Probe.app"
           binary="$app/M0Probe"
-          arch="$(xcrun lipo -archs "$binary")"
-          platform="$(plutil -extract DTPlatformName raw -o - "$app/Info.plist")"
-          minimum="$(plutil -extract MinimumOSVersion raw -o - "$app/Info.plist")"
-          build_info="$(xcrun vtool -show-build "$binary")"
-          printf 'Architecture: %s\nPlatform: %s\nMinimum iOS: %s\n%s\n' "$arch" "$platform" "$minimum" "$build_info"
-          [[ "$arch" == arm64 && "$platform" == iphoneos && "$minimum" == 18.0 ]]
-          [[ "$(awk '$1 == "minos" { print $2 }' <<< "$build_info")" == 18.0 ]]
-          [[ ! -e "$app/embedded.mobileprovision" ]]
-          if codesign --display "$app" >/dev/null 2>&1; then
-            echo 'Unexpected code signature'
-            exit 1
-          fi
-          echo 'PASS: unsigned arm64 iPhone Release build, minimum iOS 18.0'
+          xcrun lipo -info "$binary"
+          xcrun vtool -show-build "$binary"
+          (cd "$products" && zip -r -y "$RUNNER_TEMP/M0Probe.app.zip" M0Probe.app)
+          ls -lh "$RUNNER_TEMP/M0Probe.app.zip"
+      - name: Upload Appetize simulator zip
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: appetize-m0probe-simulator
+          retention-days: 1
+          if-no-files-found: error
+          path: ${{ runner.temp }}/M0Probe.app.zip
