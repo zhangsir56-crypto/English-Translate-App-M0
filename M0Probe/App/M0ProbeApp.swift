@@ -29,11 +29,10 @@ struct M0ProbeApp: App {
 @MainActor
 private struct MainTabView: View {
     @State private var selectedTab = 0
-    private let notifications = TranscriptionNotifications.shared
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            LibraryView()
+            LibraryView(onOpenNotification: { selectedTab = 0 })
                 .tabItem { Label("课程库", systemImage: "books.vertical") }
                 .tag(0)
 
@@ -44,9 +43,6 @@ private struct MainTabView: View {
             SettingsView()
                 .tabItem { Label("设置", systemImage: "gearshape") }
                 .tag(2)
-        }
-        .onChange(of: notifications.pendingRoute, initial: true) { _, route in
-            if route != nil { selectedTab = 0 }
         }
     }
 }

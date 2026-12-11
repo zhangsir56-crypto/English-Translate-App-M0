@@ -123,7 +123,16 @@ final class CloudTranscription {
         var item = Self.keychainQuery
         item[kSecValueData as String] = Data(token.utf8)
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else { throw Failure.keychain }
+        let status = SecItemAdd(item as CFDictionary, nil)
+        if status == errSecDuplicateItem {
+            let updateStatus = SecItemUpdate(Self.keychainQuery as CFDictionary, [
+                kSecValueData as String: Data(token.utf8),
+                kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            ] as CFDictionary)
+            guard updateStatus == errSecSuccess else { throw Failure.keychain }
+        } else if status != errSecSuccess {
+            throw Failure.keychain
+        }
     }
 
     func start(_ lesson: Lesson, in context: ModelContext, bilingual: Bool) throws {

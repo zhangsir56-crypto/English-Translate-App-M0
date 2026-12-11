@@ -13,6 +13,7 @@ struct SettingsView: View {
     @State private var notificationStatus: UNAuthorizationStatus = .notDetermined
     @State private var storageBytes: Int64 = 0
     @State private var showBinding = false
+    @State private var confirmRebind = false
     @State private var bindingCode = ""
     @State private var bindingBusy = false
     @State private var error: String?
@@ -51,6 +52,10 @@ struct SettingsView: View {
         }
     }
 
+    private var storageSignature: [String] {
+        lessons.map { "\($0.mediaPath ?? "")|\($0.pdfPath ?? "")" }
+    }
+
     private var formattedStorage: String {
         ByteCountFormatter.string(fromByteCount: storageBytes, countStyle: .file)
     }
@@ -67,7 +72,10 @@ struct SettingsView: View {
                         .foregroundStyle(isBound ? .green : .secondary)
                     }
                     LabeledContent("待完成转写", value: "\(activeCloudCount) 项")
-                    if !isBound {
+                    if isBound {
+                        Button("重新绑定转写设备…") { confirmRebind = true }
+                            .disabled(bindingBusy)
+                    } else {
                         Button("绑定转写设备…") { showBinding = true }
                             .disabled(bindingBusy)
                     }
@@ -102,12 +110,18 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("设置")
-            .task { await refreshState() }
+            .onAppear { Task { await refreshState() } }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Task { await refreshState() } }
             }
-            .onChange(of: lessons.count) { _, _ in
+            .onChange(of: storageSignature) { _, _ in
                 Task { await refreshStorage() }
+            }
+            .confirmationDialog("重新绑定转写设备？", isPresented: $confirmRebind, titleVisibility: .visible) {
+                Button("输入新绑定码") { showBinding = true }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("仅在旧凭据已失效或管理员发放新绑定码时使用。绑定成功后将替换当前设备凭据。")
             }
             .alert("绑定转写设备", isPresented: $showBinding) {
                 TextField("一次性绑定码", text: $bindingCode)

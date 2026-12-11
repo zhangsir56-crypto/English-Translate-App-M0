@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 @MainActor
 struct LibraryView: View {
+    var onOpenNotification: (() -> Void)? = nil
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
     @Query(sort: \Lesson.createdAt, order: .reverse) private var lessons: [Lesson]
@@ -13,6 +14,7 @@ struct LibraryView: View {
     @State private var importing = false
     @State private var media = true
     @State private var busy = false
+    @State private var cleanedOrphans = false
     @State private var error: String?
     @State private var rename: Lesson?
     @State private var title = ""
@@ -44,7 +46,9 @@ struct LibraryView: View {
                     .listStyle(.insetGrouped)
                 }
             }
+            .searchableWhen(!lessons.isEmpty, text: $search, prompt: "搜索课程标题")
             .navigationTitle("课程库")
+            .toolbar(.visible, for: .tabBar)
             .overlay {
                 if busy {
                     ProgressView("正在导入文件…")
@@ -55,18 +59,22 @@ struct LibraryView: View {
                 }
             }
             .task {
-                guard !busy else { return }
-                busy = true
-                defer { busy = false }
+                guard !cleanedOrphans, !busy else { return }
+                cleanedOrphans = true
                 do {
                     let current = try context.fetch(FetchDescriptor<Lesson>())
                     let paths = Set(current.flatMap { [$0.mediaPath, $0.pdfPath].compactMap { $0 } })
-                    try await Task.detached {
+                    try await Task.detached(priority: .utility) {
                         try LessonFiles.removeUnreferenced(in: LessonFiles.directory, keeping: paths)
                     }.value
-                } catch { self.error = "文件清理未完成，下次打开课程库将重试：\(error.localizedDescription)" }
+                } catch {
+                    cleanedOrphans = false
+                    self.error = "文件清理未完成，下次打开课程库将重试：\(error.localizedDescription)"
+                }
             }
-            .searchable(text: $search, prompt: "搜索课程标题")
+            .onChange(of: lessons.isEmpty) { _, empty in
+                if empty { search = "" }
+            }
             .toolbar {
                 Menu("导入") {
                     Button("MP3 / MP4") { media = true; importing = true }
@@ -113,6 +121,7 @@ struct LibraryView: View {
         }
         .onChange(of: notifications.pendingRoute, initial: true) { _, route in
             guard let route else { return }
+            onOpenNotification?()
             if let lesson = lessons.first(where: { route.matches($0) }) {
                 selected = lesson
             } else {
@@ -296,5 +305,16 @@ private struct LessonRowContent: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .background(.quaternary, in: Capsule())
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func searchableWhen(_ active: Bool, text: Binding<String>, prompt: String) -> some View {
+        if active {
+            self.searchable(text: text, prompt: prompt)
+        } else {
+            self
+        }
     }
 }
