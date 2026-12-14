@@ -125,6 +125,7 @@ private extension NSRange {
     func checkedBounds(in text: String) -> Range<String.Index>? {
         let count = text.utf16.count
         guard location >= 0, location <= count, length > 0, length <= count - location else { return nil }
+        guard (text as NSString).rangeOfComposedCharacterSequences(for: self) == self else { return nil }
         return Range(self, in: text)
     }
 }
