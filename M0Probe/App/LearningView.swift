@@ -15,6 +15,8 @@ struct LearningView: View {
     @AppStorage("playbackRate") private var savedRate = 1.0
     @State private var document: PDFDocument?
     @State private var reader = 1
+    @State private var readers = LessonReaders()
+    @State private var query: LessonQuery?
     @State private var blind = false
     @State private var collapsed = false
     @State private var previewPosition: Double?
@@ -113,6 +115,7 @@ struct LearningView: View {
                 Text("输入管理员发给你的一次性绑定码。")
             }
             .background { attachmentImporter }
+            .sheet(item: $query, onDismiss: closeQuery) { LessonQueryCard(query: $0) }
             .alert("操作未完成", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("好") { error = nil }
             } message: { Text(error ?? "") }
@@ -211,6 +214,7 @@ struct LearningView: View {
                 }
             }
             .onChange(of: playback.isPlaying) { _, playing in
+                if playing && query != nil { playback.pause() }
                 if !playing {
                     lesson.position = playback.position
                     persist()
@@ -227,6 +231,52 @@ struct LearningView: View {
             .onDisappear { persist(); playback.pause() }
     }
 
+    private var readerControls: some View {
+        HStack(spacing: 12) {
+            Picker("阅读内容", selection: $reader) {
+                Text("转写").tag(0)
+                Text("PDF").tag(1)
+            }
+            .pickerStyle(.segmented)
+            Button { openQuery() } label: {
+                Label("查询", systemImage: "magnifyingglass")
+                    .fixedSize()
+                    .frame(minHeight: 44)
+            }
+            .accessibilityIdentifier("lessonQuery")
+            .accessibilityHint("长按选择英文后查询，未选文时可手动输入")
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+    }
+
+    private func openQuery(_ menuRange: NSRange? = nil) {
+        guard !blind, query == nil else { return }
+        playback.pause()
+        if reader == 0 {
+            guard let view = readers.transcript,
+                  let coordinator = view.delegate as? CaptionReader.Coordinator else {
+                query = LessonQuery(hint: "暂无可选字幕，可手动输入英文。")
+                return
+            }
+            let range = menuRange ?? view.selectedRange
+            let selection = coordinator.query(range, lessonID: lesson.id, version: captionVersion)
+            query = LessonQuery(selection: selection, hint: selection == nil ? "请长按选取英文字幕，或在此手动输入。" : "")
+        } else if let document, let view = readers.pdf, view.document === document,
+                  let selected = view.currentSelection, let fingerprint = lesson.pdfFingerprint {
+            query = LessonQuery.pdf(selected, document: document, lessonID: lesson.id, fingerprint: fingerprint)
+        } else {
+            query = LessonQuery(hint: "长按 PDF 选取文字后点查询。扫描件或受保护页面可改用转写或手动输入。")
+        }
+    }
+
+    private func closeQuery() {
+        playback.pause()
+        if reader == 0, let view = readers.transcript, view.selectedRange.length > 0 {
+            view.selectedRange = NSRange(location: view.selectedRange.location, length: 0)
+        }
+    }
+
     private var mainContent: some View {
         VStack(spacing: 0) {
             if lesson.mediaPath != nil, lesson.hasVideo, !collapsed {
@@ -239,17 +289,11 @@ struct LearningView: View {
             }
             ZStack {
                 VStack(spacing: 10) {
-                    Picker("阅读内容", selection: $reader) {
-                        Text("转写").tag(0)
-                        Text("PDF").tag(1)
-                    }
-                    .pickerStyle(.segmented)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
+                    readerControls
 
                     ZStack {
                         if let document {
-                            LessonPDFReader(document: document, initialPage: lesson.pdfPage) { page in
+                            LessonPDFReader(document: document, initialPage: lesson.pdfPage, readers: readers) { page in
                                 lesson.pdfPage = page
                                 persist()
                             }
@@ -444,7 +488,9 @@ struct LearningView: View {
                         timing: scenePhase == .active ? captionTimingTrace : nil,
                         sampledPosition: playback.position,
                         seekVersion: playback.seekVersion,
-                        onManualScroll: { followsCaption = false }, onPainted: captionPaintedHandler, onSeek: { time in
+                        onManualScroll: { followsCaption = false }, readers: readers,
+                        onLookup: { range in openQuery(range) },
+                        onPainted: captionPaintedHandler, onSeek: { time in
                             followsCaption = true
                             playback.seek(to: time)
                         }
@@ -781,11 +827,13 @@ struct LearningView: View {
 struct LessonPDFReader: UIViewRepresentable {
     let document: PDFDocument
     let initialPage: Int
+    let readers: LessonReaders
     let onPage: (Int) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(onPage: onPage) }
     func makeUIView(context: Context) -> PDFView {
         let view = RestoringPDFView()
+        readers.pdf = view
         view.autoScales = true
         view.displayMode = .singlePageContinuous
         view.onReadyToRestore = { [weak coordinator = context.coordinator] pdfView in

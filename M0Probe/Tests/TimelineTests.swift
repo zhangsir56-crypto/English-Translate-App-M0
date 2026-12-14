@@ -4,6 +4,7 @@ import XCTest
 #else
 import SwiftUI
 import UIKit
+import PDFKit
 @testable import M0Probe
 #endif
 
@@ -188,6 +189,60 @@ final class TimelineTests: XCTestCase {
         XCTAssertEqual(view.selectedRange, selection)
         XCTAssertNil(view.textStorage.attribute(.backgroundColor, at: targetOffset, effectiveRange: nil))
         XCTAssertNotNil(view.textStorage.attribute(.backgroundColor, at: nextOffset, effectiveRange: nil))
+    }
+
+    @MainActor
+    func testReaderQueriesEnglishOnlyAndRejectsStaleVersion() throws {
+        let lesson = UUID()
+        let view = UITextView()
+        let reader = CaptionReader(captions: [
+            Caption(start: 1, end: 2, text: "First.", translation: "第一句"),
+            Caption(start: 3, end: 4, text: "Second.", translation: "第二句")
+        ], active: 0, captionVersion: 7, onSeek: { _ in XCTFail("Selection must not seek") })
+        let coordinator = reader.makeCoordinator()
+        coordinator.render(view)
+        let range = (view.text as NSString).range(of: "First.\n第一句\n\nSecond.")
+        coordinator.parent.onLookup = { _ in }
+        let copy = UIAction(title: "Copy") { _ in }
+        let menu = try XCTUnwrap(coordinator.textView(view, editMenuForTextIn: range, suggestedActions: [copy]))
+        XCTAssertEqual(menu.children.map { $0.title }, ["查询选文", "Copy"])
+        let query = try XCTUnwrap(coordinator.query(range, lessonID: lesson, version: 7))
+        XCTAssertEqual(query.text, "First. Second.")
+        XCTAssertEqual(query.source, .transcript(lessonID: lesson, version: 7, cues: 0...1, start: 1, end: 4))
+        XCTAssertNil(coordinator.query(range, lessonID: lesson, version: 8))
+        XCTAssertNil(coordinator.query((view.text as NSString).range(of: "第二句"), lessonID: lesson, version: 7))
+    }
+
+    @MainActor
+    func testLessonPDFQueryKeepsPageAnchorAndRejectsCrossPageContext() throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "010 - Driving Sales", withExtension: "pdf"))
+        let document = try XCTUnwrap(PDFDocument(url: url))
+        let page = try XCTUnwrap(document.page(at: 1))
+        let text = try XCTUnwrap(page.string)
+        let word = (text as NSString).range(of: "[A-Za-z]+", options: .regularExpression)
+        XCTAssertNotEqual(word.location, NSNotFound)
+        guard word.location != NSNotFound else { return }
+        let selection = try XCTUnwrap(page.selection(for: word))
+        let id = UUID()
+        let preview = LessonQuery.pdf(selection, document: document, lessonID: id, fingerprint: "fixture")
+        let result = try XCTUnwrap(preview.selection)
+        XCTAssertEqual(result.text, (text as NSString).substring(with: word))
+        XCTAssertEqual(result.source, .pdf(lessonID: id, fingerprint: "fixture", pageIndex: 1))
+        let other = try XCTUnwrap(document.page(at: 2)?.selection(for: NSRange(location: 0, length: 10)))
+        selection.add(other)
+        let mixed = LessonQuery.pdf(selection, document: document, lessonID: id, fingerprint: "fixture")
+        XCTAssertNil(mixed.selection)
+        XCTAssertFalse(mixed.draft.isEmpty)
+    }
+
+    @MainActor
+    func testPDFColumnJumpsDisableContext() {
+        let top = CGRect(x: 10, y: 120, width: 100, height: 12)
+        let next = CGRect(x: 10, y: 100, width: 90, height: 12)
+        XCTAssertTrue(LessonQuery.singleColumn([top, next]))
+        XCTAssertFalse(LessonQuery.singleColumn([next, top]))
+        XCTAssertFalse(LessonQuery.singleColumn([top, next.offsetBy(dx: 150, dy: 0)]))
+        XCTAssertFalse(LessonQuery.singleColumn([]))
     }
 
     @MainActor

@@ -39,6 +39,8 @@ struct CaptionReader: UIViewRepresentable {
     var sampledPosition: Double = 0
     var seekVersion = 0
     var onManualScroll: (() -> Void)?
+    var readers: LessonReaders?
+    var onLookup: ((NSRange) -> Void)?
     var onQuery: ((String) -> Void)?
     var onSelection: ((String) -> Void)?
     var onPainted: ((String) -> Void)?
@@ -47,6 +49,7 @@ struct CaptionReader: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeUIView(context: Context) -> UITextView {
         let view = UITextView()
+        readers?.transcript = view
         view.isEditable = false
         view.isSelectable = true
         view.adjustsFontForContentSizeCategory = true
@@ -70,7 +73,14 @@ struct CaptionReader: UIViewRepresentable {
 
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: CaptionReader
-        private var ranges: [NSRange] = []
+        private var display = CaptionText([])
+        private var ranges: [NSRange] { display.ranges }
+
+        func query(_ range: NSRange, lessonID: UUID, version: Int) -> QuerySelection? {
+            guard version == renderedVersion else { return nil }
+            return display.selection(range, lessonID: lessonID, version: version)
+        }
+
         private var renderedCaptions: [Caption] = []
         private var renderedVersion: Int?
         private var highlighted: Int?
@@ -104,14 +114,8 @@ struct CaptionReader: UIViewRepresentable {
                 renderedCaptions = parent.captions
                 renderedVersion = parent.captionVersion
                 highlighted = nil
-                let text = NSMutableString(capacity: 0)
-                ranges = renderedCaptions.map { caption in
-                    let lines = caption.translation.map { caption.text + "\n" + $0 } ?? caption.text
-                    let range = NSRange(location: text.length, length: (lines as NSString).length)
-                    text.append(lines + "\n\n")
-                    return range
-                }
-                view.text = text as String
+                display = CaptionText(renderedCaptions)
+                view.text = display.text
             }
             let changed = highlighted != parent.active
             if changed {
@@ -227,6 +231,14 @@ struct CaptionReader: UIViewRepresentable {
             else { wasFollowing = false }
         }
         func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
+            if parent.onLookup != nil, range.length > 0 {
+                let version = renderedVersion
+                let action = UIAction(title: "查询选文") { [weak self] _ in
+                    guard let self, self.renderedVersion == version else { return }
+                    self.parent.onLookup?(range)
+                }
+                return UIMenu(children: [action] + suggestedActions)
+            }
             guard parent.onQuery != nil, range.length > 0,
                   NSMaxRange(range) <= (textView.text as NSString).length else { return nil }
             let selected = (textView.text as NSString).substring(with: range)

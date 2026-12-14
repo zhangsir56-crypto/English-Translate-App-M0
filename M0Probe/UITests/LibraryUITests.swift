@@ -168,6 +168,13 @@ final class LibraryUITests: XCTestCase {
         XCTContext.runActivity(named: "Paused seeking and blind reading") { _ in
             app.buttons["播放"].tap()
             XCTAssertTrue(app.buttons["暂停"].waitForExistence(timeout: 5))
+            app.buttons["lessonQuery"].tap()
+            let closeQuery = app.buttons["closeLessonQuery"]
+            XCTAssertTrue(closeQuery.waitForExistence(timeout: 5))
+            closeQuery.tap()
+            XCTAssertTrue(app.buttons["播放"].waitForExistence(timeout: 5))
+            app.buttons["播放"].tap()
+            XCTAssertTrue(app.buttons["暂停"].waitForExistence(timeout: 5))
             app.buttons["暂停"].tap()
             app.sliders["playbackSlider"].adjust(toNormalizedSliderPosition: 0.2)
             XCTAssertTrue(app.buttons["播放"].exists)
@@ -250,6 +257,12 @@ final class LibraryUITests: XCTestCase {
             let page = stablePage
             XCTAssertNotNil(page)
             XCTAssertNotEqual(page, "0")
+            app.buttons["lessonQuery"].tap()
+            let close = app.buttons["closeLessonQuery"]
+            XCTAssertTrue(close.waitForExistence(timeout: 5))
+            close.tap()
+            XCTAssertTrue(pdf.waitForExistence(timeout: 5))
+            XCTAssertEqual(pdf.value as? String, page)
             let saved = position()
             XCTAssertGreaterThan(saved, 100)
             app.navigationBars.buttons.element(boundBy: 0).tap()
