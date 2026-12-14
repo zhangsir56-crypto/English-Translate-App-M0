@@ -1,0 +1,161 @@
+import Foundation
+import XCTest
+#if SWIFT_PACKAGE
+@testable import M0ProbeCore
+#else
+@testable import M0Probe
+#endif
+
+final class QuerySelectionTests: XCTestCase {
+    private let lesson = UUID()
+
+    private func transcript(_ lines: [String], bilingual: Bool = false) -> CaptionText {
+        CaptionText(lines.enumerated().map { index, text in
+            Caption(start: Double(index) + 0.5, end: Double(index + 1), text: text,
+                    translation: bilingual ? "译文 \(index)" : nil)
+        })
+    }
+
+    func testRepeatedWordUsesSelectedOccurrenceAndOneNeighborOnEachSide() throws {
+        let display = transcript(["Too early.", "Before.", "We record a record.", "After.", "Too late."])
+        let range = (display.text as NSString).range(of: "record", options: .backwards)
+        let result = try XCTUnwrap(display.selection(range, lessonID: lesson, version: 7))
+        XCTAssertEqual(result.source, .transcript(lessonID: lesson, version: 7, cues: 2...2, start: 2.5, end: 3))
+        XCTAssertEqual(result.range, range)
+        XCTAssertEqual(result.text, "record")
+        XCTAssertEqual(result.before, "Before. We record a")
+        XCTAssertEqual(result.after, ". After.")
+        XCTAssertTrue(result.hasContext)
+    }
+
+    func testEdgesAndWholeSelection() throws {
+        let display = transcript(["First.", "Second.", "Third."])
+        let first = try XCTUnwrap(display.selection(display.ranges[0], lessonID: lesson, version: 1))
+        XCTAssertEqual(first.before, "")
+        XCTAssertEqual(first.after, "Second.")
+        let last = try XCTUnwrap(display.selection(display.ranges[2], lessonID: lesson, version: 1))
+        XCTAssertEqual(last.before, "Second.")
+        XCTAssertEqual(last.after, "")
+        let all = try XCTUnwrap(display.selection(NSRange(display.text.startIndex..., in: display.text),
+                                                  lessonID: lesson, version: 1))
+        XCTAssertEqual(all.text, "First. Second. Third.")
+        XCTAssertFalse(all.hasContext)
+    }
+
+    func testBilingualRangeMapsOnlyEnglishAcrossThreeCues() throws {
+        let display = transcript(["Before.", "We need help.", "Call now.", "Do it today.", "After."], bilingual: true)
+        let visible = display.text as NSString
+        let start = visible.range(of: "need").location
+        let end = NSMaxRange(visible.range(of: "Do it"))
+        let result = try XCTUnwrap(display.selection(NSRange(location: start, length: end - start),
+                                                     lessonID: lesson, version: 9))
+        XCTAssertEqual(result.text, "need help. Call now. Do it")
+        XCTAssertEqual(result.before, "Before. We")
+        XCTAssertEqual(result.after, "today. After.")
+        XCTAssertEqual(result.source, .transcript(lessonID: lesson, version: 9, cues: 1...3, start: 1.5, end: 4))
+        XCTAssertFalse(result.original.contains("译文"))
+    }
+
+    func testTranslationOnlyAndGapsDoNotCreateQueries() throws {
+        let display = transcript(["One.", "Two."], bilingual: true)
+        XCTAssertEqual(display.text, "One.\n译文 0\n\nTwo.\n译文 1\n\n")
+        let visible = display.text as NSString
+        XCTAssertEqual(display.ranges.map { visible.substring(with: $0) }, ["One.\n译文 0", "Two.\n译文 1"])
+        for value in ["译文 0", "\n\n", "译文 0\n\n"] {
+            XCTAssertNil(display.selection(visible.range(of: value), lessonID: lesson, version: 1))
+        }
+        let result = try XCTUnwrap(display.selection(visible.range(of: "译文 0\n\nTwo."), lessonID: lesson, version: 1))
+        XCTAssertEqual(result.text, "Two.")
+        XCTAssertEqual(result.before, "One.")
+        XCTAssertEqual(result.source, .transcript(lessonID: lesson, version: 1, cues: 1...1, start: 1.5, end: 2))
+    }
+
+    func testUTF16PositionsAndInvalidRanges() throws {
+        let display = transcript(["🎧 Try U.S. English.", "A well-known cafe\u{301}."], bilingual: true)
+        let visible = display.text as NSString
+        for phrase in ["🎧", "U.S.", "well-known cafe\u{301}"] {
+            let result = try XCTUnwrap(display.selection(visible.range(of: phrase), lessonID: lesson, version: 1))
+            XCTAssertEqual(result.text, phrase)
+        }
+        let accent = visible.range(of: "e\u{301}")
+        let invalid = [
+            NSRange(location: 0, length: 0), NSRange(location: 1, length: 1),
+            NSRange(location: accent.location, length: 1), NSRange(location: -1, length: 1),
+            NSRange(location: 1, length: -1), NSRange(location: NSNotFound, length: 1),
+            NSRange(location: 2, length: Int.max), NSRange(location: visible.length, length: 1),
+            visible.range(of: " ")
+        ]
+        for range in invalid {
+            XCTAssertNil(display.selection(range, lessonID: lesson, version: 1), "\(range)")
+        }
+    }
+
+    func testReliablePDFKeepsRawLinesAndOnlyImmediateNeighbors() throws {
+        let page = "Older. Before. We keep our\ncosts down here. After. Later."
+        let range = (page as NSString).range(of: "keep our\ncosts down")
+        let result = try XCTUnwrap(QuerySelection.pdf(page, range: range, lessonID: lesson,
+                                                      fingerprint: "pdf-v1", pageIndex: 0, reliableOrder: true))
+        XCTAssertEqual(result.source, .pdf(lessonID: lesson, fingerprint: "pdf-v1", pageIndex: 0))
+        XCTAssertEqual(result.range, range)
+        XCTAssertEqual(result.original, "keep our\ncosts down")
+        XCTAssertEqual(result.text, "keep our costs down")
+        XCTAssertEqual(result.before, "Before. We")
+        XCTAssertEqual(result.after, "here. After.")
+    }
+
+    func testPDFUnknownOrderNeverUsesOtherColumns() throws {
+        let page = "Left column.\nWell-\r\nknown facts.\nRight column."
+        let range = (page as NSString).range(of: "Well-\r\nknown facts.")
+        let result = try XCTUnwrap(QuerySelection.pdf(page, range: range, lessonID: lesson,
+                                                      fingerprint: "pdf-v2", pageIndex: 1, reliableOrder: false))
+        XCTAssertEqual(result.original, "Well-\r\nknown facts.")
+        XCTAssertEqual(result.text, "Well-known facts.")
+        XCTAssertFalse(result.hasContext)
+        XCTAssertEqual(result.before, "")
+        XCTAssertEqual(result.after, "")
+        XCTAssertNil(QuerySelection.pdf(page, range: NSRange(location: 0, length: Int.max),
+                                        lessonID: lesson, fingerprint: "pdf-v2", pageIndex: 1, reliableOrder: true))
+    }
+
+    func testLeadingSpaceDoesNotPullAnExtraSentenceIntoContext() throws {
+        let display = transcript(["Older. Before. Target. After. Later."])
+        let range = (display.text as NSString).range(of: " Target.")
+        let result = try XCTUnwrap(display.selection(range, lessonID: lesson, version: 1))
+        XCTAssertEqual(result.text, "Target.")
+        XCTAssertEqual(result.before, "Before.")
+        XCTAssertEqual(result.after, "After.")
+    }
+
+    func testCrossSentencePDFPreservesPartialEdges() throws {
+        let page = "Older. First. Part of it. Finish here. Next. Later."
+        let range = (page as NSString).range(of: "of it. Finish")
+        let result = try XCTUnwrap(QuerySelection.pdf(page, range: range, lessonID: lesson,
+                                                      fingerprint: "pdf-v3", pageIndex: 3, reliableOrder: true))
+        XCTAssertEqual(result.text, "of it. Finish")
+        XCTAssertEqual(result.before, "First. Part")
+        XCTAssertEqual(result.after, "here. Next.")
+    }
+
+    func testLongTextAndSameWordInDifferentCuesKeepTheirAnchors() throws {
+        let long = String(repeating: "very ", count: 1_100) + "long."
+        let display = transcript(["Again.", long, "Again."])
+        let result = try XCTUnwrap(display.selection(display.ranges[1], lessonID: lesson, version: 2))
+        XCTAssertEqual(result.text, long)
+        let first = try XCTUnwrap(display.selection(display.ranges[0], lessonID: lesson, version: 2))
+        let last = try XCTUnwrap(display.selection(display.ranges[2], lessonID: lesson, version: 2))
+        XCTAssertEqual(first.text, last.text)
+        XCTAssertNotEqual(first.range, last.range)
+        XCTAssertNotEqual(first.source, last.source)
+    }
+
+    func testManualInputHasNoAnchorOrInventedContext() throws {
+        XCTAssertNil(QuerySelection.manual(" \t\n"))
+        let input = "  We're ready & waiting.  "
+        let result = try XCTUnwrap(QuerySelection.manual(input))
+        XCTAssertEqual(result.source, .manual)
+        XCTAssertNil(result.range)
+        XCTAssertEqual(result.original, input)
+        XCTAssertEqual(result.text, "We're ready & waiting.")
+        XCTAssertFalse(result.hasContext)
+    }
+}
