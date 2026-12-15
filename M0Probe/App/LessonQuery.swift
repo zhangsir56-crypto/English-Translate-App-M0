@@ -69,6 +69,66 @@ struct LessonQuery: Identifiable {
     }
 }
 
+private struct SelectionTranslationView: View {
+    let selection: QuerySelection
+    @State private var provider = "azure"
+    @State private var request: UUID?
+    @State private var result: String?
+    @State private var failure: String?
+
+    var body: some View {
+        Section {
+            Picker("翻译来源", selection: $provider) {
+                Text("Azure").tag("azure")
+                Text("有道").tag("youdao")
+            }
+            .pickerStyle(.segmented)
+            .disabled(request != nil)
+            .onChange(of: provider) { _, _ in
+                result = nil
+                failure = nil
+            }
+            if let result {
+                Text(result).textSelection(.enabled).accessibilityIdentifier("selectionTranslation")
+            } else if request != nil {
+                ProgressView("正在翻译选区…")
+            } else {
+                if let failure { Text(failure).foregroundStyle(.secondary) }
+                Button(failure == nil ? "翻译全文" : "重新翻译") {
+                    translate()
+                }
+                .accessibilityIdentifier("translateSelection")
+            }
+        } header: {
+            Text("选区译文 · " + (provider == "azure" ? "Azure Translator" : "有道翻译"))
+        } footer: {
+            Text(selection.hasContext ? "点按后将选文和所示上下文发给所选服务，仅显示选文译文。可能消耗额度。" :
+                    "点按后仅发送选文，可能消耗额度。")
+        }
+        .onDisappear { request = nil }
+    }
+
+    private func translate() {
+        guard request == nil else { return }
+        let id = UUID()
+        let source = provider
+        request = id
+        failure = nil
+        Task { @MainActor in
+            guard request == id else { return }
+            do {
+                let value = try await CloudTranscription.shared.translateSelection(selection, provider: source)
+                guard request == id, source == provider else { return }
+                result = value
+            } catch {
+                guard request == id, source == provider else { return }
+                failure = error.localizedDescription
+            }
+            request = nil
+        }
+    }
+}
+
 struct LessonQueryCard: View {
     let query: LessonQuery
     @Environment(\.dismiss) private var dismiss
@@ -102,6 +162,7 @@ struct LessonQueryCard: View {
                             if !selection.after.isEmpty { LabeledContent("后文", value: selection.after) }
                         }
                     }
+                    SelectionTranslationView(selection: selection)
                     Button("手动调整选文") {
                         draft = selection.text
                         editing = true

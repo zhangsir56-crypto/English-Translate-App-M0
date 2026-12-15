@@ -8,6 +8,56 @@ import CryptoKit
 
 final class LessonTests: XCTestCase {
     @MainActor
+    func testSelectionTranslationCoalescesAndSeparatesContexts() async throws {
+        var count = 0
+        let client = CloudTranscription(uploads: RetryUploads(), requestData: { request in
+            count += 1
+            let url = try XCTUnwrap(request.url)
+            XCTAssertEqual(url.path, "/v1/selection-translations")
+            XCTAssertEqual(request.httpMethod, "POST")
+            let body = try JSONDecoder().decode([String: String].self, from: XCTUnwrap(request.httpBody))
+            XCTAssertEqual(body["text"], "bank")
+            let provider = try XCTUnwrap(body["provider"])
+            let text = body["before"]?.contains("river") == true ? "河岸" : "银行"
+            let reply = try JSONEncoder().encode(["provider": provider, "translation": text])
+            try await Task.sleep(for: .milliseconds(30))
+            return (reply, try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)))
+        }, readCredential: { "fixture" })
+        let line = "On the river bank."
+        let bank = try XCTUnwrap(QuerySelection.pdf(line, range: (line as NSString).range(of: "bank"),
+                                                   lessonID: UUID(), fingerprint: "a", pageIndex: 0, reliableOrder: true))
+        async let a = client.translateSelection(bank, provider: "azure")
+        async let b = client.translateSelection(bank, provider: "azure")
+        let pair = try await (a, b)
+        XCTAssertEqual(pair.0, "河岸")
+        XCTAssertEqual(pair.1, "河岸")
+        _ = try await client.translateSelection(bank, provider: "azure")
+        XCTAssertEqual(count, 1)
+        let manual = try XCTUnwrap(QuerySelection.manual("bank"))
+        let other = try await client.translateSelection(manual, provider: "azure")
+        XCTAssertEqual(other, "银行")
+        _ = try await client.translateSelection(manual, provider: "youdao")
+        _ = try await client.translateSelection(manual, provider: "youdao")
+        XCTAssertEqual(count, 4)
+    }
+
+    @MainActor
+    func testSelectionTranslationRejectsWrongSourceAndDoesNotRetry() async throws {
+        var count = 0
+        let client = CloudTranscription(uploads: RetryUploads(), requestData: { request in
+            count += 1
+            let url = try XCTUnwrap(request.url)
+            let data = Data(#"{"provider":"youdao","translation":"银行"}"#.utf8)
+            return (data, try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)))
+        }, readCredential: { "fixture" })
+        do {
+            _ = try await client.translateSelection(XCTUnwrap(QuerySelection.manual("bank")), provider: "azure")
+            XCTFail("Unexpected provider was displayed")
+        } catch CloudTranscription.SelectionFailure.missing {}
+        XCTAssertEqual(count, 1)
+    }
+
+    @MainActor
     func testManualTranscriptionRetryChoosesOneProviderAndRecoversOriginalTask() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

@@ -39,6 +39,16 @@ final class CloudTranscription {
         else { pausedPolling.removeAll() }
     }
 
+    private struct SelectionKey: Hashable {
+        let provider: String
+        let before: String
+        let text: String
+        let after: String
+        let account: SHA256.Digest
+    }
+
+    @ObservationIgnored private var selections: [SelectionKey: Task<String, Error>] = [:]
+    @ObservationIgnored private var recent: [SelectionKey: (date: Date, value: String)] = [:]
     private let uploads: any TranscriptionUploading
     private let requestData: (URLRequest) async throws -> (Data, URLResponse)
     private let readCredential: (() throws -> String?)?
@@ -241,6 +251,57 @@ final class CloudTranscription {
         messages[lessonID] = retry == nil ? "等待系统上传" : "等待系统上传整段音频"
         resumePolling(for: lesson)
         uploads.enqueue(request, file: file, fingerprint: fingerprint)
+    }
+
+    enum SelectionFailure: LocalizedError {
+        case tooLong, missing, busy, disabled, network
+
+        var errorDescription: String? {
+            switch self {
+            case .tooLong: return "选文和上下文过长，请缩小选区。"
+            case .missing: return "本次未能取得可靠的目标译文，请核对选区。"
+            case .busy: return "翻译请求较多，请稍后手动重试。"
+            case .disabled: return "该翻译服务尚未启用。"
+            case .network: return "翻译服务暂不可用，请稍后手动重试。"
+            }
+        }
+    }
+
+    func translateSelection(_ selection: QuerySelection, provider: String) async throws -> String {
+        guard let token = try credential() else { throw Failure.bindingNeeded }
+        let key = SelectionKey(provider: provider, before: selection.before, text: selection.text,
+                               after: selection.after, account: SHA256.hash(data: Data(token.utf8)))
+        guard key.before.utf16.count + key.text.utf16.count + key.after.utf16.count <= 4096
+        else { throw SelectionFailure.tooLong }
+        if let hit = recent[key], Date().timeIntervalSince(hit.date) < 300 { return hit.value }
+        if let pending = selections[key] { return try await pending.value }
+        let task = Task { @MainActor () async throws -> String in
+            struct Reply: Decodable { let provider: String; let translation: String }
+            let fields = ["provider": provider, "before": key.before, "text": key.text, "after": key.after]
+            let data: Data
+            do {
+                data = try await self.send("/v1/selection-translations", expected: 200, token: token, fields: fields).0
+            } catch Failure.http(409) { throw Failure.translationQuota }
+            catch Failure.http(413) { throw SelectionFailure.tooLong }
+            catch Failure.http(422) { throw SelectionFailure.missing }
+            catch Failure.http(429) { throw SelectionFailure.busy }
+            catch Failure.http(503) { throw SelectionFailure.disabled }
+            catch Failure.http(401) { throw Failure.bindingNeeded }
+            catch { throw SelectionFailure.network }
+            guard let reply = try? JSONDecoder().decode(Reply.self, from: data), reply.provider == provider,
+                  !reply.translation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else { throw SelectionFailure.missing }
+            guard try self.credential() == token else { throw Failure.bindingNeeded }
+            return reply.translation
+        }
+        selections[key] = task
+        defer { selections[key] = nil }
+        let value = try await task.value
+        if provider == "azure" {
+            if recent.count >= 32 { recent.removeAll(keepingCapacity: true) }
+            recent[key] = (Date(), value)
+        }
+        return value
     }
 
     func supplement(_ lesson: Lesson, in context: ModelContext) async throws {
