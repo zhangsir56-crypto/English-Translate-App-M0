@@ -6,6 +6,22 @@ import PDFKit
 final class LessonReaders {
     weak var transcript: UITextView?
     weak var pdf: PDFView?
+    private weak var cachedDocument: PDFDocument?
+    private var cachedFingerprint = ""
+    private var orderByPage: [Int: Bool] = [:]
+
+    func reliableOrder(document: PDFDocument, fingerprint: String, index: Int, analyze: () -> Bool) -> Bool {
+        if cachedDocument !== document || cachedFingerprint != fingerprint {
+            cachedDocument = document
+            cachedFingerprint = fingerprint
+            orderByPage.removeAll()
+        }
+        if let cached = orderByPage[index] { return cached }
+        let reliable = analyze()
+        if orderByPage.count >= 16 { orderByPage.removeAll(keepingCapacity: true) }
+        orderByPage[index] = reliable
+        return reliable
+    }
 }
 
 struct LessonQuery: Identifiable {
@@ -14,8 +30,9 @@ struct LessonQuery: Identifiable {
     var hint = ""
     var draft = ""
 
+    @MainActor
     static func pdf(_ selected: PDFSelection, document: PDFDocument, lessonID: UUID,
-                    fingerprint: String) -> LessonQuery {
+                    fingerprint: String, readers: LessonReaders) -> LessonQuery {
         guard document.allowsCopying else {
             return LessonQuery(hint: "此 PDF 不允许复制，请改用转写或手动输入。")
         }
@@ -32,11 +49,14 @@ struct LessonQuery: Identifiable {
               text[bounds].split(whereSeparator: \.isWhitespace) == raw.split(whereSeparator: \.isWhitespace)
         else { return fallback }
 
-        let lines = page.selection(for: NSRange(location: 0, length: page.numberOfCharacters))?
-            .selectionsByLine().map { $0.bounds(for: page) } ?? []
-        let reliable = page.rotation == 0 && singleColumn(lines)
+        let index = document.index(for: page)
+        let reliable = page.rotation == 0 && readers.reliableOrder(document: document, fingerprint: fingerprint, index: index) {
+            let lines = page.selection(for: NSRange(location: 0, length: page.numberOfCharacters))?
+                .selectionsByLine().map { $0.bounds(for: page) } ?? []
+            return singleColumn(lines)
+        }
         guard let selection = QuerySelection.pdf(text, range: range, lessonID: lessonID, fingerprint: fingerprint,
-                                                 pageIndex: document.index(for: page), reliableOrder: reliable)
+                                                 pageIndex: index, reliableOrder: reliable)
         else { return fallback }
         return LessonQuery(selection: selection, hint: reliable ? "" : "无法确认 PDF 阅读顺序，仅使用选区。请核对原文。")
     }

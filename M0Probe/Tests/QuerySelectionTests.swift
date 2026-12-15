@@ -28,6 +28,17 @@ final class QuerySelectionTests: XCTestCase {
         XCTAssertTrue(result.hasContext)
     }
 
+    func testLateSelectionStartsInGapAndSkipsTranslation() throws {
+        let display = transcript(Array(repeating: "Hello.", count: 10_000), bilingual: true)
+        let last = try XCTUnwrap(display.ranges.last)
+        let range = NSRange(location: last.location - 2, length: 7)
+        let selected = try XCTUnwrap(display.selection(range, lessonID: lesson, version: 4))
+        XCTAssertEqual(selected.text, "Hello")
+        XCTAssertEqual(selected.source, .transcript(lessonID: lesson, version: 4, cues: 9999...9999,
+                                                     start: 9999.5, end: 10000))
+        XCTAssertNil(display.selection(NSRange(location: last.location - 2, length: 2), lessonID: lesson, version: 4))
+    }
+
     func testEdgesAndWholeSelection() throws {
         let display = transcript(["First.", "Second.", "Third."])
         let first = try XCTUnwrap(display.selection(display.ranges[0], lessonID: lesson, version: 1))

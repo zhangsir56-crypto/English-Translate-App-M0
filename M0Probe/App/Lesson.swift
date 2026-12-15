@@ -34,6 +34,8 @@ final class Lesson {
 }
 
 enum LessonFiles {
+    // A cleanup snapshot can predate an import. Reconsider this session's files on next launch.
+    static let importPrefix = UUID().uuidString + "-"
     static var directory: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Lessons", isDirectory: true)
@@ -45,7 +47,8 @@ enum LessonFiles {
         let manager = FileManager.default
         guard manager.fileExists(atPath: directory.path) else { return }
         for url in try manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isRegularFileKey]) {
-            if !paths.contains(url.lastPathComponent), try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true {
+            if !url.lastPathComponent.hasPrefix(importPrefix), !paths.contains(url.lastPathComponent),
+               try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true {
                 try manager.removeItem(at: url)
             }
         }

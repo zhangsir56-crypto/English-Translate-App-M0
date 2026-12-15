@@ -264,7 +264,7 @@ struct LearningView: View {
             query = LessonQuery(selection: selection, hint: selection == nil ? "请长按选取英文字幕，或在此手动输入。" : "")
         } else if let document, let view = readers.pdf, view.document === document,
                   let selected = view.currentSelection, let fingerprint = lesson.pdfFingerprint {
-            query = LessonQuery.pdf(selected, document: document, lessonID: lesson.id, fingerprint: fingerprint)
+            query = LessonQuery.pdf(selected, document: document, lessonID: lesson.id, fingerprint: fingerprint, readers: readers)
         } else {
             query = LessonQuery(hint: "长按 PDF 选取文字后点查询。扫描件或受保护页面可改用转写或手动输入。")
         }
@@ -662,7 +662,7 @@ struct LearningView: View {
             switch action {
             case .upload(let bilingual):
                 await TranscriptionNotifications.shared.refreshRegistration(askPermission: true)
-                try cloud.start(lesson, in: context, bilingual: bilingual)
+                try await cloud.start(lesson, in: context, bilingual: bilingual)
             case .restart(let offer, let provider):
                 try cloud.restart(lesson, in: context, offer: offer, provider: provider)
             case .supplement: try await cloud.supplement(lesson, in: context)

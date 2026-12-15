@@ -27,6 +27,18 @@ final class CloudTranscription {
     private(set) var retryable: Set<UUID> = []
     private(set) var retryOffers: [UUID: RetryOffer] = [:]
     @ObservationIgnored private var refreshingLessons: Set<UUID> = []
+    private var pausedPolling: Set<UUID> = []
+    @ObservationIgnored private var starting: Set<String> = []
+
+    func shouldPoll(_ lesson: Lesson) -> Bool {
+        lesson.cloudMediaSHA256 != nil && !pausedPolling.contains(lesson.id)
+    }
+
+    func resumePolling(for lesson: Lesson? = nil) {
+        if let lesson { pausedPolling.remove(lesson.id) }
+        else { pausedPolling.removeAll() }
+    }
+
     private let uploads: any TranscriptionUploading
     private let requestData: (URLRequest) async throws -> (Data, URLResponse)
     private let readCredential: (() throws -> String?)?
@@ -135,11 +147,49 @@ final class CloudTranscription {
         }
     }
 
-    func start(_ lesson: Lesson, in context: ModelContext, bilingual: Bool) throws {
+    private func existingTask(_ fingerprint: String, token: String) async throws -> String? {
+        struct TaskReference: Decodable { let taskId: String }
+        struct MissingTask: Decodable { let error: String }
+        let (data, response) = try await send(
+            "/v1/tasks/by-media/\(fingerprint)", expected: 200, token: token, allowMissing: true
+        )
+        if response.statusCode == 404 {
+            guard try JSONDecoder().decode(MissingTask.self, from: data).error == "media_task_not_found"
+            else { throw Failure.invalidReply }
+            return nil
+        }
+        let id = try JSONDecoder().decode(TaskReference.self, from: data).taskId
+        guard Self.isHex(id, digits: 32) else { throw Failure.invalidReply }
+        return id
+    }
+
+    func start(_ lesson: Lesson, in context: ModelContext, bilingual: Bool) async throws {
         let continuing = lesson.cloudMediaSHA256 == lesson.mediaFingerprint && retryable.contains(lesson.id)
         guard lesson.transcriptData == nil, lesson.cloudTaskID == nil,
               lesson.cloudMediaSHA256 == nil || continuing else { throw Failure.unavailable }
-        try enqueueUpload(lesson, in: context, wantsChinese: continuing ? lesson.cloudBilingual == true : bilingual)
+        guard let token = try credential() else { throw Failure.bindingNeeded }
+        guard let fingerprint = lesson.mediaFingerprint, Self.isHex(fingerprint, digits: 64),
+              starting.insert(fingerprint).inserted else { throw Failure.unavailable }
+        defer { starting.remove(fingerprint) }
+        let wantsChinese = continuing ? lesson.cloudBilingual == true : bilingual
+        let taskID = try await existingTask(fingerprint, token: token)
+        let active = await uploads.contains(fingerprint)
+        try Task.checkCancellation()
+        guard lesson.modelContext != nil, !lesson.isDeleted, lesson.mediaFingerprint == fingerprint,
+              lesson.cloudTaskID == nil, lesson.transcriptData == nil, try credential() == token else {
+            throw Failure.unavailable
+        }
+        if taskID == nil && !active {
+            try enqueueUpload(lesson, in: context, wantsChinese: wantsChinese)
+            return
+        }
+        lesson.cloudMediaSHA256 = fingerprint
+        lesson.cloudTaskID = taskID
+        lesson.cloudBilingual = wantsChinese
+        try save(context)
+        retryable.remove(lesson.id)
+        resumePolling(for: lesson)
+        messages[lesson.id] = active ? "正在等待上传完成" : "正在恢复已有云端任务"
     }
 
     func restart(_ lesson: Lesson, in context: ModelContext, offer: RetryOffer, provider: RetryProvider) throws {
@@ -189,6 +239,7 @@ final class CloudTranscription {
         retryable.remove(lessonID)
         retryOffers.removeValue(forKey: lessonID)
         messages[lessonID] = retry == nil ? "等待系统上传" : "等待系统上传整段音频"
+        resumePolling(for: lesson)
         uploads.enqueue(request, file: file, fingerprint: fingerprint)
     }
 
@@ -246,22 +297,16 @@ final class CloudTranscription {
             if let savedID = lesson.cloudTaskID {
                 taskID = savedID
             } else {
-                struct TaskReference: Decodable { let taskId: String }
-                let (data, response) = try await send(
-                    "/v1/tasks/by-media/\(fingerprint)", expected: 200, token: token, allowMissing: true
-                )
+                let existing = try await existingTask(fingerprint, token: token)
                 try ensureCurrent(lesson, fingerprint: fingerprint)
-                if response.statusCode == 404 {
-                    struct MissingTask: Decodable { let error: String }
-                    guard try JSONDecoder().decode(MissingTask.self, from: data).error == "media_task_not_found" else {
-                        throw Failure.invalidReply
-                    }
+                guard let existing else {
                     let active = await uploads.contains(fingerprint)
                     try ensureCurrent(lesson, fingerprint: fingerprint)
                     if active {
                         retryable.remove(lessonID)
                         messages[lessonID] = "正在等待上传完成"
                     } else {
+                        pausedPolling.insert(lessonID)
                         retryable.insert(lessonID)
                         if let status = uploads.rejection(fingerprint) {
                             messages[lessonID] = "上传未接收。\(Failure.http(status).localizedDescription)"
@@ -271,8 +316,7 @@ final class CloudTranscription {
                     }
                     return
                 }
-                taskID = try JSONDecoder().decode(TaskReference.self, from: data).taskId
-                guard Self.isHex(taskID, digits: 32) else { throw Failure.invalidReply }
+                taskID = existing
                 lesson.cloudTaskID = taskID
                 try save(context)
             }
@@ -284,6 +328,9 @@ final class CloudTranscription {
                 let (data, _) = try await send(path, expected: 200, token: token)
                 try ensureCurrent(lesson, fingerprint: fingerprint)
                 let status = try JSONDecoder().decode(TaskStatus.self, from: data)
+                if ["unknown", "quota_review", "delivered", "expired"].contains(status.state) {
+                    pausedPolling.insert(lessonID)
+                }
                 if status.state != "interrupted" { retryOffers.removeValue(forKey: lessonID) }
                 switch status.state {
                 case "queued": messages[lessonID] = "云端排队中"; return
@@ -299,6 +346,7 @@ final class CloudTranscription {
                     }
                     guard let offer = status.retry, offer.number >= 0, offer.durationMs > 0,
                           offer.azureUsedMs >= 0, lesson.transcriptData == nil else { throw Failure.invalidReply }
+                    pausedPolling.insert(lessonID)
                     retryOffers[lessonID] = offer
                     if let rejection = uploads.rejection(fingerprint) {
                         messages[lessonID] = rejection == 409 ? "本月转写额度不足。" :
@@ -316,6 +364,7 @@ final class CloudTranscription {
                 default: throw Failure.invalidReply
                 }
                 guard lesson.transcriptData == nil else {
+                    pausedPolling.insert(lessonID)
                     messages[lessonID] = "本地已有字幕，云端结果等待处理。"
                     return
                 }
@@ -476,7 +525,7 @@ final class TranscriptionUpload: NSObject, URLSessionTaskDelegate, Transcription
 
     nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard error == nil, let response = task.response as? HTTPURLResponse,
-              [400, 401, 404, 409, 412, 413, 415, 422, 503].contains(response.statusCode),
+              [400, 401, 404, 408, 409, 412, 413, 415, 422, 503].contains(response.statusCode),
               let fingerprint = task.taskDescription ?? task.originalRequest?.value(forHTTPHeaderField: "X-Media-SHA256")
         else { return }
         UserDefaults.standard.set(response.statusCode, forKey: "transcription.failed." + fingerprint)

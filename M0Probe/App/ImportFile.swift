@@ -23,7 +23,8 @@ enum ImportFile {
             try manager.createDirectory(at: directory, withIntermediateDirectories: true)
             let capacity = try directory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage
             if let capacity, capacity < Int64(size) + 1_000_000 { throw CocoaError(.fileWriteOutOfSpace) }
-            let destination = directory.appendingPathComponent(UUID().uuidString).appendingPathExtension(format.rawValue)
+            let name = (persistent ? LessonFiles.importPrefix : "") + UUID().uuidString
+            let destination = directory.appendingPathComponent(name).appendingPathExtension(format.rawValue)
             do {
                 try manager.copyItem(at: source, to: destination)
                 if media {

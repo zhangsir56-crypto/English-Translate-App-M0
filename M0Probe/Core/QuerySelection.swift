@@ -94,10 +94,16 @@ struct CaptionText {
         guard range.checkedBounds(in: text) != nil else { return nil }
         let visible = text as NSString
         var pieces: [(index: Int, range: NSRange)] = []
-        for index in ranges.indices {
+        var low = 0
+        var high = ranges.count
+        while low < high {
+            let mid = low + (high - low) / 2
+            if NSMaxRange(ranges[mid]) <= range.location { low = mid + 1 }
+            else { high = mid }
+        }
+        for index in low..<ranges.count {
             let start = ranges[index].location
             if start >= NSMaxRange(range) { break }
-            if NSMaxRange(ranges[index]) <= range.location { continue }
             let english = NSRange(location: start, length: captions[index].text.utf16.count)
             let part = NSIntersectionRange(range, english)
             if part.length > 0, !visible.substring(with: part).allSatisfy(\.isWhitespace) {

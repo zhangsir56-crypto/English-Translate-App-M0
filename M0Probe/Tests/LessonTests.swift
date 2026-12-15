@@ -167,17 +167,79 @@ final class LessonTests: XCTestCase {
         XCTAssertFalse(route.matches(lesson))
     }
 
+    @MainActor
+    func testExistingTaskSkipsUploadAndPausesUntilResumed() async throws {
+        let store = try ModelContainer(for: Lesson.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let fingerprint = String(repeating: "f", count: 64)
+        let id = String(repeating: "a", count: 32)
+        let uploads = RetryUploads()
+        for state in ["unknown", "quota_review", "delivered", "expired", "running"] {
+            let lesson = Lesson(title: state)
+            lesson.mediaFingerprint = fingerprint
+            store.mainContext.insert(lesson)
+            try store.mainContext.save()
+            let client = CloudTranscription(uploads: uploads, requestData: { request in
+                let url = try XCTUnwrap(request.url)
+                let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+                let body = url.path == "/v1/tasks/by-media/\(fingerprint)" ? ["taskId": id] : ["state": state]
+                return (try JSONEncoder().encode(body), response)
+            }, readCredential: { "mock" })
+            try await client.start(lesson, in: store.mainContext, bilingual: true)
+            XCTAssertEqual(lesson.cloudTaskID, id)
+            await client.refresh(lesson, in: store.mainContext)
+            XCTAssertEqual(client.shouldPoll(lesson), state == "running")
+            client.resumePolling(for: lesson)
+            XCTAssertTrue(client.shouldPoll(lesson))
+        }
+        XCTAssertTrue(uploads.requests.isEmpty)
+    }
+
+    @MainActor
+    func testOnlyExplicitMissingTaskStartsUpload() async throws {
+        let store = try ModelContainer(for: Lesson.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let lesson = Lesson(title: "Preflight")
+        let name = UUID().uuidString + ".mp3"
+        let file = LessonFiles.url(name)
+        try FileManager.default.createDirectory(at: LessonFiles.directory, withIntermediateDirectories: true)
+        try Data("sample".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        lesson.mediaPath = name
+        lesson.mediaFingerprint = try LessonFiles.fingerprint(file)
+        lesson.duration = 5
+        store.mainContext.insert(lesson)
+        try store.mainContext.save()
+        let uploads = RetryUploads()
+        for reason in ["not_found", "media_task_not_found"] {
+            let client = CloudTranscription(uploads: uploads, requestData: { request in
+                let url = try XCTUnwrap(request.url)
+                let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil))
+                return (try JSONEncoder().encode(["error": reason]), response)
+            }, readCredential: { "mock" })
+            do {
+                try await client.start(lesson, in: store.mainContext, bilingual: false)
+                XCTAssertEqual(reason, "media_task_not_found")
+            } catch CloudTranscription.Failure.invalidReply {
+                XCTAssertEqual(reason, "not_found")
+                XCTAssertTrue(uploads.requests.isEmpty)
+            }
+        }
+        XCTAssertEqual(uploads.requests.count, 1)
+    }
+
     func testRecoveryKeepsReferencedFilesAndRemovesOrphans() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let kept = directory.appendingPathComponent("saved.mp3")
         let orphan = directory.appendingPathComponent("interrupted.mp4")
+        let importing = directory.appendingPathComponent(LessonFiles.importPrefix + "new.mp3")
+        try Data("active".utf8).write(to: importing)
         try Data("keep".utf8).write(to: kept)
         try Data("orphan".utf8).write(to: orphan)
         try LessonFiles.removeUnreferenced(in: directory, keeping: ["saved.mp3"])
         XCTAssertEqual(try Data(contentsOf: kept), Data("keep".utf8))
         XCTAssertFalse(FileManager.default.fileExists(atPath: orphan.path))
+        XCTAssertEqual(try Data(contentsOf: importing), Data("active".utf8))
     }
 
     @MainActor

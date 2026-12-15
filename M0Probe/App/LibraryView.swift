@@ -23,7 +23,7 @@ struct LibraryView: View {
     private let notifications = TranscriptionNotifications.shared
 
     private var recoveringCloudTasks: Bool {
-        scenePhase == .active && lessons.contains { $0.cloudMediaSHA256 != nil }
+        scenePhase == .active && lessons.contains { cloud.shouldPoll($0) }
     }
 
     private var filteredLessons: [Lesson] {
@@ -117,12 +117,16 @@ struct LibraryView: View {
             } message: { Text(error ?? "") }
         }
         .task(id: scenePhase == .active) {
-            if scenePhase == .active { await notifications.refreshRegistration() }
+            if scenePhase == .active {
+                cloud.resumePolling()
+                await notifications.refreshRegistration()
+            }
         }
         .onChange(of: notifications.pendingRoute, initial: true) { _, route in
             guard let route else { return }
             onOpenNotification?()
             if let lesson = lessons.first(where: { route.matches($0) }) {
+                cloud.resumePolling(for: lesson)
                 selected = lesson
             } else {
                 error = "通知对应的课程已删除，或当前设备找不到该课程。"
@@ -143,7 +147,7 @@ struct LibraryView: View {
             let beforeMessages = cloud.messages
             let beforeOffers = cloud.retryOffers
             let beforeRetryable = cloud.retryable
-            for lesson in pending {
+            for lesson in pending where cloud.shouldPoll(lesson) {
                 guard !Task.isCancelled else { return }
                 await cloud.refresh(lesson, in: context)
             }

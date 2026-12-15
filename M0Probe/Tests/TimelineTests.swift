@@ -214,6 +214,19 @@ final class TimelineTests: XCTestCase {
     }
 
     @MainActor
+    func testPDFReadingOrderCacheInvalidatesOnDocumentAndFingerprintChange() {
+        let readers = LessonReaders()
+        let document = PDFDocument()
+        XCTAssertTrue(readers.reliableOrder(document: document, fingerprint: "a", index: 0) { true })
+        XCTAssertTrue(readers.reliableOrder(document: document, fingerprint: "a", index: 0) {
+            XCTFail("Repeated lookup analyzed the same page")
+            return false
+        })
+        XCTAssertFalse(readers.reliableOrder(document: document, fingerprint: "b", index: 0) { false })
+        XCTAssertTrue(readers.reliableOrder(document: PDFDocument(), fingerprint: "b", index: 0) { true })
+    }
+
+    @MainActor
     func testLessonPDFQueryKeepsPageAnchorAndRejectsCrossPageContext() throws {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "010 - Driving Sales", withExtension: "pdf"))
         let document = try XCTUnwrap(PDFDocument(url: url))
@@ -224,13 +237,14 @@ final class TimelineTests: XCTestCase {
         guard word.location != NSNotFound else { return }
         let selection = try XCTUnwrap(page.selection(for: word))
         let id = UUID()
-        let preview = LessonQuery.pdf(selection, document: document, lessonID: id, fingerprint: "fixture")
+        let readers = LessonReaders()
+        let preview = LessonQuery.pdf(selection, document: document, lessonID: id, fingerprint: "fixture", readers: readers)
         let result = try XCTUnwrap(preview.selection)
         XCTAssertEqual(result.text, (text as NSString).substring(with: word))
         XCTAssertEqual(result.source, .pdf(lessonID: id, fingerprint: "fixture", pageIndex: 1))
         let other = try XCTUnwrap(document.page(at: 2)?.selection(for: NSRange(location: 0, length: 10)))
         selection.add(other)
-        let mixed = LessonQuery.pdf(selection, document: document, lessonID: id, fingerprint: "fixture")
+        let mixed = LessonQuery.pdf(selection, document: document, lessonID: id, fingerprint: "fixture", readers: readers)
         XCTAssertNil(mixed.selection)
         XCTAssertFalse(mixed.draft.isEmpty)
     }
