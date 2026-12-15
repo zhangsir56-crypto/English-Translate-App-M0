@@ -48,7 +48,7 @@ final class LessonTests: XCTestCase {
             XCTFail("Quota error was ignored")
         } catch CloudTranscription.Failure.translationQuota {}
         XCTAssertEqual(count, 1)
-        XCTAssertNotNil(WiktionaryEntry.lookup("bank"))
+        XCTAssertNotNil(try WiktionaryEntry.lookup("bank"))
     }
 
     @MainActor

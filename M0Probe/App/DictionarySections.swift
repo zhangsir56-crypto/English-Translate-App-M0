@@ -3,6 +3,9 @@ import SwiftUI
 struct DictionarySections: View {
     let text: String
     @State private var started = false
+    @State private var localEntry: WiktionaryEntry?
+    @State private var localLoading = false
+    @State private var localUnavailable = false
     @State private var request: UUID?
     @State private var reply: DictionaryReply?
     @State private var failure: String?
@@ -12,19 +15,16 @@ struct DictionarySections: View {
             if !started {
                 Button("查词典", action: lookup)
                     .accessibilityIdentifier("lookupDictionary")
-            } else if let entry = WiktionaryEntry.lookup(text) {
-                ForEach(entry.senses.indices, id: \.self) { index in
-                    Text(entry.senses[index])
-                }
-                Text("美式 IPA · " + (entry.usIPA ?? "暂未提供"))
-                if let url = entry.url {
-                    Link("Wiktionary 贡献者 · 词条原版", destination: url)
-                }
-                if let license = URL(string: "https://creativecommons.org/licenses/by-sa/4.0/") {
-                    Link("中文节译与整理 · CC BY-SA 4.0", destination: license)
+            } else if localLoading {
+                ProgressView("正在查找离线词条…")
+            } else if let entry = localEntry {
+                OfflineEntryView(entry: entry)
+                if text.lowercased() == "saw", entry.headword == "see" {
+                    Text("注意，saw 也可以独立表示“锯子”或“用锯切割”。")
+                        .font(.subheadline)
                 }
             } else {
-                Text(WiktionaryEntry.entries == nil ? "离线词包无法读取" : "本地词包未收录该选区")
+                Text(localUnavailable ? "离线词包无法读取" : (text.utf16.count > 256 ? "选文过长，请缩小选区。" : "离线词包未找到匹配项"))
                     .foregroundStyle(.secondary)
             }
         } header: {
@@ -41,8 +41,8 @@ struct DictionarySections: View {
                 } else if let reply, let senses = reply.senses, let source = reply.source {
                     if senses.isEmpty {
                         Text("Azure 词典未收录该选区")
-                        if WiktionaryEntry.entries != nil && WiktionaryEntry.lookup(text) == nil {
-                            Text("两个来源均未收录，可在下方翻译完整选区。")
+                        if !localUnavailable && !localLoading && localEntry == nil {
+                            Text("两个来源均未找到匹配项，可在下方翻译完整选区。")
                         }
                     } else {
                         ForEach(senses.indices, id: \.self) { index in
@@ -66,7 +66,7 @@ struct DictionarySections: View {
                     }
                 }
             } header: {
-                Text("Azure Dictionary · 在线")
+                Text("Azure Dictionary · 在线候选义")
             } footer: {
                 Text("点按查看例句才会将对应词形和译义发送至 Azure，可能消耗额度。")
             }
@@ -75,7 +75,21 @@ struct DictionarySections: View {
 
     private func lookup() {
         guard request == nil else { return }
-        started = true
+        if !started {
+            started = true
+            localLoading = true
+            let original = text
+            Task { @MainActor in
+                defer { localLoading = false }
+                do {
+                    localEntry = try await Task.detached(priority: .userInitiated) {
+                        try WiktionaryEntry.lookup(original)
+                    }.value
+                } catch {
+                    localUnavailable = true
+                }
+            }
+        }
         guard text.utf16.count <= 100 else {
             failure = "Azure 查词最多支持 100 个 UTF-16 单元，请缩小选区或使用下方翻译。"
             return
@@ -94,6 +108,47 @@ struct DictionarySections: View {
                 failure = error.localizedDescription
             }
             request = nil
+        }
+    }
+}
+
+private struct OfflineEntryView: View {
+    let entry: WiktionaryEntry
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            if let explanation = entry.match.explanation {
+                Label("相关词条 · " + entry.headword, systemImage: "arrow.triangle.branch")
+                    .font(.headline).foregroundStyle(.orange)
+                    .accessibilityIdentifier("relatedDictionaryEntry")
+                Text(explanation).font(.subheadline)
+            } else {
+                Text(entry.headword).font(.headline)
+            }
+            Text("词典列出可能的含义。要了解本句意思，请使用选区翻译。")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        ForEach(entry.senses.prefix(3).indices, id: \.self) { index in
+            Text(entry.senses[index])
+        }
+        if entry.senses.count > 3 {
+            DisclosureGroup("展开其他释义") {
+                ForEach(entry.senses.dropFirst(3).indices, id: \.self) { index in
+                    Text(entry.senses[index])
+                }
+            }
+        }
+        Text("词条美式 IPA · " + (entry.usIPA ?? "暂未提供"))
+        DisclosureGroup("词条来源与许可") {
+            if let url = entry.url {
+                Link("Wiktionary 贡献者 · 查看原词条", destination: url)
+            }
+            if entry.revision == nil, let dataURL = URL(string: "https://kaikki.org/zhwiktionary/") {
+                Link("Kaikki / Wiktextract · 2026-12-13 数据", destination: dataURL)
+            }
+            if let license = URL(string: "https://creativecommons.org/licenses/by-sa/4.0/") {
+                Link("中文节译、简化与整理 · CC BY-SA 4.0", destination: license)
+            }
         }
     }
 }

@@ -45,7 +45,7 @@ ED930C25AE694FCD85668233 = { isa = PBXFileReference; lastKnownFileType = sourcec
 ED930C25AE694FCD85668234 = { isa = PBXBuildFile; fileRef = ED930C25AE694FCD85668233; };
 ED930C25AE694FCD85668235 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Tests/DictionaryTests.swift"; sourceTree = "<group>"; };
 ED930C25AE694FCD85668236 = { isa = PBXBuildFile; fileRef = ED930C25AE694FCD85668235; };
-ED930C25AE694FCD85668237 = { isa = PBXFileReference; lastKnownFileType = text.json; path = "Core/Wiktionary.json"; sourceTree = "<group>"; };
+ED930C25AE694FCD85668237 = { isa = PBXFileReference; lastKnownFileType = file.sqlite; path = "Core/English.sqlite"; sourceTree = "<group>"; };
 ED930C25AE694FCD85668238 = { isa = PBXBuildFile; fileRef = ED930C25AE694FCD85668237; };
 ED930C25AE694FCD85668215 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/LessonQuery.swift"; sourceTree = "<group>"; };
 397E7347BD6C527A97E0AAD2 = { isa = PBXBuildFile; fileRef = 86E865C039005887AFB5A070; };

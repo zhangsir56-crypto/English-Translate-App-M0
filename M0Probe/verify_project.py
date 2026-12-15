@@ -3,6 +3,7 @@ from pathlib import Path
 import json
 import hashlib
 import plistlib
+import sqlite3
 import re
 import xml.etree.ElementTree as ET
 
@@ -34,10 +35,30 @@ resource_phases = re.findall(r'isa = PBXResourcesBuildPhase;.*?files = \((.*?)\)
 assert len(resource_phases) == 3
 assert not re.findall(r'[A-F0-9]{24}', resource_phases[2])
 icon_ref = re.search(r'([A-F0-9]{24}) = \{ isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = App/Assets\.xcassets;', project)[1]
-pack_ref = re.search(r'([A-F0-9]{24}) = \{ isa = PBXFileReference; lastKnownFileType = text.json; path = "Core/Wiktionary\.json";', project)[1]
+pack_ref = re.search(r'([A-F0-9]{24}) = \{ isa = PBXFileReference; lastKnownFileType = file.sqlite; path = "Core/English\.sqlite";', project)[1]
 assert [build_refs[ref] for ref in re.findall(r'[A-F0-9]{24}', resource_phases[0])] == [icon_ref, pack_ref]
 pack = json.loads((root / 'Core/Wiktionary.json').read_text(encoding='utf-8'))
-assert pack and all(key == key.lower().strip() and item['revision'] > 0 and item['senses'] for key, item in pack.items())
+assert pack and all(key == key.strip() and item['revision'] > 0 and item['senses'] for key, item in pack.items())
+db_path = root / 'Core/English.sqlite'
+assert db_path.is_file() and db_path.stat().st_size < 32 * 1024 * 1024
+db = sqlite3.connect(db_path.as_uri() + '?mode=ro', uri=True)
+try:
+    assert db.execute('PRAGMA integrity_check').fetchone() == ('ok',)
+    total = 0
+    for word, encoded in db.execute('SELECT word, senses FROM entry'):
+        senses = json.loads(encoded)
+        assert word and isinstance(senses, list) and senses and all(isinstance(s, str) and s.strip() for s in senses)
+        total += 1
+    assert total > 10000
+    forms = db.execute('SELECT count(*) FROM form').fetchone()[0]
+    print(f'OFFLINE_PACK entries={total} forms={forms} sha256={hashlib.sha256(db_path.read_bytes()).hexdigest()}')
+    assert not db.execute('SELECT 1 FROM form f LEFT JOIN entry e ON f.lemma=e.word WHERE e.word IS NULL').fetchone()
+    assert not db.execute('SELECT 1 FROM form f JOIN entry e ON f.word=e.word').fetchone()
+    for word, item in pack.items():
+        senses, ipa, rev = db.execute('SELECT senses,ipa,revision FROM entry WHERE word=?', (word,)).fetchone()
+        assert json.loads(senses) == item['senses'] and ipa == item.get('usIPA') and rev == item['revision']
+finally:
+    db.close()
 icon_dir = root / 'App/Assets.xcassets/AppIcon.appiconset'
 icon = json.loads((icon_dir / 'Contents.json').read_text())['images'][0]
 png = (icon_dir / icon['filename']).read_bytes()
