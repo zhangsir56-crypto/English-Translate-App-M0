@@ -34,7 +34,10 @@ resource_phases = re.findall(r'isa = PBXResourcesBuildPhase;.*?files = \((.*?)\)
 assert len(resource_phases) == 3
 assert not re.findall(r'[A-F0-9]{24}', resource_phases[2])
 icon_ref = re.search(r'([A-F0-9]{24}) = \{ isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = App/Assets\.xcassets;', project)[1]
-assert [build_refs[ref] for ref in re.findall(r'[A-F0-9]{24}', resource_phases[0])] == [icon_ref], 'Only the icon catalog may ship as an app resource'
+pack_ref = re.search(r'([A-F0-9]{24}) = \{ isa = PBXFileReference; lastKnownFileType = text.json; path = "Core/Wiktionary\.json";', project)[1]
+assert [build_refs[ref] for ref in re.findall(r'[A-F0-9]{24}', resource_phases[0])] == [icon_ref, pack_ref]
+pack = json.loads((root / 'Core/Wiktionary.json').read_text(encoding='utf-8'))
+assert pack and all(key == key.lower().strip() and item['revision'] > 0 and item['senses'] for key, item in pack.items())
 icon_dir = root / 'App/Assets.xcassets/AppIcon.appiconset'
 icon = json.loads((icon_dir / 'Contents.json').read_text())['images'][0]
 png = (icon_dir / icon['filename']).read_bytes()

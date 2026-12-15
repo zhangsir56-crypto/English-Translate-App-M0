@@ -4,7 +4,7 @@ let package = Package(
     name: "M0ProbeCore",
     products: [.library(name: "M0ProbeCore", targets: ["M0ProbeCore"])],
     targets: [
-        .target(name: "M0ProbeCore", path: "Core"),
+        .target(name: "M0ProbeCore", path: "Core", resources: [.copy("Wiktionary.json")]),
         .testTarget(name: "M0ProbeCoreTests", dependencies: ["M0ProbeCore"], path: "Tests")
     ]
 )

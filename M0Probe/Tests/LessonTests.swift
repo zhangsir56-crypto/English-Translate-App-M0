@@ -8,6 +8,50 @@ import CryptoKit
 
 final class LessonTests: XCTestCase {
     @MainActor
+    func testDictionaryUsesOnlySelectedTextAndExplicitExamplePair() async throws {
+        var bodies: [[String: String]] = []
+        let client = CloudTranscription(uploads: RetryUploads(), requestData: { request in
+            let url = try XCTUnwrap(request.url)
+            XCTAssertEqual(url.path, "/v1/dictionary")
+            XCTAssertEqual(request.httpMethod, "POST")
+            let fields = try JSONDecoder().decode([String: String].self, from: XCTUnwrap(request.httpBody))
+            bodies.append(fields)
+            let lookup = #"{"provider":"azure","source":"bank","senses":[{"meaning":"银行","target":"银行"}]}"#
+            let example = #"{"provider":"azure","examples":[{"source":"A bank.","target":"一家银行。"}]}"#
+            let data = Data((fields["translation"] == nil ? lookup : example).utf8)
+            return (data, try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)))
+        }, readCredential: { "fixture" })
+        let reply = try await client.dictionary("Bank")
+        XCTAssertEqual(bodies, [["text": "Bank"]])
+        let source = try XCTUnwrap(reply.source)
+        let target = try XCTUnwrap(reply.senses?.first?.target)
+        let examples = try await client.dictionary(source, translation: target)
+        XCTAssertEqual(bodies, [["text": "Bank"], ["text": "bank", "translation": "银行"]])
+        XCTAssertEqual(examples.examples?.first?.target, "一家银行。")
+    }
+
+    @MainActor
+    func testDictionaryLimitsDoNotBlockLocalEntryOrRetry() async throws {
+        var count = 0
+        let client = CloudTranscription(uploads: RetryUploads(), requestData: { request in
+            count += 1
+            let url = try XCTUnwrap(request.url)
+            return (Data(), try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 409, httpVersion: nil, headerFields: nil)))
+        }, readCredential: { "fixture" })
+        do {
+            _ = try await client.dictionary(String(repeating: "a", count: 101))
+            XCTFail("Overlong input was sent")
+        } catch CloudTranscription.SelectionFailure.tooLong {}
+        XCTAssertEqual(count, 0)
+        do {
+            _ = try await client.dictionary("bank")
+            XCTFail("Quota error was ignored")
+        } catch CloudTranscription.Failure.translationQuota {}
+        XCTAssertEqual(count, 1)
+        XCTAssertNotNil(WiktionaryEntry.lookup("bank"))
+    }
+
+    @MainActor
     func testSelectionTranslationCoalescesAndSeparatesContexts() async throws {
         var count = 0
         let client = CloudTranscription(uploads: RetryUploads(), requestData: { request in

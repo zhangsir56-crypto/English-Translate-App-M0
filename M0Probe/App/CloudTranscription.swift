@@ -267,6 +267,26 @@ final class CloudTranscription {
         }
     }
 
+    func dictionary(_ text: String, translation: String? = nil) async throws -> DictionaryReply {
+        guard let token = try credential() else { throw Failure.bindingNeeded }
+        var fields = ["text": text]
+        if let translation { fields["translation"] = translation }
+        guard fields.values.allSatisfy({ $0.utf16.count <= 100 }) else { throw SelectionFailure.tooLong }
+        let data: Data
+        do {
+            data = try await send("/v1/dictionary", expected: 200, token: token, fields: fields).0
+        } catch Failure.http(401) { throw Failure.bindingNeeded }
+        catch Failure.http(409) { throw Failure.translationQuota }
+        catch Failure.http(413) { throw SelectionFailure.tooLong }
+        catch Failure.http(429) { throw SelectionFailure.busy }
+        catch Failure.http(404), Failure.http(503) { throw SelectionFailure.disabled }
+        catch { throw SelectionFailure.network }
+        guard try credential() == token else { throw Failure.bindingNeeded }
+        guard let reply = try? JSONDecoder().decode(DictionaryReply.self, from: data),
+              reply.valid(forExamples: translation != nil) else { throw Failure.invalidReply }
+        return reply
+    }
+
     func translateSelection(_ selection: QuerySelection, provider: String) async throws -> String {
         guard let token = try credential() else { throw Failure.bindingNeeded }
         let key = SelectionKey(provider: provider, before: selection.before, text: selection.text,

@@ -162,6 +162,8 @@ struct LessonQueryCard: View {
                             if !selection.after.isEmpty { LabeledContent("后文", value: selection.after) }
                         }
                     }
+                    DictionarySections(text: selection.text)
+                        .id(selection.text)
                     SelectionTranslationView(selection: selection)
                     Button("手动调整选文") {
                         draft = selection.text
