@@ -36,7 +36,26 @@ assert len(resource_phases) == 3
 assert not re.findall(r'[A-F0-9]{24}', resource_phases[2])
 icon_ref = re.search(r'([A-F0-9]{24}) = \{ isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = App/Assets\.xcassets;', project)[1]
 pack_ref = re.search(r'([A-F0-9]{24}) = \{ isa = PBXFileReference; lastKnownFileType = file.sqlite; path = "Core/English\.sqlite";', project)[1]
-assert [build_refs[ref] for ref in re.findall(r'[A-F0-9]{24}', resource_phases[0])] == [icon_ref, pack_ref]
+ipa_ref = re.search(r'([A-F0-9]{24}) = \{ isa = PBXFileReference; lastKnownFileType = file.sqlite; path = "Core/CMUdict\.sqlite";', project)[1]
+assert [build_refs[ref] for ref in re.findall(r'[A-F0-9]{24}', resource_phases[0])] == [icon_ref, pack_ref, ipa_ref]
+ipa_path = root / 'Core/CMUdict.sqlite'
+ipa_db = sqlite3.connect(ipa_path.as_uri() + '?mode=ro', uri=True)
+try:
+    assert ipa_db.execute('PRAGMA integrity_check').fetchone() == ('ok',)
+    license_text, source = ipa_db.execute('SELECT license, source_sha256 FROM attribution').fetchone()
+    assert hashlib.sha256(license_text.encode()).hexdigest() == 'bd4ce8e44170a5f9f481310ca85c51de3c4f851a65e679b40e603b143bd3542a'
+    assert source == '81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22'
+    words = variants = multiple = 0
+    for key, values, raw in ipa_db.execute('SELECT word, ipa, phones FROM pronunciation'):
+        ipa = json.loads(values)
+        assert key and ipa and len(ipa) == len(set(ipa)) and all(value.strip() for value in ipa)
+        words += 1
+        variants += len(raw.splitlines())
+        multiple += len(ipa) > 1
+    assert (words, variants, multiple) == (126052, 135166, 8445)
+    print(f'CMUDICT words={words} variants={variants} multiple={multiple} sha256={hashlib.sha256(ipa_path.read_bytes()).hexdigest()}')
+finally:
+    ipa_db.close()
 pack = json.loads((root / 'Core/Wiktionary.json').read_text(encoding='utf-8'))
 assert pack and all(key == key.strip() and item['revision'] > 0 and item['senses'] for key, item in pack.items())
 db_path = root / 'Core/English.sqlite'

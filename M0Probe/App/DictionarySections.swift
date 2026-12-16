@@ -35,6 +35,12 @@ struct DictionarySections: View {
             }
         }
         if started {
+            if text.utf16.count <= 256 && !text.contains(where: \.isWhitespace) {
+                Section {
+                    PronunciationContent(text: text)
+                        .id(text)
+                }
+            }
             Section {
                 if request != nil {
                     ProgressView("正在查询 Azure…")
@@ -108,6 +114,53 @@ struct DictionarySections: View {
                 failure = error.localizedDescription
             }
             request = nil
+        }
+    }
+}
+
+private struct PronunciationContent: View {
+    let text: String
+    @State private var result: LocalPronunciation?
+    @State private var failed = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("本地音标 · CMUdict").font(.subheadline.bold())
+            if let result {
+                if result.readings.isEmpty {
+                    Text("未收录该选词的读音。").foregroundStyle(.secondary)
+                } else {
+                    Text(text).font(.subheadline)
+                    ForEach(result.readings, id: \.self) { reading in
+                        Text("/\(reading)/").font(.title3).textSelection(.enabled)
+                    }
+                    if result.readings.count > 1 {
+                        Text("多种可能读音，未按词性或语境排序。")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Text("由美式发音数据换算。ˈ 表示主重音，ˌ 表示次重音，标记位置按规则估算。")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                DisclosureGroup("CMUdict 来源与许可") {
+                    Text(verbatim: result.license).font(.caption).textSelection(.enabled)
+                }
+            } else if failed {
+                Text("本地音标库无法读取。").foregroundStyle(.secondary)
+            } else {
+                ProgressView("正在读取音标…")
+            }
+        }
+        .task(id: text) {
+            let word = text
+            do {
+                let entry = try await Task.detached(priority: .userInitiated) {
+                    try LocalPronunciation.lookup(word)
+                }.value
+                guard !Task.isCancelled else { return }
+                result = entry
+            } catch {
+                if !Task.isCancelled { failed = true }
+            }
         }
     }
 }
