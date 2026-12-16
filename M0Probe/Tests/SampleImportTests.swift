@@ -29,11 +29,7 @@ final class SampleImportTests: XCTestCase {
         }
         let duration = try XCTUnwrap(imported.duration)
         playback.load(imported.url, duration: duration)
-        for _ in 0..<100 {
-            if playback.player.currentItem?.status != .unknown { break }
-            try await Task.sleep(nanoseconds: 100_000_000)
-        }
-        XCTAssertEqual(playback.player.currentItem?.status, .readyToPlay)
+        try await waitForReady(playback.player, source: source)
 
         let rates: [Float] = PlaybackRateMenu.supportedRates
         XCTAssertEqual(rates, [0.5, 0.75, 1, 1.25, 1.5])
@@ -106,6 +102,30 @@ final class SampleImportTests: XCTestCase {
     }
 
     @MainActor
+    private func waitForReady(_ player: AVPlayer, source: URL, timeout: Duration = .seconds(10)) async throws {
+        let item = try XCTUnwrap(player.currentItem)
+        let start = ContinuousClock.now
+        let deadline = start + timeout
+        while item.status == .unknown, player.status != .failed, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+
+        let status = item.status
+        let state: String
+        switch status {
+        case .readyToPlay: state = "readyToPlay"
+        case .failed: state = "failed"
+        case .unknown: state = "unknown"
+        @unknown default: state = "unrecognized(\(status.rawValue))"
+        }
+        let error = item.error ?? player.error
+        let details = "M0_READY \(source.pathExtension) status=\(state) elapsed=\(start.duration(to: .now)) error=\(String(describing: error))"
+        print(details)
+        XCTAssertTrue(player.currentItem === item, details)
+        XCTAssertEqual(status, .readyToPlay, details)
+    }
+
+    @MainActor
     private func checkMedia(_ source: URL, hasVideo: Bool, durationRange: ClosedRange<Double>, positions: [Double]) async throws {
         let imported = try await ImportFile.copy(source, media: true)
         let playback = Playback()
@@ -121,11 +141,7 @@ final class SampleImportTests: XCTestCase {
         XCTAssertTrue(durationRange.contains(duration), "Unexpected imported duration: \(duration)")
         print("M0_SAMPLE \(source.pathExtension.uppercased()) duration=\(duration) bytes=\((try Data(contentsOf: source)).count)")
         playback.load(imported.url, duration: duration)
-        for _ in 0..<100 {
-            if playback.player.currentItem?.status != .unknown { break }
-            try await Task.sleep(nanoseconds: 100_000_000)
-        }
-        XCTAssertEqual(playback.player.currentItem?.status, .readyToPlay)
+        try await waitForReady(playback.player, source: source, timeout: hasVideo ? .seconds(30) : .seconds(10))
         for target in positions {
             playback.seek(to: target)
             for _ in 0..<100 {
