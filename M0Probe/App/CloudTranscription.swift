@@ -267,6 +267,39 @@ final class CloudTranscription {
         }
     }
 
+    enum SpeechFailure: String, LocalizedError {
+        case unsupported = "请选取 100 字符以内的英文。"
+        case disabled = "服务器暂未启用美式合成朗读。"
+        case quota = "本月合成语音额度不足。"
+        case busy = "朗读服务繁忙，请稍后重试。"
+        case network = "无法连接朗读服务，请检查网络。"
+        case upstream = "Azure 暂时无法合成，请稍后重试。"
+        case invalid = "返回的音频无效，请重试。"
+
+        var errorDescription: String? { rawValue }
+    }
+
+    func pronunciation(_ text: String) async throws -> Data {
+        guard QueryAudio.accepts(text) else { throw SpeechFailure.unsupported }
+        guard let token = try credential() else { throw Failure.bindingNeeded }
+        let result: (Data, HTTPURLResponse)
+        do {
+            result = try await send("/v1/pronunciation", expected: 200, token: token, fields: ["text": text])
+        } catch Failure.http(401) { throw Failure.bindingNeeded }
+        catch Failure.http(409) { throw SpeechFailure.quota }
+        catch Failure.http(429) { throw SpeechFailure.busy }
+        catch Failure.http(404), Failure.http(503) { throw SpeechFailure.disabled }
+        catch Failure.http(502) { throw SpeechFailure.upstream }
+        catch { throw SpeechFailure.network }
+        guard try credential() == token else { throw Failure.bindingNeeded }
+        let (data, response) = result
+        guard response.mimeType == "audio/wav", (45...1_440_100).contains(data.count),
+              data.starts(with: "RIFF".utf8), data[8..<12].elementsEqual("WAVE".utf8) else {
+            throw SpeechFailure.invalid
+        }
+        return data
+    }
+
     func dictionary(_ text: String, translation: String? = nil) async throws -> DictionaryReply {
         guard let token = try credential() else { throw Failure.bindingNeeded }
         var fields = ["text": text]

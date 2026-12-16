@@ -1,5 +1,6 @@
 import SwiftUI
 import PDFKit
+import AVFoundation
 
 // Read the selection only on demand. Keep the existing readers alive behind the sheet.
 @MainActor
@@ -132,6 +133,8 @@ private struct SelectionTranslationView: View {
 struct LessonQueryCard: View {
     let query: LessonQuery
     @Environment(\.dismiss) private var dismiss
+    @State private var audio = QueryAudio()
+    @Environment(\.scenePhase) private var scenePhase
     @State private var editing = false
     @State private var draft = ""
     @State private var manual: QuerySelection?
@@ -162,11 +165,13 @@ struct LessonQueryCard: View {
                             if !selection.after.isEmpty { LabeledContent("后文", value: selection.after) }
                         }
                     }
+                    QueryAudioSection(text: selection.text, audio: audio)
                     DictionarySections(text: selection.text)
                         .id(selection.text)
                     SelectionTranslationView(selection: selection)
                     Button("手动调整选文") {
                         draft = selection.text
+                        audio.stop(clear: true)
                         editing = true
                     }
                 } else {
@@ -198,6 +203,18 @@ struct LessonQueryCard: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .onDisappear { audio.stop(clear: true) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { audio.stop() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in
+            audio.stop()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { note in
+            if note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
+                audio.stop()
+            }
+        }
     }
 
     private func sourceTitle(_ selection: QuerySelection) -> String {

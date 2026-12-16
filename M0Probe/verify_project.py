@@ -4,6 +4,7 @@ import json
 import hashlib
 import plistlib
 import sqlite3
+import wave
 import re
 import xml.etree.ElementTree as ET
 
@@ -37,7 +38,14 @@ assert not re.findall(r'[A-F0-9]{24}', resource_phases[2])
 icon_ref = re.search(r'([A-F0-9]{24}) = \{ isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = App/Assets\.xcassets;', project)[1]
 pack_ref = re.search(r'([A-F0-9]{24}) = \{ isa = PBXFileReference; lastKnownFileType = file.sqlite; path = "Core/English\.sqlite";', project)[1]
 ipa_ref = re.search(r'([A-F0-9]{24}) = \{ isa = PBXFileReference; lastKnownFileType = file.sqlite; path = "Core/CMUdict\.sqlite";', project)[1]
-assert [build_refs[ref] for ref in re.findall(r'[A-F0-9]{24}', resource_phases[0])] == [icon_ref, pack_ref, ipa_ref]
+audio_ref = re.search(r'([A-F0-9]{24}) = \{ isa = PBXFileReference; lastKnownFileType = audio.wav; path = "App/En-us-complimentary\.wav";', project)[1]
+assert [build_refs[ref] for ref in re.findall(r'[A-F0-9]{24}', resource_phases[0])] == [icon_ref, pack_ref, ipa_ref, audio_ref]
+recording = root / 'App/En-us-complimentary.wav'
+assert hashlib.sha256(recording.read_bytes()).hexdigest() == 'b8c0515b248311fb86dde1bb6df20e9a5dff4b7610e670ae0024f66edaed387c'
+with wave.open(str(recording)) as wav:
+    assert wav.getparams()[:4] == (1, 2, 44100, 66150)
+    assert len(wav.readframes(66150)) == 132300
+print('COMMONS complimentary 44100 Hz mono 1.5 s verified')
 ipa_path = root / 'Core/CMUdict.sqlite'
 ipa_db = sqlite3.connect(ipa_path.as_uri() + '?mode=ro', uri=True)
 try:

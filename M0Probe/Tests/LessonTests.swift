@@ -1,5 +1,6 @@
 #if !SWIFT_PACKAGE
 import XCTest
+import AVFoundation
 import SwiftData
 import UIKit
 import PDFKit
@@ -7,6 +8,68 @@ import CryptoKit
 @testable import M0Probe
 
 final class LessonTests: XCTestCase {
+    @MainActor
+    func testBundledAmericanAudioAndRates() throws {
+        let url = try XCTUnwrap(QueryAudio.recording(" Complimentary "))
+        XCTAssertNil(QueryAudio.recording("complementary"))
+        XCTAssertNil(QueryAudio.recording("a complimentary gift"))
+        let player = try AVAudioPlayer(contentsOf: url)
+        XCTAssertEqual(player.duration, 1.5, accuracy: 0.01)
+        let audio = QueryAudio()
+        XCTAssertEqual(audio.rate, 1)
+        for rate in PlaybackRateMenu.supportedRates {
+            audio.rate = rate
+            audio.configure(player)
+            XCTAssertTrue(player.enableRate)
+            XCTAssertEqual(player.rate, rate, accuracy: 0.001)
+        }
+    }
+
+    @MainActor
+    func testSpeechSelectionLimitsAndStop() {
+        XCTAssertTrue(QueryAudio.accepts("keep our costs down"))
+        XCTAssertTrue(QueryAudio.accepts("I’m ready!"))
+        XCTAssertTrue(QueryAudio.accepts(String(repeating: "a", count: 100)))
+        for invalid in ["", "123", "<voice>", String(repeating: "a", count: 101)] {
+            XCTAssertFalse(QueryAudio.accepts(invalid))
+        }
+        let audio = QueryAudio()
+        audio.toggle(.human, text: "complimentary")
+        XCTAssertEqual(audio.active, .human)
+        audio.toggle(.human, text: "complimentary")
+        XCTAssertNil(audio.active)
+    }
+
+    @MainActor
+    func testSpeechSendsOnlySelectionAndChecksWAV() async throws {
+        let fixture = try Data(contentsOf: XCTUnwrap(QueryAudio.recording("complimentary")))
+        var status = 200
+        var body = fixture
+        let client = CloudTranscription(uploads: RetryUploads(), requestData: { request in
+            let url = try XCTUnwrap(request.url)
+            XCTAssertEqual(url.path, "/v1/pronunciation")
+            XCTAssertEqual(request.httpMethod, "POST")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer fixture")
+            let fields = try JSONDecoder().decode([String: String].self, from: XCTUnwrap(request.httpBody))
+            XCTAssertEqual(fields, ["text": "complimentary"])
+            return (body, try XCTUnwrap(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil,
+                                                        headerFields: ["Content-Type": "audio/wav"])))
+        }, readCredential: { "fixture" })
+        let data = try await client.pronunciation("complimentary")
+        XCTAssertEqual(data, fixture)
+        body = Data("not audio".utf8)
+        for (code, expected) in [(200, CloudTranscription.SpeechFailure.invalid), (409, .quota),
+                                 (429, .busy), (502, .upstream), (503, .disabled)] {
+            status = code
+            do {
+                _ = try await client.pronunciation("complimentary")
+                XCTFail("Expected speech failure")
+            } catch let error as CloudTranscription.SpeechFailure {
+                XCTAssertEqual(error, expected)
+            }
+        }
+    }
+
     @MainActor
     func testDictionaryUsesOnlySelectedTextAndExplicitExamplePair() async throws {
         var bodies: [[String: String]] = []
