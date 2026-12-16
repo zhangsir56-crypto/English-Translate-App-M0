@@ -68,7 +68,10 @@ final class LibraryUITests: XCTestCase {
         }
 
         func position() -> Int {
-            let label = app.staticTexts["playbackPosition"].label
+            parsePosition(app.staticTexts["playbackPosition"].label)
+        }
+
+        func parsePosition(_ label: String) -> Int {
             let current = label.components(separatedBy: " / ")[0]
                 .replacingOccurrences(of: "拖动到 ", with: "")
                 .trimmingCharacters(in: .whitespaces)
@@ -93,17 +96,37 @@ final class LibraryUITests: XCTestCase {
             start.press(forDuration: 0.15, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.5)
             let landed = position()
             XCTAssertGreaterThan(abs(landed - origin), 100, "拖动未产生预期跳转")
+            XCTAssertGreaterThanOrEqual(landed, 0)
+            // Separate XCUI queries can cross a five-second cue boundary or reuse a stale identifier.
             for cue in (landed / 5 + 1)...(landed / 5 + 2) {
-                let observed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                    let seconds = position()
-                    let diagnostic = app.staticTexts["captionDiagnostics"]
-                    return seconds / 5 == cue && diagnostic.exists && diagnostic.isHittable
-                        && diagnostic.label == "应在第 \(cue + 1) 句 · 已着色 \(cue + 1)"
-                        && readout.exists && readout.identifier == "cue-\(cue)-drawn-\(cue)-previewed"
-                }, object: nil)
-                XCTAssertEqual(XCTWaiter.wait(for: [observed], timeout: 9), .completed,
-                               "播放秒数 \(position())，预期句 \(cue)，计算与着色 \(readout.exists ? readout.identifier : "无读数")")
+                let deadline = ProcessInfo.processInfo.systemUptime + 9
+                var last = "无快照"
+                var matched = false
+                repeat {
+                    let root = try app.snapshot()
+                    var nodes = [root]
+                    var seconds = -1
+                    var diagnostic = ""
+                    var drawn = ""
+                    while let node = nodes.popLast() {
+                        switch node.identifier {
+                        case "playbackPosition": seconds = parsePosition(node.label)
+                        case "captionDiagnostics": diagnostic = node.label
+                        case let id where id.hasPrefix("cue-"): drawn = id
+                        default: break
+                        }
+                        nodes.append(contentsOf: node.children)
+                    }
+                    last = "播放秒数 \(seconds)，预期句索引 \(cue)，\(diagnostic)，\(drawn)"
+                    matched = seconds / 5 == cue
+                        && diagnostic == "应在第 \(cue + 1) 句 · 已着色 \(cue + 1)"
+                        && drawn == "cue-\(cue)-drawn-\(cue)-previewed"
+                    if matched { break }
+                    RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2))
+                } while ProcessInfo.processInfo.systemUptime < deadline
+                XCTAssertTrue(matched, last)
             }
+            XCTAssertTrue(app.staticTexts["captionDiagnostics"].isHittable)
             return
         }
 
