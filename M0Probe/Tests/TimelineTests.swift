@@ -250,6 +250,84 @@ final class TimelineTests: XCTestCase {
     }
 
     @MainActor
+    func testPageEndCompletesOnlyOneMissingCharacter() throws {
+        for tail in [".", ",", "?", "r", "？", "é"] {
+            let prefix = "🙂 We crossed the rive"
+            let text = prefix + tail + " \n"
+            let start = ("🙂 " as NSString).length
+            let range = NSRange(location: start, length: prefix.utf16.count - start)
+            let result = try XCTUnwrap(PDFPageEnd.endRange(in: text, selected: range, crosses: false))
+            XCTAssertEqual((text as NSString).substring(with: result), "We crossed the rive" + tail)
+            XCTAssertNil(PDFPageEnd.endRange(in: text, selected: result, crosses: false))
+        }
+        for text in ["Our bank is open.", "Our bank\n7", "Our bank A", "Our bank.\nPage 2"] {
+            let range = (text as NSString).range(of: "Our bank")
+            XCTAssertNil(PDFPageEnd.endRange(in: text, selected: range, crosses: false))
+            XCTAssertNil(PDFPageEnd.endRange(in: text, selected: range, crosses: true))
+        }
+    }
+
+    @MainActor
+    func testPageEndChoicePreservesWordAndCanRestoreAcrossPages() throws {
+        let rect = CGRect(x: 0, y: 0, width: 360, height: 400)
+        let data = UIGraphicsPDFRenderer(bounds: rect).pdfData { context in
+            for line in ["We saw the bank.", "Next page begins."] {
+                context.beginPage()
+                (line as NSString).draw(at: CGPoint(x: 20, y: 40), withAttributes: [.font: UIFont.systemFont(ofSize: 16)])
+            }
+        }
+        let document = try XCTUnwrap(PDFDocument(data: data))
+        let first = try XCTUnwrap(document.page(at: 0))
+        let next = try XCTUnwrap(document.page(at: 1))
+        let text = try XCTUnwrap(first.string)
+        let view = LessonPDFReader.RestoringPDFView(frame: rect)
+        view.document = document
+        let readers = LessonReaders()
+        let edge = readers.pageEnd
+        view.pageEnd = edge
+        func choose(_ phrase: String) throws {
+            let range = (text as NSString).range(of: phrase)
+            XCTAssertNotEqual(range.location, NSNotFound)
+            let selection = try XCTUnwrap(first.selection(for: range))
+            view.setCurrentSelection(selection, animate: false)
+            edge.resolve(in: view)
+        }
+
+        try choose("bank")
+        XCTAssertEqual(view.currentSelection?.string, "bank")
+        XCTAssertEqual(edge.title, "选至页尾")
+        edge.toggle(in: view)
+        XCTAssertEqual(view.currentSelection?.string, "bank.")
+        try choose("We saw the bank")
+        XCTAssertEqual(view.currentSelection?.string, "We saw the bank.")
+        edge.toggle(in: view)
+        edge.resolve(in: view)
+        XCTAssertEqual(view.currentSelection?.string, "We saw the bank")
+
+        let mixed = try XCTUnwrap(first.selection(for: (text as NSString).range(of: "the bank.")))
+        mixed.add(try XCTUnwrap(next.selection(for: NSRange(location: 0, length: 4))))
+        view.setCurrentSelection(mixed, animate: false)
+        edge.resolve(in: view)
+        let limited = try XCTUnwrap(view.currentSelection)
+        XCTAssertEqual(limited.string, "the bank.")
+        XCTAssertEqual(edge.title, "保留跨页")
+        let id = UUID()
+        let query = LessonQuery.pdf(limited, document: document, lessonID: id, fingerprint: "test", readers: readers)
+        XCTAssertEqual(query.selection?.source, .pdf(lessonID: id, fingerprint: "test", pageIndex: 0))
+        edge.toggle(in: view)
+        edge.resolve(in: view)
+        let restored = try XCTUnwrap(view.currentSelection)
+        XCTAssertEqual(restored.pages.count, 2)
+        let draft = LessonQuery.pdf(restored, document: document, lessonID: id, fingerprint: "test", readers: readers)
+        XCTAssertNil(draft.selection)
+        XCTAssertTrue(draft.draft.contains("the bank."))
+        XCTAssertTrue(draft.draft.contains("Next"))
+        try choose("We saw")
+        XCTAssertNil(edge.title)
+        XCTAssertEqual(view.currentSelection?.string, "We saw")
+    }
+
+    @MainActor
     func testPDFColumnJumpsDisableContext() {
         let top = CGRect(x: 10, y: 120, width: 100, height: 12)
         let next = CGRect(x: 10, y: 100, width: 90, height: 12)

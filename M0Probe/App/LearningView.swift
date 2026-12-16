@@ -238,6 +238,19 @@ struct LearningView: View {
                 Text("PDF").tag(1)
             }
             .pickerStyle(.segmented)
+            if reader == 1, let title = readers.pageEnd.title {
+                Button(title) {
+                    if let view = readers.pdf { readers.pageEnd.toggle(in: view) }
+                }
+                .font(.subheadline)
+                .accessibilityIdentifier("pdfPageEndToggle")
+                Button {
+                    if let view = readers.pdf, view.document?.allowsCopying == true { view.copy(nil) }
+                } label: {
+                    Label("复制选文", systemImage: "doc.on.doc").labelStyle(.iconOnly)
+                }
+                .accessibilityIdentifier("pdfPageEndCopy")
+            }
             Button { openQuery() } label: {
                 Label("查询", systemImage: "magnifyingglass")
                     .fixedSize()
@@ -248,11 +261,16 @@ struct LearningView: View {
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)
+        .onReceive(NotificationCenter.default.publisher(for: .PDFViewSelectionChanged)) { note in
+            guard reader == 1, let view = readers.pdf, (note.object as? PDFView) === view else { return }
+            readers.pageEnd.changed(in: view)
+        }
     }
 
     private func openQuery(_ menuRange: NSRange? = nil) {
         guard !blind, query == nil else { return }
         playback.pause()
+        if reader == 1, let view = readers.pdf { readers.pageEnd.resolve(in: view) }
         if reader == 0 {
             guard let view = readers.transcript,
                   let coordinator = view.delegate as? CaptionReader.Coordinator else {
@@ -836,6 +854,7 @@ struct LessonPDFReader: UIViewRepresentable {
         readers.pdf = view
         view.autoScales = true
         view.displayMode = .singlePageContinuous
+        view.pageEnd = readers.pageEnd
         view.onReadyToRestore = { [weak coordinator = context.coordinator] pdfView in
             coordinator?.restorePendingPage(in: pdfView)
         }
@@ -846,6 +865,7 @@ struct LessonPDFReader: UIViewRepresentable {
     func updateUIView(_ view: PDFView, context: Context) {
         context.coordinator.onPage = onPage
         if view.document !== document {
+            readers.pageEnd.reset()
             context.coordinator.load(document: document, initialPage: initialPage, in: view)
         } else {
             context.coordinator.restorePendingPage(in: view)
@@ -854,6 +874,13 @@ struct LessonPDFReader: UIViewRepresentable {
 
     final class RestoringPDFView: PDFView {
         var onReadyToRestore: ((PDFView) -> Void)?
+        weak var pageEnd: PDFPageEnd?
+
+        override func copy(_ sender: Any?) {
+            guard document?.allowsCopying == true else { return }
+            pageEnd?.resolve(in: self)
+            super.copy(sender)
+        }
 
         override func layoutSubviews() {
             super.layoutSubviews()

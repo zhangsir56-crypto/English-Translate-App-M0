@@ -1,5 +1,6 @@
 import SwiftUI
 import PDFKit
+import Observation
 import AVFoundation
 
 // Read the selection only on demand. Keep the existing readers alive behind the sheet.
@@ -7,6 +8,7 @@ import AVFoundation
 final class LessonReaders {
     weak var transcript: UITextView?
     weak var pdf: PDFView?
+    let pageEnd = PDFPageEnd()
     private weak var cachedDocument: PDFDocument?
     private var cachedFingerprint = ""
     private var orderByPage: [Int: Bool] = [:]
@@ -25,6 +27,132 @@ final class LessonReaders {
     }
 }
 
+// Keep the native PDF selection as the single source for both Copy and Query.
+@MainActor
+@Observable
+final class PDFPageEnd {
+    private struct Choice {
+        let original: PDFSelection
+        let ending: PDFSelection
+        var useOriginal: Bool
+
+        var current: PDFSelection { useOriginal ? original : ending }
+        var title: String {
+            if useOriginal { return "选至页尾" }
+            return original.pages.count > 1 ? "保留跨页" : "恢复原选区"
+        }
+
+        func matches(_ selection: PDFSelection) -> Bool {
+            guard current.pages.count == selection.pages.count else { return false }
+            for (page, other) in zip(current.pages, selection.pages) {
+                guard page === other else { return false }
+                let n = current.numberOfTextRanges(on: page)
+                guard n == selection.numberOfTextRanges(on: page) else { return false }
+                for i in 0..<n where current.range(at: i, on: page) != selection.range(at: i, on: page) {
+                    return false
+                }
+            }
+            return true
+        }
+    }
+
+    private var choice: Choice?
+    @ObservationIgnored private var pending: Task<Void, Never>?
+    @ObservationIgnored private var applying = false
+    var title: String? { choice?.title }
+
+    func reset() {
+        pending?.cancel()
+        pending = nil
+        if choice != nil { choice = nil }
+    }
+
+    func changed(in view: PDFView) {
+        guard !applying else { return }
+        if let selection = view.currentSelection, choice?.matches(selection) == true { return }
+        reset()
+        guard view.currentSelection != nil else { return }
+        // Wait for the selection handles to settle. Copy and Query also flush this wait.
+        pending = Task { [weak self, weak view] in
+            try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled, let view else { return }
+            self?.resolve(in: view)
+        }
+    }
+
+    func resolve(in view: PDFView) {
+        pending?.cancel()
+        pending = nil
+        guard let document = view.document, document.allowsCopying,
+              let current = view.currentSelection else { reset(); return }
+        if choice?.matches(current) == true { return }
+        choice = nil
+        let pages = current.pages
+        guard (1...2).contains(pages.count), let page = pages.first, page.document === document,
+              let text = page.string, let range = Self.span(current, page, text) else { return }
+        let crosses = pages.count == 2
+        if crosses {
+            let next = pages[1]
+            guard next.document === document, document.index(for: next) == document.index(for: page) + 1,
+                  let nextText = next.string, let nextRange = Self.span(current, next, nextText),
+                  let bounds = Range(nextRange, in: nextText),
+                  nextText[..<bounds.lowerBound].allSatisfy(\.isWhitespace) else { return }
+        }
+        guard let adjusted = Self.endRange(in: text, selected: range, crosses: crosses),
+              let ending = page.selection(for: adjusted),
+              let original = current.copy() as? PDFSelection else { return }
+        let singleWord = !(original.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            .contains(where: \.isWhitespace)
+        let keepWord = !crosses && singleWord
+        choice = Choice(original: original, ending: ending, useOriginal: keepWord)
+        if !keepWord { apply(ending, to: view) }
+    }
+
+    func toggle(in view: PDFView) {
+        guard var value = choice, view.document?.allowsCopying == true,
+              let selected = view.currentSelection, value.matches(selected) else { reset(); return }
+        value.useOriginal.toggle()
+        choice = value
+        apply(value.current, to: view)
+    }
+
+    private func apply(_ selection: PDFSelection, to view: PDFView) {
+        applying = true
+        defer { applying = false }
+        guard let snapshot = selection.copy() as? PDFSelection else { return }
+        view.setCurrentSelection(snapshot, animate: false)
+    }
+
+    private static func span(_ selection: PDFSelection, _ page: PDFPage, _ text: String) -> NSRange? {
+        let count = selection.numberOfTextRanges(on: page)
+        guard count > 0 else { return nil }
+        var start: String.Index?
+        var end: String.Index?
+        for i in 0..<count {
+            guard let r = Range(selection.range(at: i, on: page), in: text) else { return nil }
+            if let end {
+                guard end <= r.lowerBound, text[end..<r.lowerBound].allSatisfy(\.isWhitespace) else { return nil }
+            } else { start = r.lowerBound }
+            end = r.upperBound
+        }
+        guard let start, let end, start < end else { return nil }
+        return NSRange(start..<end, in: text)
+    }
+
+    static func endRange(in text: String, selected: NSRange, crosses: Bool) -> NSRange? {
+        guard let r = Range(selected, in: text), !r.isEmpty,
+              let last = text.lastIndex(where: { !$0.isWhitespace }),
+              r.lowerBound <= last, text[r].contains(where: { !$0.isWhitespace }) else { return nil }
+        let end = text.index(after: last)
+        if r.upperBound < end {
+            // Only complete one missing character, never a separate word or footer.
+            guard r.upperBound == last, let previous = text[r].last, !previous.isWhitespace,
+                  text[last].isPunctuation || (previous.isLetter && text[last].isLetter) else { return nil }
+        } else if !crosses { return nil }
+        return NSRange(r.lowerBound..<end, in: text)
+    }
+}
+
 struct LessonQuery: Identifiable {
     let id = UUID()
     var selection: QuerySelection?
@@ -38,6 +166,9 @@ struct LessonQuery: Identifiable {
             return LessonQuery(hint: "此 PDF 不允许复制，请改用转写或手动输入。")
         }
         let raw = selected.string ?? ""
+        if selected.pages.count > 1 {
+            return LessonQuery(hint: "已保留跨页文字。请核对接页处，点「预览选文」仅查询这段文字。", draft: raw)
+        }
         guard selected.pages.count == 1, let page = selected.pages.first, page.document === document,
               let text = page.string, selected.numberOfTextRanges(on: page) > 0 else {
             return LessonQuery(hint: "无法确认单页选区，请核对文字或在一页内重新选择。", draft: raw)
