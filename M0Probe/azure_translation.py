@@ -20,13 +20,20 @@ class TranslationError(RuntimeError):
     pass
 
 
-def request_azure_batch(entries, timeout, *, key, region, record_usage):
+class DictionaryLimited(TranslationError):
+    pass
+
+
+def request_azure_batch(entries, timeout, *, key, region, record_usage, aligned=False, dictionary=None):
     headers = {"Ocp-Apim-Subscription-Key": key, "Content-Type": "application/json; charset=utf-8"}
     if region:
         headers["Ocp-Apim-Subscription-Region"] = region
     try:
         with closing(HTTPSConnection(HOST, timeout=timeout)) as connection:
-            connection.request("POST", ROUTE, json.dumps(entries, ensure_ascii=False).encode(), headers)
+            route = ROUTE.replace("textType=html", "textType=plain&includeAlignment=true") if aligned else ROUTE
+            if dictionary in ("lookup", "examples"):
+                route = f"/dictionary/{dictionary}?api-version=3.0&from=en&to=zh-Hans"
+            connection.request("POST", route, json.dumps(entries, ensure_ascii=False).encode(), headers)
             response = connection.getresponse()
             usage = (response.getheader("X-metered-usage") or "").strip()
             if re.fullmatch(r"[0-9]{1,18}", usage):
@@ -34,6 +41,8 @@ def request_azure_batch(entries, timeout, *, key, region, record_usage):
             elif response.status == 200:
                 record_usage(None)
             if response.status != 200:
+                if dictionary and response.status == 429:
+                    raise DictionaryLimited()
                 raise TranslationError(f"Translator returned HTTP {response.status}")
             data = response.read(MAXIMUM_BYTES + 1)
     except HTTPException as exc:

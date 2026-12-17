@@ -23,14 +23,17 @@ class PreparedAudio:
 
 
 @contextmanager
-def prepare_azure_audio(source, fingerprint, maximum_bytes, maximum_duration_ms):
+def prepare_azure_audio(source, fingerprint, maximum_bytes, maximum_duration_ms, *, upload_digest=None):
     source = Path(source).resolve(strict=True)
     demuxer = FORMATS.get(source.suffix.lower())
     if demuxer is None or not source.is_file() or not 0 < source.stat().st_size <= maximum_bytes:
         raise ValueError("Unsupported input format or file size")
-    with source.open("rb") as audio:
-        if hashlib.file_digest(audio, "sha256").hexdigest() != fingerprint:
-            raise ValueError("Media fingerprint mismatch")
+    # Only the private upload spool can supply a digest computed while receiving the body.
+    if upload_digest is None:
+        with source.open("rb") as audio:
+            upload_digest = hashlib.file_digest(audio, "sha256")
+    if upload_digest.hexdigest() != fingerprint:
+        raise ValueError("Media fingerprint mismatch")
 
     input_options = ["-protocol_whitelist", "file", "-f", demuxer]
     probe = subprocess.run(
@@ -51,7 +54,7 @@ def prepare_azure_audio(source, fingerprint, maximum_bytes, maximum_duration_ms)
         pcm = Path(temporary) / "audio.wav"
         subprocess.run(
             ["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-copyts", "-start_at_zero",
-             *input_options, "-i", str(source), "-map", "0:a:0",
+             "-threads", "1", "-filter_threads", "1", *input_options, "-i", str(source), "-map", "0:a:0",
              "-af", f"aresample={SAMPLE_RATE}:async=1:first_pts=0",
              "-ac", "1", "-c:a", "pcm_s16le",
              "-t", str(maximum_duration_ms / 1000 + 1), str(pcm)],

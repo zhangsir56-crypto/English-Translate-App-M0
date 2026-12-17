@@ -18,22 +18,33 @@ RETENTION_SECONDS = 7 * 24 * 60 * 60
 F0_MONTHLY_CHARACTERS = 2_000_000
 
 
-def read_translation_meter(path, now=None):
+def read_translation_meter(path, now=None, *, quota=None):
     """Report this backend's observed usage on its existing China-time month boundary."""
     now = int(time.time()) if now is None else now
     month = datetime.fromtimestamp(now, CHINA).strftime("%Y-%m")
     uri = Path(path).absolute().as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True)) as db:
+        db.execute("BEGIN")
+        if quota is not None:
+            if type(quota) is not int or quota < 0:
+                raise ValueError("Invalid project allowance")
+            usage = db.execute("SELECT characters FROM translation_usage WHERE month = ?", (month,)).fetchone()
+            reserved = usage[0] if usage else 0
         row = db.execute("""
             SELECT characters, unmetered_responses FROM translation_metered_usage WHERE month = ?
         """, (month,)).fetchone()
     characters, unmetered = row or (0, 0)
-    return {
+    report = {
         "month": month,
         "metered_chars": characters,
         "unmetered_responses": unmetered,
         "estimated_f0_remaining_chars": max(0, F0_MONTHLY_CHARACTERS - characters),
     }
+    if quota is not None:
+        report.update(project_limit=quota, project_reserved=reserved,
+                      project_remaining=max(0, quota - reserved),
+                      reserved_minus_metered=reserved - characters)
+    return report
 
 
 class QuotaExceeded(Exception):
@@ -63,6 +74,8 @@ class TranscriptionJobs:
                     UNIQUE (owner, fingerprint)
                 )
             """)
+            db.execute("""CREATE INDEX IF NOT EXISTS ready_expiry
+                          ON transcription_job(expires_at) WHERE state = 'ready'""")
             columns = {row["name"] for row in db.execute("PRAGMA table_info(transcription_job)")}
             if "bilingual" not in columns:
                 db.execute("ALTER TABLE transcription_job ADD COLUMN bilingual INTEGER NOT NULL DEFAULT 0")
@@ -96,6 +109,12 @@ class TranscriptionJobs:
                 )
             """)
 
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS youdao_text_usage (
+                    month TEXT PRIMARY KEY,
+                    characters INTEGER NOT NULL
+                )
+            """)
             db.execute("""
                 CREATE TABLE IF NOT EXISTS translation_metered_usage (
                     month TEXT PRIMARY KEY,
@@ -159,7 +178,7 @@ class TranscriptionJobs:
 
     def authenticate(self, token):
         digest = hashlib.sha256(token.encode()).hexdigest()
-        with self.transaction() as db:
+        with self.snapshot() as db:
             device = db.execute(
                 "SELECT id FROM transcription_device WHERE digest = ? AND revoked = 0", (digest,)
             ).fetchone()
@@ -171,6 +190,15 @@ class TranscriptionJobs:
         with self.transaction() as db:
             db.execute("UPDATE transcription_device SET revoked = 1 WHERE id = ?", (device_id,))
             db.execute("DELETE FROM push_device WHERE owner = ?", (device_id,))
+
+    @contextmanager
+    def snapshot(self):
+        with closing(sqlite3.connect(self.path, isolation_level=None, timeout=5)) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA query_only = ON")
+            db.execute("BEGIN")
+            with db:
+                yield db
 
     @contextmanager
     def transaction(self):
@@ -296,18 +324,19 @@ class TranscriptionJobs:
             if updated and state == "invalid_token":
                 db.execute("DELETE FROM push_device WHERE owner = ? AND token = ?", (notice["owner"], notice["token"]))
 
-    def reserve_translation(self, characters, quota, now=None):
+    def reserve_translation(self, characters, quota, now=None, *, youdao_text=False):
         if type(characters) is not int or characters <= 0 or type(quota) is not int or quota < 0:
             raise ValueError("Invalid Translator character reservation")
         now = int(time.time()) if now is None else now
         month = datetime.fromtimestamp(now, CHINA).strftime("%Y-%m")
         with self.transaction() as db:
-            row = db.execute("SELECT characters FROM translation_usage WHERE month = ?", (month,)).fetchone()
+            table = "youdao_text_usage" if youdao_text else "translation_usage"
+            row = db.execute(f"SELECT characters FROM {table} WHERE month = ?", (month,)).fetchone()
             used = row["characters"] if row is not None else 0
             if used + characters > quota:
-                raise QuotaExceeded("Azure Translator quota is insufficient")
-            db.execute("""
-                INSERT INTO translation_usage (month, characters) VALUES (?, ?)
+                raise QuotaExceeded("Translation quota is insufficient")
+            db.execute(f"""
+                INSERT INTO {table} (month, characters) VALUES (?, ?)
                 ON CONFLICT(month) DO UPDATE SET characters = excluded.characters
             """, (month, used + characters))
 
@@ -326,11 +355,21 @@ class TranscriptionJobs:
         except sqlite3.Error:
             logging.exception("Could not record Azure Translator metered usage")
 
-    def claim(self, now=None, *, with_audio=False, allow_youdao=False):
+    def next_poll(self):
+        with closing(sqlite3.connect(self.path)) as db:
+            return db.execute("""
+                SELECT MIN(r.poll_after) FROM transcription_job j
+                JOIN transcription_retry r ON r.task_id = j.id AND r.retry_no = j.retry_no
+                WHERE j.state = 'polling' AND r.provider = 'youdao'
+            """).fetchone()[0]
+
+    def claim(self, now=None, *, with_audio=False, allow_youdao=False,
+              azure_limit=None, youdao_limit=None):
         """Claim queued media or one due poll of an already-submitted Youdao task."""
         now = int(time.time()) if now is None else now
         month = datetime.fromtimestamp(now, CHINA).strftime("%Y-%m")
         with self.transaction() as db:
+            self.expire_ready(db, now)
             if db.execute("SELECT 1 FROM transcription_job WHERE state = 'running'").fetchone():
                 return None
             db.execute("UPDATE transcription_job SET state = 'quota_review' "
@@ -339,6 +378,12 @@ class TranscriptionJobs:
                        "quota_month) != ?", (month,))
             db.execute("DELETE FROM queued_audio WHERE task_id IN "
                        "(SELECT id FROM transcription_job WHERE state = 'quota_review')")
+            # Unknown attempts stay fully charged. Only advance independent reservations
+            # when the current provider budget covers the entire ledger.
+            azure_ok = youdao_ok = True
+            if db.execute("SELECT 1 FROM transcription_job WHERE state = 'unknown' LIMIT 1").fetchone():
+                azure_ok = azure_limit is not None and self.reserved_speech(db, "azure", month) <= azure_limit
+                youdao_ok = youdao_limit is not None and self.reserved_speech(db, "youdao", month) <= youdao_limit
             row = db.execute("""
                 SELECT j.id, j.owner, j.fingerprint, j.duration_ms, j.bilingual, j.retry_no,
                        COALESCE(r.provider, 'azure') AS provider, r.remote_id, r.media_duration_ms
@@ -347,9 +392,9 @@ class TranscriptionJobs:
                 WHERE (j.state = 'polling' AND ? AND r.poll_after <= ?)
                   OR (j.state IN ('queued', 'retry_queued') AND (? = 0 OR j.id IN (SELECT task_id FROM queued_audio))
                       AND (? OR r.provider IS NULL OR r.provider = 'azure')
-                      AND NOT EXISTS (SELECT 1 FROM transcription_job AS other WHERE other.state = 'unknown'))
+                      AND CASE WHEN r.provider = 'youdao' THEN ? ELSE ? END)
                 ORDER BY j.rowid LIMIT 1
-            """, (allow_youdao, now, with_audio, allow_youdao)).fetchone()
+            """, (allow_youdao, now, with_audio, allow_youdao, youdao_ok, azure_ok)).fetchone()
             if row is None:
                 return None
             job = dict(row)
@@ -451,8 +496,26 @@ class TranscriptionJobs:
             WHERE state = 'ready' AND expires_at <= ?
         """, (now,))
 
+    def reusable_upload(self, owner, fingerprint, retry_task, previous):
+        """Only bypass conversion for a verified body that needs no new reservation."""
+        with self.snapshot() as db:
+            job = db.execute("""
+                SELECT j.id, j.state, j.retry_no, a.task_id AS audio
+                FROM transcription_job j LEFT JOIN queued_audio a ON a.task_id = j.id
+                WHERE j.owner = ? AND j.fingerprint = ?
+            """, (owner, fingerprint)).fetchone()
+        if retry_task is not None:
+            if job is None or job["id"] != retry_task:
+                raise LookupError("No such media task")
+            if previous < job["retry_no"] or job["state"] in ("ready", "expired", "delivered"):
+                return retry_task
+            return None
+        if job is None or (job["state"] == "queued" and job["audio"] is None):
+            return None
+        return job["id"]
+
     def task_for_media(self, owner, fingerprint):
-        with self.transaction() as db:
+        with self.snapshot() as db:
             row = db.execute(
                 "SELECT id FROM transcription_job WHERE owner = ? AND fingerprint = ?",
                 (owner, fingerprint),
@@ -461,11 +524,12 @@ class TranscriptionJobs:
 
     def read(self, owner, task_id, now=None):
         now = int(time.time()) if now is None else now
-        with self.transaction() as db:
-            self.expire_ready(db, now)
+        with self.snapshot() as db:
             job = db.execute("""
-                SELECT state, digest, result FROM transcription_job WHERE owner = ? AND id = ?
-            """, (owner, task_id)).fetchone()
+                SELECT CASE WHEN state = 'ready' AND expires_at <= ? THEN 'expired' ELSE state END AS state,
+                       digest, CASE WHEN state = 'ready' AND expires_at <= ? THEN NULL ELSE result END AS result
+                FROM transcription_job WHERE owner = ? AND id = ?
+            """, (now, now, owner, task_id)).fetchone()
             if job is None:
                 raise LookupError("No such task")
             return dict(job)
@@ -473,10 +537,9 @@ class TranscriptionJobs:
     def status(self, owner, task_id, azure_quota, youdao_quota, now=None):
         now = int(time.time()) if now is None else now
         month = datetime.fromtimestamp(now, CHINA).strftime("%Y-%m")
-        with self.transaction() as db:
-            self.expire_ready(db, now)
+        with self.snapshot() as db:
             job = db.execute("""
-                SELECT j.state, j.retry_no, j.duration_ms, COALESCE(r.provider, 'azure') AS provider
+                SELECT j.state, j.expires_at, j.retry_no, j.duration_ms, COALESCE(r.provider, 'azure') AS provider
                 FROM transcription_job AS j
                 LEFT JOIN transcription_retry AS r ON r.task_id = j.id AND r.retry_no = j.retry_no
                 WHERE j.owner = ? AND j.id = ?
@@ -484,6 +547,8 @@ class TranscriptionJobs:
             if job is None:
                 raise LookupError("No such task")
             state = job["state"]
+            if state == "ready" and job["expires_at"] <= now:
+                state = "expired"
             status = {"state": "queued" if state == "retry_queued" else state}
             if job["provider"] == "youdao":
                 status["provider"] = "youdao"

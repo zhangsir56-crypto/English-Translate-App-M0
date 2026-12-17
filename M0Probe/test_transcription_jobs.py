@@ -107,7 +107,8 @@ class TranscriptionTests(unittest.TestCase):
             audio.writeframes(bytes(4160 * 2))
 
         @contextmanager
-        def prepare(source, fingerprint, maximum_bytes, maximum_duration_ms):
+        def prepare(source, fingerprint, maximum_bytes, maximum_duration_ms, *, upload_digest):
+            self.assertEqual(upload_digest.hexdigest(), fingerprint)
             if hashlib.sha256(source.read_bytes()).hexdigest() != fingerprint:
                 raise ValueError("Media fingerprint mismatch")
             yield PreparedAudio(wav, fingerprint, 250, 260)
@@ -147,7 +148,9 @@ class TranscriptionTests(unittest.TestCase):
                 with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
                     first, duplicate = pool.map(upload, (b"source", b"source"))
                 self.assertEqual(first[0], 202)
+                self.assertTrue(server.work_event.is_set())
                 self.assertEqual(first, duplicate)
+                self.assertEqual(convert.call_count, 1)
                 task = first[1]["taskId"]
                 self.assertEqual(upload(b"second"), (409, {"error": "speech_quota_exceeded"}))
                 speech = Mock(side_effect=recognize)
@@ -155,7 +158,10 @@ class TranscriptionTests(unittest.TestCase):
                 with TranscriptionServer(0, TranscriptionJobs(self.db), translate=translation) as restarted:
                     self.assertTrue(restarted.process_one(speech))
                     self.assertFalse(restarted.process_one(speech))
+                    convert.reset_mock()
                     self.assertEqual(upload(b"source"), first)
+                    self.assertEqual(upload(b"wrong", **{"X-Media-SHA256": hashlib.sha256(b"source").hexdigest()})[0], 400)
+                    convert.assert_not_called()
                     self.assertFalse(restarted.process_one(speech))
                 speech.assert_called_once()
                 translation.assert_called_once()
@@ -301,7 +307,8 @@ class TranscriptionTests(unittest.TestCase):
         youdao = Mock()
 
         @contextmanager
-        def prepare(source, digest, *_):
+        def prepare(source, digest, *_, upload_digest):
+            self.assertEqual(upload_digest.hexdigest(), digest)
             if hashlib.sha256(source.read_bytes()).hexdigest() != digest:
                 raise ValueError("Wrong media")
             yield PreparedAudio(wav, digest, 250, 250)
@@ -340,6 +347,7 @@ class TranscriptionTests(unittest.TestCase):
                 with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
                     responses = list(pool.map(request, ("azure", "youdao")))
                 self.assertEqual(responses, [(202, {"taskId": task})] * 2)
+                self.assertTrue(server.work_event.is_set())
                 self.assertIsNone(self.jobs.task_for_media(other, fingerprint))
                 with self.jobs.transaction() as db:
                     self.assertEqual(db.execute("SELECT COUNT(*) FROM transcription_retry").fetchone()[0], 1)
@@ -800,6 +808,7 @@ class TranscriptionTests(unittest.TestCase):
                 self.assertEqual(register()[0], 401)
                 self.assertEqual(register("not-hex")[0], 400)
                 self.assertEqual(register("ee" * 37), (200, {"registered": True}))
+                self.assertTrue(server.notice_event.is_set())
                 task = self.jobs.reserve(owner, "a" * 64, 250, 500)
                 self.jobs.claim()
                 self.jobs.finish(task, self.result_for())
