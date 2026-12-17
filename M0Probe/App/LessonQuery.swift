@@ -80,7 +80,7 @@ final class PDFPageEnd {
         }
     }
 
-    func resolve(in view: PDFView) {
+    func resolve(in view: PDFView, preserveCrossPage: Bool = false) {
         pending?.cancel()
         pending = nil
         guard let document = view.document, document.allowsCopying,
@@ -103,9 +103,9 @@ final class PDFPageEnd {
               let original = current.copy() as? PDFSelection else { return }
         let singleWord = !(original.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             .contains(where: \.isWhitespace)
-        let keepWord = !crosses && singleWord
-        choice = Choice(original: original, ending: ending, useOriginal: keepWord)
-        if !keepWord { apply(ending, to: view) }
+        let keepOriginal = crosses ? preserveCrossPage : singleWord
+        choice = Choice(original: original, ending: ending, useOriginal: keepOriginal)
+        if !keepOriginal { apply(ending, to: view) }
     }
 
     func toggle(in view: PDFView) {

@@ -263,7 +263,9 @@ struct LearningView: View {
         .padding(.top, 8)
         .onReceive(NotificationCenter.default.publisher(for: .PDFViewSelectionChanged)) { note in
             guard reader == 1, let view = readers.pdf, (note.object as? PDFView) === view else { return }
-            readers.pageEnd.changed(in: view)
+            if (view as? LessonPDFReader.RestoringPDFView)?.selectionScroll.selectionChanged() != true {
+                readers.pageEnd.changed(in: view)
+            }
         }
     }
 
@@ -855,6 +857,9 @@ struct LessonPDFReader: UIViewRepresentable {
         view.autoScales = true
         view.displayMode = .singlePageContinuous
         view.pageEnd = readers.pageEnd
+        view.selectionScroll.cancelsTouchesInView = false
+        view.selectionScroll.delaysTouchesEnded = false
+        view.addGestureRecognizer(view.selectionScroll)
         view.onReadyToRestore = { [weak coordinator = context.coordinator] pdfView in
             coordinator?.restorePendingPage(in: pdfView)
         }
@@ -872,7 +877,147 @@ struct LessonPDFReader: UIViewRepresentable {
         }
     }
 
+    // Observe the native PDFKit drag without recognizing or taking over its touches.
+    @MainActor
+    final class SelectionScroll: UIGestureRecognizer {
+        private var finger: UITouch?
+        private var origin = CGPoint.zero
+        private var point = CGPoint.zero
+        private var selectionMoved = false
+        private var scrolled = false
+        private var loop: Task<Void, Never>?
+        private var pdf: RestoringPDFView? { view as? RestoringPDFView }
+
+        override func canPrevent(_ other: UIGestureRecognizer) -> Bool { false }
+        override func canBePrevented(by other: UIGestureRecognizer) -> Bool { false }
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+            guard finger == nil, touches.count == 1, let touch = touches.first,
+                  let pdf, pdf.document?.allowsCopying == true else { state = .failed; return }
+            finger = touch
+            origin = touch.location(in: pdf)
+            point = origin
+        }
+
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+            guard let finger, touches.contains(finger), let pdf else { return }
+            point = finger.location(in: pdf)
+            // At the last visible glyph PDFKit may have no new range to report until we scroll.
+            if !selectionMoved, point.y - origin.y > 8, let selection = pdf.currentSelection,
+               let page = selection.pages.last {
+                let count = selection.numberOfTextRanges(on: page)
+                if count > 0 {
+                    let tail = selection.range(at: count - 1, on: page)
+                    if tail.location != NSNotFound, tail.length > 0, NSMaxRange(tail) <= page.numberOfCharacters {
+                        let glyph = pdf.convert(page.characterBounds(at: NSMaxRange(tail) - 1), from: page)
+                        if glyph.insetBy(dx: -22, dy: -28).contains(origin) { selectionMoved = true }
+                    }
+                }
+            }
+            updateLoop()
+        }
+
+        func selectionChanged() -> Bool {
+            guard finger != nil, let pdf else { return false }
+            guard pdf.currentSelection != nil else {
+                loop?.cancel()
+                loop = nil
+                selectionMoved = false
+                scrolled = false
+                return false
+            }
+            if !selectionMoved { pdf.pageEnd?.reset() }
+            selectionMoved = true
+            updateLoop()
+            return true
+        }
+
+        static func step(height: CGFloat, y: CGFloat, travel: CGFloat) -> CGFloat {
+            guard height > 0, travel > 8 else { return 0 }
+            let band = min(56, height / 4)
+            let depth = min(1, max(0, (y - height + band) / band))
+            return depth * 12
+        }
+
+        private func updateLoop() {
+            guard selectionMoved, loop == nil, let pdf, pdf.currentSelection != nil,
+                  Self.step(height: pdf.bounds.height, y: point.y, travel: point.y - origin.y) > 0 else { return }
+            loop = Task { [weak self] in
+                repeat {
+                    try? await Task.sleep(for: .milliseconds(40))
+                    guard !Task.isCancelled else { return }
+                } while self?.advance() == true
+                self?.loop = nil
+            }
+        }
+
+        private func advance() -> Bool {
+            guard let pdf, pdf.window != nil, pdf.alpha > 0, pdf.isUserInteractionEnabled,
+                  UIApplication.shared.applicationState == .active,
+                  let document = pdf.document, document.allowsCopying,
+                  let selected = pdf.currentSelection, let first = selected.pages.first,
+                  selected.numberOfTextRanges(on: first) > 0 else { return false }
+            let amount = Self.step(height: pdf.bounds.height, y: point.y, travel: point.y - origin.y)
+            guard amount > 0 else { return false }
+            var ancestor = pdf.documentView?.superview
+            while let node = ancestor, node !== pdf, !(node is UIScrollView) { ancestor = node.superview }
+            guard let scroll = ancestor as? UIScrollView, !scroll.isZooming, !scroll.isDragging else { return false }
+            let limit = scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height
+            let y = min(limit, scroll.contentOffset.y + amount)
+            guard y > scroll.contentOffset.y else { return false }
+            let start = selected.range(at: 0, on: first).location
+            guard start >= 0, start < first.numberOfCharacters else { return false }
+            scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: false)
+            scrolled = true
+            let tip = CGPoint(x: min(max(point.x, 0), pdf.bounds.width), y: min(point.y, pdf.bounds.height - 1))
+            guard let last = pdf.page(for: tip, nearest: false), last.numberOfCharacters > 0 else { return true }
+            let end = last.characterIndex(at: pdf.convert(tip, to: last))
+            guard end >= 0, end < last.numberOfCharacters,
+                  (first === last ? end >= start : document.index(for: last) > document.index(for: first)),
+                  let extended = document.selection(from: first, atCharacterIndex: start, to: last, atCharacterIndex: end)
+            else { return true }
+            if selected.pages.last === last {
+                let count = selected.numberOfTextRanges(on: last)
+                if count > 0, NSMaxRange(selected.range(at: count - 1, on: last)) == end + 1 { return true }
+            }
+            pdf.setCurrentSelection(extended, animate: false)
+            return true
+        }
+
+        private func finish() {
+            loop?.cancel()
+            loop = nil
+            finger = nil
+            let moved = selectionMoved
+            let keep = scrolled
+            selectionMoved = false
+            scrolled = false
+            guard moved, let pdf else { return }
+            if keep {
+                pdf.pageEnd?.resolve(in: pdf, preserveCrossPage: true)
+            } else {
+                pdf.pageEnd?.changed(in: pdf)
+            }
+        }
+
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+            finish()
+            state = .failed
+        }
+
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+            finish()
+            state = .failed
+        }
+
+        override func reset() {
+            finish()
+            super.reset()
+        }
+    }
+
     final class RestoringPDFView: PDFView {
+        let selectionScroll = SelectionScroll(target: nil, action: nil)
         var onReadyToRestore: ((PDFView) -> Void)?
         weak var pageEnd: PDFPageEnd?
 

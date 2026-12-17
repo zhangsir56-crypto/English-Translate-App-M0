@@ -250,6 +250,17 @@ final class TimelineTests: XCTestCase {
     }
 
     @MainActor
+    func testSelectionScrollRequiresDownwardTravelNearBottom() {
+        typealias Drag = LessonPDFReader.SelectionScroll
+        XCTAssertEqual(Drag.step(height: 400, y: 399, travel: 0), 0)
+        XCTAssertEqual(Drag.step(height: 400, y: 399, travel: -10), 0)
+        XCTAssertEqual(Drag.step(height: 400, y: 320, travel: 70), 0)
+        XCTAssertEqual(Drag.step(height: 400, y: 372, travel: 40), 6)
+        XCTAssertEqual(Drag.step(height: 400, y: 430, travel: 80), 12)
+        XCTAssertEqual(Drag.step(height: 120, y: 85, travel: 40), 0)
+    }
+
+    @MainActor
     func testPageEndCompletesOnlyOneMissingCharacter() throws {
         for tail in [".", ",", "?", "r", "？", "é"] {
             let prefix = "🙂 We crossed the rive"
@@ -322,6 +333,14 @@ final class TimelineTests: XCTestCase {
         XCTAssertNil(draft.selection)
         XCTAssertTrue(draft.draft.contains("the bank."))
         XCTAssertTrue(draft.draft.contains("Next"))
+        edge.reset()
+        view.setCurrentSelection(mixed, animate: false)
+        edge.resolve(in: view, preserveCrossPage: true)
+        edge.resolve(in: view)
+        XCTAssertEqual(view.currentSelection?.pages.count, 2)
+        XCTAssertEqual(edge.title, "选至页尾")
+        edge.toggle(in: view)
+        XCTAssertEqual(view.currentSelection?.string, "the bank.")
         try choose("We saw")
         XCTAssertNil(edge.title)
         XCTAssertEqual(view.currentSelection?.string, "We saw")
