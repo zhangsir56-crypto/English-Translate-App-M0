@@ -9,6 +9,38 @@ import CryptoKit
 
 final class LessonTests: XCTestCase {
     @MainActor
+    func testOfflineRecordingPackAndCredits() throws {
+        let indexURL = try XCTUnwrap(Bundle.main.url(forResource: "index", withExtension: "json",
+                                                     subdirectory: "USRecordings"))
+        let index = try JSONDecoder().decode([String: QueryAudio.Credit].self, from: Data(contentsOf: indexURL))
+        XCTAssertEqual(index.count, 178)
+        for word in index.keys {
+            let file = try XCTUnwrap(QueryAudio.recording(word))
+            XCTAssertEqual(file.lastPathComponent, word + ".m4a")
+            XCTAssertEqual(QueryAudio.credit(word)?.source.lastPathComponent, "File:En-us-\(word).ogg")
+        }
+        let work = try XCTUnwrap(QueryAudio.recording(" WORK\n"))
+        XCTAssertEqual(work.lastPathComponent, "work.m4a")
+        XCTAssertEqual(QueryAudio.credit("work")?.author, "Dvortygirl")
+        XCTAssertEqual(QueryAudio.credit("algorithm")?.license, "CC0")
+        XCTAssertEqual(QueryAudio.credit("magazine")?.embedded, ["Creative Commons BY"])
+        for word in ["", "work.", "a work", "works", "../work", "potassium", "read", "lead", "live"] {
+            XCTAssertNil(QueryAudio.recording(word))
+            XCTAssertNil(QueryAudio.credit(word))
+        }
+        let audio = QueryAudio()
+        for (word, duration) in [("thumb", 0.546), ("interruption", 0.731), ("subtle", 1.660)] {
+            let player = try AVAudioPlayer(contentsOf: XCTUnwrap(QueryAudio.recording(word)))
+            XCTAssertEqual(player.duration, duration + 0.25, accuracy: 0.04)
+            for rate in PlaybackRateMenu.supportedRates {
+                audio.rate = rate
+                audio.configure(player)
+                XCTAssertEqual(player.rate, rate, accuracy: 0.001)
+            }
+        }
+    }
+
+    @MainActor
     func testBundledAmericanAudioAndRates() throws {
         let url = try XCTUnwrap(QueryAudio.recording(" Complimentary "))
         XCTAssertNil(QueryAudio.recording("complementary"))

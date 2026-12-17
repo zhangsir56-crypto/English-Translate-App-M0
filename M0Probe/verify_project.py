@@ -39,7 +39,23 @@ icon_ref = re.search(r'([A-F0-9]{24}) = \{ isa = PBXFileReference; lastKnownFile
 pack_ref = re.search(r'([A-F0-9]{24}) = \{ isa = PBXFileReference; lastKnownFileType = file.sqlite; path = "Core/English\.sqlite";', project)[1]
 ipa_ref = re.search(r'([A-F0-9]{24}) = \{ isa = PBXFileReference; lastKnownFileType = file.sqlite; path = "Core/CMUdict\.sqlite";', project)[1]
 audio_ref = re.search(r'([A-F0-9]{24}) = \{ isa = PBXFileReference; lastKnownFileType = audio.wav; path = "App/En-us-complimentary\.wav";', project)[1]
-assert [build_refs[ref] for ref in re.findall(r'[A-F0-9]{24}', resource_phases[0])] == [icon_ref, pack_ref, ipa_ref, audio_ref]
+folder_ref = re.search(r'([A-F0-9]{24}) = \{ isa = PBXFileReference; lastKnownFileType = folder; path = "App/USRecordings";', project)[1]
+assert [build_refs[ref] for ref in re.findall(r'[A-F0-9]{24}', resource_phases[0])] == [icon_ref, pack_ref, ipa_ref, audio_ref, folder_ref]
+audio_dir = root / 'App/USRecordings'
+catalog = json.loads((audio_dir / 'index.json').read_text(encoding='utf8'))
+assert len(catalog) == len({item['originalSHA1'] for item in catalog.values()}) == 178
+assert set(catalog).isdisjoint({'potassium', 'complimentary', 'lead', 'live', 'read'})
+assert {'work', 'algorithm', 'magazine', 'thumb', 'subtle', 'interruption'} <= set(catalog)
+assert {p.name for p in audio_dir.iterdir() if not p.name.startswith('.')} == {'index.json'} | {w+'.m4a' for w in catalog}
+for word, item in catalog.items():
+    assert re.fullmatch('[a-z]{3,12}', word)
+    assert item['author'] and 'assumed' not in item['author'].lower()
+    assert item['source'] == f'https://commons.wikimedia.org/wiki/File:En-us-{word}.ogg'
+    assert item['revision'] > 0 and item['license'] in ('Public domain', 'CC0')
+    assert item['codec'] in ('aac', 'alac') and 0.25 < item['seconds'] < 5.25
+    data = (audio_dir / (word + '.m4a')).read_bytes()
+    assert data[4:8] == b'ftyp' and hashlib.sha256(data).hexdigest() == item['sha256'], word
+print('COMMONS', len(catalog), 'M4A files, credits and hashes verified')
 recording = root / 'App/En-us-complimentary.wav'
 assert hashlib.sha256(recording.read_bytes()).hexdigest() == 'b8c0515b248311fb86dde1bb6df20e9a5dff4b7610e670ae0024f66edaed387c'
 with wave.open(str(recording)) as wav:

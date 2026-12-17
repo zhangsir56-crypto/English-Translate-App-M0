@@ -16,9 +16,47 @@ final class QueryAudio {
     private var work: Task<Void, Never>?
     private var cached: (text: String, data: Data)?
 
+    struct Credit: Decodable {
+        let author: String
+        let source: URL
+        let license: String
+        let embedded: [String]
+        let codec: String
+    }
+
+    private static let catalog: [String: Credit] = {
+        guard let url = Bundle.main.url(forResource: "index", withExtension: "json",
+                                        subdirectory: "USRecordings"),
+              let data = try? Data(contentsOf: url),
+              let decoded = try? JSONDecoder().decode([String: Credit].self, from: data)
+        else { return [:] }
+        return decoded
+    }()
+
+    private static func key(_ text: String) -> String {
+        let word = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard word.utf8.allSatisfy({ (65...90).contains($0) || (97...122).contains($0) })
+        else { return "" }
+        return word.lowercased()
+    }
+
+    static func credit(_ text: String) -> Credit? {
+        let word = key(text)
+        if word == "complimentary" {
+            return Credit(author: "DroEsperanto",
+                          source: URL(string: "https://commons.wikimedia.org/wiki/File:En-us-complimentary.ogg")!,
+                          license: "Public domain", embedded: ["Creative Commons BY"], codec: "wav")
+        }
+        return catalog[word]
+    }
+
     static func recording(_ text: String) -> URL? {
-        guard text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "complimentary" else { return nil }
-        return Bundle.main.url(forResource: "En-us-complimentary", withExtension: "wav")
+        let word = key(text)
+        if word == "complimentary" {
+            return Bundle.main.url(forResource: "En-us-complimentary", withExtension: "wav")
+        }
+        guard catalog[word] != nil else { return nil }
+        return Bundle.main.url(forResource: word, withExtension: "m4a", subdirectory: "USRecordings")
     }
 
     static func accepts(_ text: String) -> Bool {
@@ -117,6 +155,22 @@ final class QueryAudio {
     }
 }
 
+struct RecordingAttribution: View {
+    let text: String
+
+    var body: some View {
+        if let credit = QueryAudio.credit(text) {
+            Link("\(credit.author) · Commons 原件及署名", destination: credit.source)
+            let isWAV = credit.codec == "wav"
+            let conversion = isWAV ? "OGG 转 WAV" : "OGG 转 \(credit.codec.uppercased())，调整音量并增加首尾静音"
+            let label = credit.license == "CC0" ? "CC0 1.0" : "文件页声明公有领域"
+            let note = credit.embedded.contains("Creative Commons BY") ? " · 原件内标 CC BY（版本未注明）" : ""
+            Text("\(label)\(note) · \(conversion)")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
 struct QueryAudioSection: View {
     let text: String
     let audio: QueryAudio
@@ -128,10 +182,7 @@ struct QueryAudioSection: View {
             control(.human, "真人美音 · Wiktionary / Commons")
                 .disabled(!human)
             if human {
-                Link("DroEsperanto · Commons 原件及署名",
-                     destination: URL(string: "https://commons.wikimedia.org/wiki/File:En-us-complimentary.ogg")!)
-                Text("文件页声明公有领域，原件内标 CC BY（版本未注明）。由 OGG 转为 WAV。")
-                    .font(.caption).foregroundStyle(.secondary)
+                RecordingAttribution(text: text)
             } else {
                 Text("未收录该选文的真人美音").foregroundStyle(.secondary)
             }
