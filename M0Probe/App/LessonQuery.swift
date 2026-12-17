@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import PDFKit
 import Observation
 import AVFoundation
@@ -207,6 +208,7 @@ private struct SelectionTranslationView: View {
     @State private var request: UUID?
     @State private var result: String?
     @State private var failure: String?
+    @State private var copied = false
 
     var body: some View {
         Section {
@@ -219,16 +221,66 @@ private struct SelectionTranslationView: View {
             .onChange(of: provider) { _, _ in
                 result = nil
                 failure = nil
+                copied = false
             }
+
             if let result {
-                Text(result).textSelection(.enabled).accessibilityIdentifier("selectionTranslation")
-            } else if request != nil {
-                ProgressView("正在翻译选区…")
-            } else {
-                if let failure { Text(failure).foregroundStyle(.secondary) }
-                Button(failure == nil ? "翻译全文" : "重新翻译") {
-                    translate()
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(result)
+                        .font(.body)
+                        .textSelection(.enabled)
+                        .accessibilityIdentifier("selectionTranslation")
+                    HStack {
+                        Label("仅目标选区译文", systemImage: "checkmark.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 8)
+                        Button {
+                            UIPasteboard.general.string = result
+                            copied = true
+                            Task { @MainActor in
+                                try? await Task.sleep(for: .seconds(1.5))
+                                copied = false
+                            }
+                        } label: {
+                            Label(copied ? "已复制" : "复制译文", systemImage: copied ? "checkmark" : "doc.on.doc")
+                                .font(.caption.weight(.medium))
+                        }
+                        .buttonStyle(.borderless)
+                    }
                 }
+                .padding(.vertical, 2)
+            } else if request != nil {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("正在翻译选区…")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 4)
+            } else {
+                if let failure {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.subheadline)
+                            .foregroundStyle(.orange)
+                            .accessibilityHidden(true)
+                        Text(failure)
+                            .font(.subheadline)
+                            .foregroundStyle(.primary)
+                    }
+                    .padding(.vertical, 2)
+                }
+                Button {
+                    translate()
+                } label: {
+                    Label(failure == nil ? "翻译全文" : "重新翻译",
+                          systemImage: failure == nil ? "character.bubble" : "arrow.clockwise")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 4)
+                }
+                .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("translateSelection")
             }
         } header: {
@@ -246,6 +298,7 @@ private struct SelectionTranslationView: View {
         let source = provider
         request = id
         failure = nil
+        copied = false
         Task { @MainActor in
             guard request == id else { return }
             do {
@@ -261,6 +314,246 @@ private struct SelectionTranslationView: View {
     }
 }
 
+private struct LessonQueryAudioSection: View {
+    let text: String
+    let audio: QueryAudio
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var hasHumanRecording: Bool { QueryAudio.recording(text) != nil }
+    private var supportsAzure: Bool { QueryAudio.accepts(text) }
+    private var isComplimentary: Bool {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "complimentary"
+    }
+
+    var body: some View {
+        let human = hasHumanRecording
+        let online = supportsAzure
+        Section {
+            humanRow(available: human)
+            if human {
+                humanAttribution
+            }
+            azureRow(available: online)
+            if text.contains(where: \.isWhitespace) || !online {
+                systemRow
+            }
+            if human || online {
+                rateRow
+            }
+            if let message = audio.message {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                        .accessibilityHidden(true)
+                    Text(message)
+                        .font(.footnote)
+                        .foregroundStyle(.primary)
+                }
+                .padding(.vertical, 2)
+            }
+        } header: {
+            Text("美式发音")
+        } footer: {
+            Text("倍速仅用于真人和 Azure。点按 Azure 才发送选文，发出后取消也可能消耗语音额度。成功后可在本次查询内重播。")
+        }
+    }
+
+    private func humanRow(available: Bool) -> some View {
+        let playing = audio.active == .human
+        return Button {
+            audio.toggle(.human, text: text)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: playing ? "stop.circle.fill" : "speaker.wave.2.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(available ? Color.accentColor : Color.secondary.opacity(0.45))
+                    .frame(width: 28, height: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("真人美音")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(available ? Color.primary : Color.secondary)
+                    Text("Wiktionary / Commons")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                if !available {
+                    statusPill("未收录", highlighted: false)
+                } else if playing {
+                    statusPill("播放中", highlighted: true)
+                }
+            }
+            .frame(minHeight: 36)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!available)
+        .accessibilityLabel("真人美音 · Wiktionary / Commons")
+        .accessibilityValue(available ? (playing ? "正在播放，点按停止" : "") : "未收录")
+    }
+
+    @ViewBuilder
+    private var humanAttribution: some View {
+        DisclosureGroup(isComplimentary ? "来源与署名 · DroEsperanto" : "录音来源与署名 · Commons") {
+            if isComplimentary {
+                if let url = URL(string: "https://commons.wikimedia.org/wiki/File:En-us-complimentary.ogg") {
+                    Link("DroEsperanto · Commons 原件及署名", destination: url)
+                        .font(.footnote)
+                }
+                Text("文件页声明公有领域，原件内标 CC BY（版本未注明）。由 OGG 转为 WAV。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("随包真人美音 · 来源 Wiktionary / Wikimedia Commons。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .font(.footnote)
+    }
+
+    private func azureRow(available: Bool) -> some View {
+        let active = audio.active == .azure
+        let synthesizing = active && audio.loading
+        return Button {
+            audio.toggle(.azure, text: text)
+        } label: {
+            HStack(spacing: 12) {
+                Group {
+                    if synthesizing {
+                        ProgressView()
+                            .controlSize(.small)
+                    } else {
+                        Image(systemName: active ? "stop.circle.fill" : "waveform.circle.fill")
+                            .font(.title3)
+                            .foregroundStyle(available ? Color.accentColor : Color.secondary.opacity(0.45))
+                    }
+                }
+                .frame(width: 28, height: 28)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(synthesizing ? "正在合成 · 点按取消" : "美式合成朗读")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(available ? Color.primary : Color.secondary)
+                    Text(available ? "Azure Neural TTS" : "仅支持 100 字符以内的英文及常用标点")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                if active && !synthesizing {
+                    statusPill("播放中", highlighted: true)
+                }
+            }
+            .frame(minHeight: 36)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!available)
+        .accessibilityLabel(synthesizing ? "取消合成 · Azure" : "美式合成朗读 · Azure")
+        .accessibilityValue(active ? (synthesizing ? "正在合成" : "正在播放，点按停止") : (available ? "" : "超出合成限制"))
+    }
+
+    private var systemRow: some View {
+        let playing = audio.active == .system
+        return Button {
+            audio.toggle(.system, text: text)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: playing ? "stop.circle.fill" : "speaker.wave.1.fill")
+                    .font(.title3)
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 28, height: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("系统朗读")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Text("en-US · 默认语速")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                if playing {
+                    statusPill("播放中", highlighted: true)
+                }
+            }
+            .frame(minHeight: 36)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("系统朗读 · en-US · 默认语速")
+        .accessibilityValue(playing ? "正在播放，点按停止" : "")
+    }
+
+    @ViewBuilder
+    private var rateRow: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            Menu {
+                ForEach(PlaybackRateMenu.supportedRates, id: \.self) { option in
+                    Button {
+                        audio.rate = option
+                    } label: {
+                        if audio.rate == option {
+                            Label("\(formattedRate(option))×", systemImage: "checkmark")
+                        } else {
+                            Text("\(formattedRate(option))×")
+                        }
+                    }
+                }
+            } label: {
+                LabeledContent("发音倍速（独立于课程）", value: "\(formattedRate(audio.rate))×")
+            }
+            .accessibilityLabel("发音倍速")
+            .accessibilityValue("\(formattedRate(audio.rate))倍")
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("发音倍速")
+                        .font(.footnote.weight(.medium))
+                    Spacer(minLength: 8)
+                    Text("独立于课程")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                HStack(spacing: 6) {
+                    ForEach(PlaybackRateMenu.supportedRates, id: \.self) { option in
+                        let selected = audio.rate == option
+                        Button {
+                            audio.rate = option
+                        } label: {
+                            Text("\(formattedRate(option))×")
+                                .font(.caption.weight(.semibold))
+                                .monospacedDigit()
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                                .frame(maxWidth: .infinity, minHeight: 34)
+                                .background(selected ? Color.accentColor : Color(uiColor: .tertiarySystemFill), in: Capsule())
+                                .foregroundStyle(selected ? Color.white : Color.primary)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("发音倍速 \(formattedRate(option))倍")
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
+                }
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    private func statusPill(_ title: String, highlighted: Bool) -> some View {
+        Text(title)
+            .font(.caption.weight(.medium))
+            .foregroundStyle(highlighted ? Color.accentColor : Color.secondary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(highlighted ? Color.accentColor.opacity(0.14) : Color(uiColor: .tertiarySystemFill), in: Capsule())
+    }
+
+    private func formattedRate(_ value: Float) -> String {
+        String(format: "%.3g", Double(value))
+    }
+}
+
 struct LessonQueryCard: View {
     let query: LessonQuery
     @Environment(\.dismiss) private var dismiss
@@ -270,60 +563,27 @@ struct LessonQueryCard: View {
     @State private var draft = ""
     @State private var manual: QuerySelection?
 
+    private var activeSelection: QuerySelection? { manual ?? query.selection }
+
     var body: some View {
         NavigationStack {
             List {
-                if !editing, let selection = manual ?? query.selection {
-                    Section {
-                        Text(selection.text).font(.title3.weight(.medium)).textSelection(.enabled)
-                        if selection.original != selection.text {
-                            DisclosureGroup("原始选文") {
-                                Text(selection.original).textSelection(.enabled)
-                            }
-                        }
-                    } header: {
-                        Label(sourceTitle(selection), systemImage: "text.quote")
-                    } footer: {
-                        if manual == nil && !query.hint.isEmpty {
-                            Text(query.hint)
-                        } else if !selection.hasContext {
-                            Text("没有可靠的相邻内容，仅使用选区。")
-                        }
-                    }
+                if !editing, let selection = activeSelection {
+                    selectionHeaderSection(selection)
                     if selection.hasContext {
-                        Section("参考上下文") {
-                            if !selection.before.isEmpty { LabeledContent("前文", value: selection.before) }
-                            if !selection.after.isEmpty { LabeledContent("后文", value: selection.after) }
-                        }
+                        contextSection(selection)
                     }
-                    QueryAudioSection(text: selection.text, audio: audio)
+                    LessonQueryAudioSection(text: selection.text, audio: audio)
                     DictionarySections(text: selection.text)
                         .id(selection.text)
                     SelectionTranslationView(selection: selection)
-                    Button("手动调整选文") {
-                        draft = selection.text
-                        audio.stop(clear: true)
-                        editing = true
-                    }
+                        .id(selectionIdentity(selection))
                 } else {
-                    Section {
-                        TextField("输入英文单词、短语或句子", text: $draft, axis: .vertical)
-                            .lineLimit(2...8)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        Button("预览选文") {
-                            manual = QuerySelection.manual(draft)
-                            editing = false
-                        }
-                        .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    } header: {
-                        Text("手动输入")
-                    } footer: {
-                        Text(editing ? "手动修改后仅使用输入的文本。" : query.hint)
-                    }
+                    manualInputSections
                 }
             }
-            .navigationTitle("查询预览")
+            .listStyle(.insetGrouped)
+            .navigationTitle("查词与翻译")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -345,6 +605,171 @@ struct LessonQueryCard: View {
             if note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
                 audio.stop()
             }
+        }
+    }
+
+    private func selectionHeaderSection(_ selection: QuerySelection) -> some View {
+        let badge = Label(sourceTitle(selection), systemImage: sourceIcon(selection))
+            .font(.caption.weight(.medium))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+        let editButton = Button {
+            draft = selection.text
+            audio.stop(clear: true)
+            editing = true
+        } label: {
+            Label("手动调整选文", systemImage: "pencil")
+                .font(.caption.weight(.medium))
+                .fixedSize()
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+
+        return Section {
+            VStack(alignment: .leading, spacing: 10) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        badge
+                        Spacer(minLength: 4)
+                        editButton
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        badge
+                        editButton
+                    }
+                }
+
+                Text(selection.text)
+                    .font(.title3.weight(.semibold))
+                    .textSelection(.enabled)
+            }
+            .padding(.vertical, 4)
+
+            if selection.original != selection.text {
+                DisclosureGroup("原始选文") {
+                    Text(selection.original)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
+                .font(.footnote)
+            }
+        } footer: {
+            if manual == nil && !query.hint.isEmpty {
+                Text(query.hint)
+            } else if !selection.hasContext {
+                Text("没有可靠的相邻内容，仅使用选区。")
+            }
+        }
+    }
+
+    private func contextSection(_ selection: QuerySelection) -> some View {
+        Section("参考上下文") {
+            Text(contextText(for: selection))
+                .lineSpacing(3)
+                .padding(.vertical, 2)
+                .accessibilityLabel(contextAccessibilityLabel(for: selection))
+        }
+    }
+
+    @ViewBuilder
+    private var manualInputSections: some View {
+        if !editing && !query.hint.isEmpty {
+            Section {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "info.circle.fill")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.accentColor)
+                        .accessibilityHidden(true)
+                    Text(query.hint)
+                        .font(.subheadline)
+                        .foregroundStyle(.primary)
+                }
+                .padding(.vertical, 2)
+            }
+        }
+        Section {
+            TextField("输入英文单词、短语或句子", text: $draft, axis: .vertical)
+                .lineLimit(3...8)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button {
+                manual = QuerySelection.manual(draft)
+                editing = false
+            } label: {
+                Text("预览选文")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+            if editing, activeSelection != nil {
+                Button("取消调整", role: .cancel) {
+                    editing = false
+                }
+                .frame(maxWidth: .infinity)
+            }
+        } header: {
+            Text(editing ? "调整选文" : "手动输入")
+        } footer: {
+            Text(editing ? "手动修改后仅使用输入的文本，不再保留原位置与上下文。" : "支持输入英文单词、短语或句子。")
+        }
+    }
+
+    private func selectionIdentity(_ selection: QuerySelection) -> String {
+        selection.before + "\u{1F}" + selection.text + "\u{1F}" + selection.after
+    }
+
+    private func contextText(for selection: QuerySelection) -> AttributedString {
+        var result = AttributedString()
+        if !selection.before.isEmpty {
+            var before = AttributedString(selection.before + leadingGap(after: selection.before))
+            before.swiftUI.font = .subheadline
+            before.swiftUI.foregroundColor = .secondary
+            result.append(before)
+        }
+        var target = AttributedString(selection.text)
+        target.swiftUI.font = .subheadline.weight(.semibold)
+        target.swiftUI.foregroundColor = .primary
+        target.swiftUI.backgroundColor = Color.accentColor.opacity(0.16)
+        result.append(target)
+        if !selection.after.isEmpty {
+            var after = AttributedString(trailingGap(before: selection.after) + selection.after)
+            after.swiftUI.font = .subheadline
+            after.swiftUI.foregroundColor = .secondary
+            result.append(after)
+        }
+        return result
+    }
+
+    private func contextAccessibilityLabel(for selection: QuerySelection) -> String {
+        var parts: [String] = []
+        if !selection.before.isEmpty { parts.append("前文：\(selection.before)") }
+        parts.append("选文：\(selection.text)")
+        if !selection.after.isEmpty { parts.append("后文：\(selection.after)") }
+        return parts.joined(separator: "；")
+    }
+
+    private func leadingGap(after text: String) -> String {
+        guard let last = text.last else { return "" }
+        return "([“‘—-".contains(last) ? "" : " "
+    }
+
+    private func trailingGap(before text: String) -> String {
+        guard let first = text.first else { return "" }
+        return ".,!?;:)]”’—-".contains(first) ? "" : " "
+    }
+
+    private func sourceIcon(_ selection: QuerySelection) -> String {
+        switch selection.source {
+        case .transcript: return "captions.bubble"
+        case .pdf: return "doc.text"
+        case .manual: return "keyboard"
         }
     }
 
