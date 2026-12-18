@@ -54,11 +54,17 @@ final class LessonTests: XCTestCase {
         let manifest = try Data(contentsOf: indexURL.deletingLastPathComponent().appendingPathComponent("manifest.json"))
         let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: manifest) as? [String: Any])
         XCTAssertEqual(index.count, try XCTUnwrap(fields["count"] as? Int))
-        XCTAssertGreaterThanOrEqual(index.count, 178)
+        XCTAssertGreaterThanOrEqual(index.count, 2908)
+        XCTAssertLessThanOrEqual(QueryAudio.bundledCount, 5000)
+        for word in ["apple", "book", "home", "water", "friend", "brilliant", "ADHD"] {
+            let local = try XCTUnwrap(QueryAudio.recording(word))
+            XCTAssertGreaterThan(try AVAudioPlayer(contentsOf: local).duration, 0)
+        }
         for word in index.keys {
             let file = try XCTUnwrap(QueryAudio.recording(word))
             XCTAssertEqual(file.lastPathComponent, word + ".m4a")
-            XCTAssertEqual(QueryAudio.credit(word)?.source.lastPathComponent, "File:En-us-\(word).ogg")
+            XCTAssertEqual(QueryAudio.credit(word)?.source.host, "commons.wikimedia.org")
+            XCTAssertTrue(QueryAudio.credit(word)?.source.path.hasPrefix("/wiki/File:") == true)
         }
         let work = try XCTUnwrap(QueryAudio.recording(" WORK\n"))
         XCTAssertEqual(work.lastPathComponent, "work.m4a")

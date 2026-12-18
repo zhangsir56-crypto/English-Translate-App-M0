@@ -58,9 +58,7 @@ def main():
         <audio controls preload="none" src="{word}.wav"></audio>
         <select data-word="{word}" aria-label="{word}"><option>待听</option><option>通过</option><option>读音存疑</option><option>音质问题</option></select></section>""")
         summary.append(dict(r,word=word,group=label))
-    for word,r in catalog.items():
-        if r["license"].startswith("CC BY-SA"):
-            add(word,r,(folder/(word+".m4a")).read_bytes(),"新增内置")
+    # Built-in recordings have their own full verification and listening sheet.
     builtin=len(items)
     for word,r,blob in read_pack(data):
         require(word not in words and r["originalSHA1"] not in hashes,word)

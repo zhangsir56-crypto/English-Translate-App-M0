@@ -2,6 +2,7 @@
 from pathlib import Path
 import json
 import hashlib
+from urllib.parse import unquote
 import plistlib
 import sqlite3
 import wave
@@ -45,17 +46,20 @@ audio_dir = root / 'App/USRecordings'
 catalog = json.loads((audio_dir / 'index.json').read_text(encoding='utf8'))
 manifest = json.loads((audio_dir / 'manifest.json').read_bytes())
 assert (audio_dir / 'extension.pub').stat().st_size == 32
-assert manifest['version'] > 0 and manifest['count'] >= 178
+assert manifest['version'] > 0 and 2908 <= manifest['count'] <= 4999
 assert hashlib.sha256((audio_dir/'index.json').read_bytes().replace(b'\r\n',b'\n')).hexdigest() == manifest['sha256']
 assert len(catalog) == len({item['originalSHA1'] for item in catalog.values()}) == manifest['count']
 assert set(catalog).isdisjoint({'potassium', 'complimentary', 'lead', 'live', 'read'})
 assert {'work', 'algorithm', 'magazine', 'thumb', 'subtle', 'interruption'} <= set(catalog)
 assert {p.name for p in audio_dir.iterdir() if not p.name.startswith('.')} == {'index.json','extension.pub','manifest.json'} | {w+'.m4a' for w in catalog}
 for word, item in catalog.items():
-    assert re.fullmatch('[a-z]{3,12}', word)
+    assert re.fullmatch('[a-z]{2,20}', word)
     assert item['author'] and 'assumed' not in item['author'].lower()
-    assert item['source'] == f'https://commons.wikimedia.org/wiki/File:En-us-{word}.ogg'
-    assert item['revision'] > 0 and item['license'] in ('Public domain', 'CC0','CC BY-SA 3.0','CC BY-SA 4.0')
+    title = unquote(item['source']).replace('_',' ')
+    assert title.startswith('https://commons.wikimedia.org/wiki/File:')
+    stem = title.split('File:',1)[1].rsplit('.',1)[0].lower()
+    assert stem=='en-us-'+word or (stem.startswith('ll-q1860 (eng)-') and stem.endswith('-'+word))
+    assert item['revision'] > 0 and item['license'] in ('Public domain', 'CC0','CC BY-SA 3.0','CC BY-SA 4.0','CC BY 4.0','CC BY 2.5')
     assert item['codec'] in ('aac', 'alac') and 0.25 < item['seconds'] < 5.25
     data = (audio_dir / (word + '.m4a')).read_bytes()
     assert data[4:8] == b'ftyp' and hashlib.sha256(data).hexdigest() == item['sha256'], word

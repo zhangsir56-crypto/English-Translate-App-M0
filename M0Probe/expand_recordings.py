@@ -1,5 +1,6 @@
 """Build offline assets from the ranked Commons cache. Never fetch at runtime."""
 from pathlib import Path
+from promote_recordings import use_bundle, LIMIT
 from fractions import Fraction
 import json, hashlib, re, argparse, shutil
 from collections import Counter
@@ -74,17 +75,14 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--install',action='store_true')
     parser.add_argument('--version',type=int,required=True)
-    parser.add_argument('--rebuild',action='store_true')
     args=parser.parse_args()
     STAGE.mkdir(exist_ok=True)
     pages={p['title']:p for f in OUT.glob('extended-rights-*.json') for p in json.loads(f.read_text(encoding='utf-8-sig'))}
     queue=json.loads((OUT/'queue.json').read_bytes())
     catalog=json.loads((BASE/'index.json').read_bytes())
-    if args.rebuild:
-        catalog={k:v for k,v in catalog.items() if not v['license'].startswith('CC BY-SA')}
     seen={v['originalSHA1'] for v in catalog.values()}
     extra, added, rejected = {}, {}, {}
-    for r in queue:
+    for r in sorted(queue,key=lambda row:-row['hits']):
         w=r['term']
         if w in catalog:
             continue
@@ -99,33 +97,23 @@ def main():
             entry=rights(r,page,src.read_bytes())
             entry.update(transcode(src,STAGE/(w+'.m4a'),seconds))
             seen.add(m['sha1'])
-            (added if r['hits']>=2 else extra)[w]=entry
+            (added if use_bundle(len(catalog)+len(added)) else extra)[w]=entry
         except (ValueError,KeyError,OSError) as e:
             rejected[w]=str(e)
-    (OUT/'held.json').write_text(json.dumps(rejected,indent=2),encoding='utf8')
+    (OUT/'next-held.json').write_text(json.dumps(rejected,indent=2),encoding='utf8')
     print('pages',len(pages),'added',len(added),'extra',len(extra),'held',Counter(rejected.values()).most_common(12))
     if not args.install:
         return
-    previous=set(json.loads((BASE/'index.json').read_bytes()))
-    require(previous <= set(catalog)|set(added), "would lose bundled recordings")
-    data=sign(local_key(),args.version,extra,STAGE)
-    check(data,PUBLIC.read_bytes())
-    target=OUT/f'American-English-{args.version}.uspack'
-    if target.exists() and target.read_bytes()!=data:
-        raise ValueError('Use a new version')
-    if not args.rebuild and (BASE/'manifest.json').exists():
-        require(not added,"Run --rebuild explicitly to update the app bundle")
-    if not target.exists():
-        with target.open("xb") as out:
+    from promote_recordings import install
+    if added:
+        install(((w,item,(STAGE/(w+'.m4a')).read_bytes()) for w,item in added.items()), args.version)
+    if extra:
+        require(len(catalog)+len(added)+1==LIMIT,'fill built-ins first')
+        data=sign(local_key(),args.version,extra,STAGE)
+        check(data,PUBLIC.read_bytes())
+        target=OUT/f'American-English-{args.version}.uspack'
+        with target.open('xb') as out:
             out.write(data)
-    if not added:
-        return
-    for word in added:
-        shutil.copyfile(STAGE/(word+'.m4a'),BASE/(word+'.m4a'))
-    catalog.update(added)
-    (BASE/'index.json').write_bytes((json.dumps(catalog,sort_keys=True,indent=2)+'\n').encode())
-    (BASE/'manifest.json').write_bytes((json.dumps(dict(count=len(catalog),version=args.version,
-        sha256=hashlib.sha256((BASE/'index.json').read_bytes()).hexdigest()))+'\n').encode())
 
 
 if __name__=='__main__':

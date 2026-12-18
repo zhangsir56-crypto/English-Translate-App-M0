@@ -23,6 +23,7 @@ final class QueryAudio {
         let license: String
         let embedded: [String]
         let codec: String
+        var originalFormat: String? = nil
     }
 
     private static let catalog: [String: Credit] = {
@@ -61,6 +62,8 @@ final class QueryAudio {
     }
 
     static var bundledCount: Int { catalog.count + 1 }
+
+    static var builtInWords: Set<String> { Set(catalog.keys).union(["complimentary"]) }
 
     static func hasRecording(_ text: String) -> Bool {
         recording(text) != nil || RecordingLibrary.shared.pack?.credits[key(text)] != nil
@@ -172,14 +175,22 @@ struct RecordingAttribution: View {
         if let credit = QueryAudio.credit(text) {
             Link("\(credit.author) · Commons 原件及署名", destination: credit.source)
             let isWAV = credit.codec == "wav"
-            let conversion = isWAV ? "OGG 转 WAV" : "OGG 转 \(credit.codec.uppercased())，调整音量并增加首尾静音"
+            let original = credit.originalFormat ?? "OGG"
+            let conversion = isWAV ? "OGG 转 WAV" : "\(original) 转 \(credit.codec.uppercased())，调整音量并增加首尾静音"
             let label = credit.license == "Public domain" ? "文件页声明公有领域" :
                 (credit.license == "CC0" ? "CC0 1.0" : credit.license)
+            if credit.license.hasPrefix("CC BY "), let url = URL(string: "https://creativecommons.org/licenses/by/\(credit.license.suffix(3))/") {
+                Link("转码录音沿用 \(credit.license) 许可", destination: url)
+            }
             if credit.license.hasPrefix("CC BY-SA "),
                let licenseURL = URL(string: "https://creativecommons.org/licenses/by-sa/\(credit.license.suffix(3))/") {
                 Link("转码录音沿用 \(credit.license) 许可", destination: licenseURL)
             }
             let note = credit.embedded.contains("Creative Commons BY") ? " · 原件内标 CC BY（版本未注明）" : ""
+            if credit.embedded.contains("Creative Commons BY-CA") {
+                Text("原件另标 Creative Commons BY-CA，采用文件页列明的许可。")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Text("\(label)\(note) · \(conversion)")
                 .font(.caption).foregroundStyle(.secondary)
         }
@@ -209,7 +220,7 @@ struct USRecordingPack: Sendable {
         let entries: [Entry]
     }
 
-    enum Failure: Error { case invalid, outdated }
+    enum Failure: Error { case invalid, outdated, alreadyBundled }
     let version: Int
     let credits: [String: QueryAudio.Credit]
     private let ranges: [String: Range<Int>]
@@ -308,6 +319,7 @@ final class RecordingLibrary {
         busy = true
         message = nil
         let current = pack?.version ?? 0
+        let bundled = QueryAudio.builtInWords
         Task {
             defer { busy = false }
             do {
@@ -315,6 +327,9 @@ final class RecordingLibrary {
                     let access = importing && url.startAccessingSecurityScopedResource()
                     defer { if access { url.stopAccessingSecurityScopedResource() } }
                     let candidate = try USRecordingPack.load(url)
+                    guard candidate.credits.keys.contains(where: { !bundled.contains($0) }) else {
+                        throw USRecordingPack.Failure.alreadyBundled
+                    }
                     if importing {
                         try candidate.install(at: USRecordingPack.installedURL, replacing: current)
                     }
@@ -322,6 +337,8 @@ final class RecordingLibrary {
                 }.value
                 pack = loaded
                 if importing { message = "录音包已安装，断网也可使用。" }
+            } catch USRecordingPack.Failure.alreadyBundled {
+                message = "此包中的录音已全部内置，无需导入。"
             } catch USRecordingPack.Failure.outdated {
                 message = "请选择版本更新的录音包。"
             } catch {

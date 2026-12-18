@@ -207,7 +207,7 @@ private struct RecordingPackSettings: View {
                     Button("移除扩展包", role: .destructive) { confirming = true }
                 }
             }
-            Text(pickerError ?? library.message ?? "选择 .uspack 文件。更新将替换旧扩展包，内置录音始终保留。")
+            Text(pickerError ?? library.message ?? "当前录音已内置，可离线使用。后续如有新扩展包，可在此导入。")
                 .font(.footnote).foregroundStyle(.secondary)
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.data]) { result in

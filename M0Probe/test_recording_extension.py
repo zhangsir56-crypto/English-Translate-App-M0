@@ -5,6 +5,22 @@ import hashlib
 from pathlib import Path
 
 
+class BuiltInTests(unittest.TestCase):
+    def test_first_five_thousand_include_original_wav(self):
+        from promote_recordings import use_bundle
+        self.assertTrue(use_bundle(0))
+        self.assertTrue(use_bundle(4998))
+        self.assertFalse(use_bundle(4999))
+        self.assertFalse(use_bundle(5000))
+
+    def test_prior_extension_is_bundled(self):
+        import json
+        base = Path(__file__).parent / 'App/USRecordings'
+        catalog = json.loads((base/'index.json').read_bytes())
+        self.assertTrue({'apple','home','water','book','brilliant','adhd'} <= catalog.keys())
+        self.assertFalse({'lead','island','potassium','shriek','chocolate'} & catalog.keys())
+
+
 @unittest.skipUnless(importlib.util.find_spec('cryptography'), "pack tools not installed")
 class PackTests(unittest.TestCase):
     def test_signatures_and_payload(self):
