@@ -3,7 +3,7 @@ import argparse, json, hashlib, re, collections
 from pathlib import Path
 from urllib.parse import unquote
 from review_recordings import filename
-from promote_recordings import BASE, read, install
+from promote_recordings import BASE, read, install, valid_key
 from expand_recordings import transcode
 from build_recording_pack import require, OUT
 from build_listening_sheet import verify
@@ -86,14 +86,21 @@ def provenance(r,page,data):
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument('--group',choices=['held','remaining'],required=True)
+    parser.add_argument('--group',choices=['held','remaining','phrases'],required=True)
     parser.add_argument('--install',action='store_true')
     args=parser.parse_args()
     held=args.group=='held'
     pattern='extended-rights-*' if held else 'remaining-rights-*'
     pages={p['title'][5:]:p for f in OUT.glob(pattern+'.json') for p in read(f)}
     original=cached('held.json')
-    if held:
+    phrases=args.group=='phrases'
+    if phrases:
+        from screen_phrases import eligible
+        rows=cached('phrase-inspect.json')
+        decisions={title:'outside scope or source mismatch' for title,value in cached('remaining-audit.json').items()
+                   if value=='not a single supported word'}
+        require(len(decisions)==342 and all(filename(r['file']) in decisions and eligible(r) for r in rows),'phrase screen')
+    elif held:
         rows=[r for r in cached('queue.json') if r['term'] in original]
         require(len(rows)==1016,'held baseline')
         decisions={}
@@ -114,9 +121,14 @@ def main():
         title=filename(r['file'])
         src=OUT/'extended'/(w+'.ogg') if held else OUT/'originals'/(m['sha1']+'.audio')
         try:
-            require(re.fullmatch('[a-z]{2,20}',w) and w not in ('potassium','complimentary'),'key')
+            if phrases:
+                require(not re.search(r'\b(synthetic|tts|generated|synthesized|robot|espeak|ai)\b',m['description'],re.I),'voice review')
+                require(unquote(m['url'].split('/')[-1]).replace('_',' ')==title,'file reference')
+            require(valid_key(w) and w not in ('potassium','complimentary'),'key')
             require(src.is_file(),'missing original')
             entry=provenance(r,pages[title],src.read_bytes())
+            if phrases and ' ' in w and 'noun' in r['part']:
+                entry['articleMatch']=True
             if w in existing and existing[w]['originalSHA1']==m['sha1']:
                 decisions[title]='bundled'
                 continue
@@ -129,7 +141,7 @@ def main():
                     require(len(f.streams.audio)==1,'stream')
                     track=f.streams.audio[0]
                     length=float(track.duration*track.time_base)
-                    require(.30<=length<=3.5,'duration')
+                    require(.30<=length<=(4.95 if phrases else 3.5),'duration')
             dst=STAGE/(w+'.m4a')
             entry.update(transcode(src,dst,length))
             additions.append((w,entry,dst.read_bytes()))

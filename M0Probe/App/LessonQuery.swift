@@ -319,14 +319,14 @@ private struct LessonQueryAudioSection: View {
     let audio: QueryAudio
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    private var hasHumanRecording: Bool { QueryAudio.hasRecording(text) }
     private var supportsAzure: Bool { QueryAudio.accepts(text) }
 
     var body: some View {
-        let human = hasHumanRecording
+        let match = QueryAudio.match(text)
+        let human = match != nil
         let online = supportsAzure
         Section {
-            humanRow(available: human)
+            humanRow(match)
             if human {
                 humanAttribution
             }
@@ -356,7 +356,9 @@ private struct LessonQueryAudioSection: View {
         }
     }
 
-    private func humanRow(available: Bool) -> some View {
+    private func humanRow(_ match: QueryAudio.Match?) -> some View {
+        let available = match != nil
+        let detail: String? = match.flatMap { $0.related ? "相关短语 · \($0.word)" : nil }
         let playing = audio.active == .human
         return Button {
             audio.toggle(.human, text: text)
@@ -370,7 +372,7 @@ private struct LessonQueryAudioSection: View {
                     Text("真人美音")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(available ? Color.primary : Color.secondary)
-                    Text("Wiktionary / Commons")
+                    Text(detail.map { $0 + " · Wiktionary / Commons" } ?? "Wiktionary / Commons")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -386,7 +388,7 @@ private struct LessonQueryAudioSection: View {
         }
         .buttonStyle(.plain)
         .disabled(!available)
-        .accessibilityLabel("真人美音 · Wiktionary / Commons")
+        .accessibilityLabel(Text(["真人美音", detail, "Wiktionary / Commons"].compactMap { $0 }.joined(separator: " · ")))
         .accessibilityValue(available ? (playing ? "正在播放，点按停止" : "") : "未收录")
     }
 

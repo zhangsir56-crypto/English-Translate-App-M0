@@ -1,7 +1,8 @@
-param([int]$Limit=2168)
+param([int]$Limit=2168,[switch]$Phrases)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
-$rows=@(Get-Content build/m38/inspect.json -Raw -Encoding utf8 | ConvertFrom-Json)
+$inputList=if($Phrases){'build/m38/phrase-inspect.json'}else{'build/m38/inspect.json'}
+$rows=@(Get-Content $inputList -Raw -Encoding utf8 | ConvertFrom-Json)
 $dir=New-Item -ItemType Directory -Force -Path 'build/m38/originals'
 $client=[Net.Http.HttpClient]::new()
 $client.DefaultRequestHeaders.UserAgent.ParseAdd('EnglishTranslateApp/0.1 (https://github.com/zhangsir56-crypto/English-Translate-App-M0)')

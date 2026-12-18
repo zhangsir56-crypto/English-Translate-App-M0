@@ -10,6 +10,18 @@ class RecordingAudit(unittest.TestCase):
                          url="https://upload.wikimedia.org/wikipedia/commons/0/00/En-us-book.ogg")
         self.row = {"term": "book", "file": "en-us-book.ogg"}
 
+    def test_whole_phrase_candidate(self):
+        from screen_phrases import eligible
+        from promote_recordings import valid_key
+        for term in ("ice cream", "don't", "part-time", "a world of"):
+            self.assertTrue(valid_key(term))
+            item=dict(term=term, file='En-us-'+term+'.ogg', tagged=False, metadata=self.info)
+            self.assertTrue(eligible(item))
+            self.assertFalse(eligible(dict(item,file='En-us-book.ogg')))
+            self.assertFalse(eligible(dict(item,file='LL-Q1860 (eng)-X-'+term+'.wav')))
+        for word in ('../apple','a/b','a  b','a-','a.b','-apple','ice cream ', 'a '*32+'b'):
+            self.assertFalse(valid_key(word))
+
     def test_title(self):
         self.assertEqual(filename("en-us-a_book.ogg"), "En-us-a book.ogg")
         self.assertNotEqual(filename("En-US-book.ogg"), filename("En-us-book.ogg"))

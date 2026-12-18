@@ -24,6 +24,7 @@ final class QueryAudio {
         let embedded: [String]
         let codec: String
         var originalFormat: String? = nil
+        var articleMatch: Bool? = nil
     }
 
     private static let catalog: [String: Credit] = {
@@ -35,39 +36,65 @@ final class QueryAudio {
         return decoded
     }()
 
-    private static func key(_ text: String) -> String {
-        let word = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard word.utf8.allSatisfy({ (65...90).contains($0) || (97...122).contains($0) })
-        else { return "" }
-        return word.lowercased()
+    struct Match {
+        let word: String
+        let related: Bool
+        let credit: Credit
+        let url: URL?
     }
 
-    static func credit(_ text: String) -> Credit? {
-        let word = key(text)
-        if word == "complimentary" {
-            return Credit(author: "DroEsperanto",
-                          source: URL(string: "https://commons.wikimedia.org/wiki/File:En-us-complimentary.ogg")!,
-                          license: "Public domain", embedded: ["Creative Commons BY"], codec: "wav")
+    static func match(_ text: String) -> Match? {
+        guard text.utf16.count <= 256 else { return nil }
+        let edges = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ".,!?:;()[]\"“”。！？，"))
+        var key = text.trimmingCharacters(in: edges)
+            .replacingOccurrences(of: "’", with: "'")
+            .replacingOccurrences(of: "‘", with: "'")
+            .replacingOccurrences(of: "‑", with: "-")
+            .replacingOccurrences(of: "‐", with: "-")
+        if key.count > 2, key.first == "'", key.last == "'" {
+            key = String(key.dropFirst().dropLast()).trimmingCharacters(in: edges)
         }
-        return catalog[word] ?? RecordingLibrary.shared.pack?.credits[word]
+        key = key.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard !key.isEmpty, key.utf8.count <= 64, key.utf8.allSatisfy({ $0 < 128 }) else { return nil }
+        key = key.lowercased()
+        if key == "complimentary" {
+            guard let url = Bundle.main.url(forResource: "En-us-complimentary", withExtension: "wav")
+            else { return nil }
+            let credit = Credit(author: "DroEsperanto",
+                                source: URL(string: "https://commons.wikimedia.org/wiki/File:En-us-complimentary.ogg")!,
+                                license: "Public domain", embedded: ["Creative Commons BY"], codec: "wav")
+            return Match(word: key, related: false, credit: credit, url: url)
+        }
+        if let credit = catalog[key] {
+            return bundledMatch(key, credit: credit, related: false)
+        }
+        if let credit = RecordingLibrary.shared.pack?.credits[key] {
+            return Match(word: key, related: false, credit: credit, url: nil)
+        }
+        // Only a complete noun phrase may be offered without its leading article.
+        let words = key.components(separatedBy: " ")
+        guard (3...5).contains(words.count), ["a", "an", "the"].contains(words[0]),
+              !["a", "an", "the", "few", "little", "lot", "bit", "most", "least", "only", "other", "same"].contains(words[1]),
+              !words.dropFirst().contains(where: { ["no", "not", "never", "without"].contains($0) })
+        else { return nil }
+        let phrase = words.dropFirst().joined(separator: " ")
+        guard let credit = catalog[phrase], credit.articleMatch == true else { return nil }
+        return bundledMatch(phrase, credit: credit, related: true)
     }
 
-    static func recording(_ text: String) -> URL? {
-        let word = key(text)
-        if word == "complimentary" {
-            return Bundle.main.url(forResource: "En-us-complimentary", withExtension: "wav")
-        }
-        guard catalog[word] != nil else { return nil }
-        return Bundle.main.url(forResource: word, withExtension: "m4a", subdirectory: "USRecordings")
+    private static func bundledMatch(_ word: String, credit: Credit, related: Bool) -> Match? {
+        guard let url = Bundle.main.url(forResource: word, withExtension: "m4a", subdirectory: "USRecordings")
+        else { return nil }
+        return Match(word: word, related: related, credit: credit, url: url)
     }
+
+    static func credit(_ text: String) -> Credit? { match(text)?.credit }
+
+    static func recording(_ text: String) -> URL? { match(text)?.url }
 
     static var bundledCount: Int { catalog.count + 1 }
 
     static var builtInWords: Set<String> { Set(catalog.keys).union(["complimentary"]) }
-
-    static func hasRecording(_ text: String) -> Bool {
-        recording(text) != nil || RecordingLibrary.shared.pack?.credits[key(text)] != nil
-    }
 
     static func accepts(_ text: String) -> Bool {
         text.utf16.count <= 100 &&
@@ -107,9 +134,10 @@ final class QueryAudio {
                 try Task.checkCancellation()
                 switch source {
                 case .human:
-                    if let url = Self.recording(text) {
+                    let match = Self.match(text)
+                    if let url = match?.url {
                         player = try AVAudioPlayer(contentsOf: url)
-                    } else if let data = RecordingLibrary.shared.pack?.audio(Self.key(text)) {
+                    } else if let word = match?.word, let data = RecordingLibrary.shared.pack?.audio(word) {
                         player = try AVAudioPlayer(data: data)
                     } else {
                         message = "未收录该选文的真人美音。"

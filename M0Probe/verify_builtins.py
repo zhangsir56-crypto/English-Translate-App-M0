@@ -19,10 +19,15 @@ def main():
         results=read(OUT/(name+'-audit.json'))
         require(len(results)==expected,name)
         groups[name]=collections.Counter(results.values())
+    phrases=read(OUT/'phrases-audit.json')
+    require(len(phrases)==342 and sum(v=='bundled' for v in phrases.values())==
+            sum(not word.isalpha() for word in catalog),'phrase audit')
+    groups['phrases']=collections.Counter(phrases.values())
     require(total==1475+sum(x['bundled'] for x in groups.values()),'audit mismatch')
     target=OUT/'builtin'
     target.mkdir(exist_ok=True)
     items=[]
+    phrase_items=[]
     def add(word,info,label):
         dest=target/(word+'.wav')
         if info:
@@ -42,17 +47,22 @@ def main():
         <a href="{html.escape(info['source'])}" rel="noreferrer" target="_blank">{html.escape(info['author'])}</a> · {lic}
         <small>{tags}</small></div><audio preload="none" controls src="{word}.wav"></audio>
         <select data-word="{word}" aria-label="{word}"><option>待听</option><option>通过</option><option>读音待核</option><option>音质待核</option></select></section>""")
+        if not word.isalpha():
+            phrase_items.append(items[-1])
     for word,info in sorted(catalog.items(),key=lambda p:('originalFormat' not in p[1],p[0])):
         add(word,info,'新增内置' if 'originalFormat' in info else '原扩展包' if word in v3 else '原内置')
     add('complimentary',None,'原内置')
-    page=PAGE.replace('100 词',f'全内置 · {total} 词').replace(' / 100',f' / {total}')
-    page=page.replace('请用桌面版','录音转码、调整音量并保留首尾，试听为 WAV，沿用各条来源许可。请用桌面版')
-    page=page.replace('</header>','<input id="find" type="search" placeholder="查找单词" aria-label="查找单词"></header>')
-    page=page.replace('<!--items-->','\n'.join(items)).replace('M38-listening.json','builtin-results.json')
+    page=PAGE.replace('请用桌面版','录音转码、调整音量并保留首尾，试听为 WAV，沿用各条来源许可。请用桌面版')
+    page=page.replace('</header>','<input id="find" type="search" placeholder="查找词条" aria-label="查找词条"></header>')
     page=page.replace('</script>',"""document.querySelector('#find').oninput=e=>{
       for(const s of document.querySelectorAll('section'))s.style.display=s.dataset.term.includes(e.target.value.trim().toLowerCase())?'':'none'
     };</script>""")
-    (target/'index.html').write_text(page,encoding='utf8')
+    for name,label,rows in [('index','全内置',items),('phrases','短语与多词',phrase_items)]:
+        sheet=page.replace('100 词',f'{label} · {len(rows)} 条').replace(' / 100',f' / {len(rows)}')
+        sheet=sheet.replace('M38-listening.json','builtin-results.json' if name=='index' else 'phrase-results.json')
+        sheet=sheet.replace('<!--items-->','\n'.join(rows))
+        require(sheet.count('<audio ')==len(rows),name)
+        (target/(name+'.html')).write_text(sheet,encoding='utf8')
     print('verified',total,'v3',len(v3),'bytes',sum(p.stat().st_size for p in BASE.iterdir())+(BASE.parent/'En-us-complimentary.wav').stat().st_size)
     print(groups)
 

@@ -47,6 +47,34 @@ final class LessonTests: XCTestCase {
     }
 
     @MainActor
+    func testWholePhraseRecording() throws {
+        for (text, key) in [("“FIGURE\n  out!”", "figure out"), ("Don’t", "don't"),
+                            ("'I’m'", "i'm"), ("part‑time", "part-time"), ("work.", "work"),
+                            ("a world of", "a world of"), ("ice cream", "ice cream")] {
+            let match = try XCTUnwrap(QueryAudio.match(text), text)
+            XCTAssertFalse(match.related)
+            XCTAssertEqual(match.word, key)
+            let url = try XCTUnwrap(match.url)
+            XCTAssertEqual(url.lastPathComponent, key + ".m4a")
+            XCTAssertGreaterThan(try AVAudioPlayer(contentsOf: url).duration, 0.25)
+            XCTAssertEqual(match.credit.source, QueryAudio.credit(key)?.source)
+        }
+        for (text, key) in [("An ice cream.", "ice cream"), ("the ICE\nCREAM", "ice cream"),
+                            ("a phone number", "phone number")] {
+            let match = try XCTUnwrap(QueryAudio.match(text), text)
+            XCTAssertTrue(match.related)
+            XCTAssertEqual(match.word, key)
+            XCTAssertEqual(match.url, QueryAudio.recording(key))
+            XCTAssertEqual(QueryAudio.credit(text)?.source, QueryAudio.credit(key)?.source)
+        }
+        for text in ["figure it out", "an apple", "the figure out", "the a cappella", "ice, cream",
+                     "no ice cream", "ice creams", "the ice cream truck", "ice-cream",
+                     "ice/cream", "ice..cream", "../ice cream", "work'", "a part-time"] {
+            XCTAssertNil(QueryAudio.match(text), text)
+        }
+    }
+
+    @MainActor
     func testOfflineRecordingPackAndCredits() throws {
         let indexURL = try XCTUnwrap(Bundle.main.url(forResource: "index", withExtension: "json",
                                                      subdirectory: "USRecordings"))
@@ -54,7 +82,7 @@ final class LessonTests: XCTestCase {
         let manifest = try Data(contentsOf: indexURL.deletingLastPathComponent().appendingPathComponent("manifest.json"))
         let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: manifest) as? [String: Any])
         XCTAssertEqual(index.count, try XCTUnwrap(fields["count"] as? Int))
-        XCTAssertGreaterThanOrEqual(index.count, 2908)
+        XCTAssertGreaterThanOrEqual(index.count, 3183)
         XCTAssertLessThanOrEqual(QueryAudio.bundledCount, 5000)
         for word in ["apple", "book", "home", "water", "friend", "brilliant", "ADHD"] {
             let local = try XCTUnwrap(QueryAudio.recording(word))
@@ -71,7 +99,7 @@ final class LessonTests: XCTestCase {
         XCTAssertEqual(QueryAudio.credit("work")?.author, "Dvortygirl")
         XCTAssertEqual(QueryAudio.credit("algorithm")?.license, "CC0")
         XCTAssertEqual(QueryAudio.credit("magazine")?.embedded, ["Creative Commons BY"])
-        for word in ["", "work.", "a work", "works", "../work", "potassium", "read", "lead", "live"] {
+        for word in ["", "a work", "works", "../work", "potassium", "read", "lead", "live"] {
             XCTAssertNil(QueryAudio.recording(word))
             XCTAssertNil(QueryAudio.credit(word))
         }

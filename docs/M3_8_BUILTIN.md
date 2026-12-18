@@ -23,3 +23,5 @@
 ## 验证
 
 verify_builtins.py 已逐字节比对 v3 全部 1,229 条，验证其签名和校验值。完整解码 M4A 并保留独立 WAV，生成 build/m38/builtin/index.html 供搜索、试听及导出。工程静态检查和 82 项本地离线测试通过。尚未验证 Xcode 编译、模拟器、安装体积、真机首查耗时与蓝牙播放。集中验证时重点检查首次启动断网可直接查询 apple、book、friend、brilliant、ADHD 和 complimentary，旧包去重、署名、五档速度以及录音缺失时的行为。未推送远端或合入 main。
+
+后续短语复核及内置清单 v7 见 [M3-8.9 短语及多词真人录音](M3_8_9_PHRASES.md)。

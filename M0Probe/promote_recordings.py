@@ -16,12 +16,16 @@ def use_bundle(m4a_count):
     return m4a_count + 1 < LIMIT
 
 
+def valid_key(word):
+    return len(word)<=64 and re.fullmatch(r"[a-z]{2,20}|[a-z]+(?:[ '-][a-z]+)+",word) is not None
+
+
 def install(items, version):
     current=read(BASE/'index.json')
     hashes={info['originalSHA1'] for info in current.values()}
     additions={}
     for word, info, audio in items:
-        require(re.fullmatch('[a-z]{2,20}',word) and word not in ('potassium','complimentary'),word)
+        require(valid_key(word) and word not in ('potassium','complimentary'),word)
         require(hashlib.sha256(audio).hexdigest()==info['sha256'] and audio[4:8]==b'ftyp',word)
         if word in current:
             require(current[word]==info and (BASE/(word+'.m4a')).read_bytes()==audio,word)

@@ -46,14 +46,19 @@ audio_dir = root / 'App/USRecordings'
 catalog = json.loads((audio_dir / 'index.json').read_text(encoding='utf8'))
 manifest = json.loads((audio_dir / 'manifest.json').read_bytes())
 assert (audio_dir / 'extension.pub').stat().st_size == 32
-assert manifest['version'] > 0 and 2908 <= manifest['count'] <= 4999
+assert manifest['version'] >= 7 and 3183 <= manifest['count'] <= 4999
 assert hashlib.sha256((audio_dir/'index.json').read_bytes().replace(b'\r\n',b'\n')).hexdigest() == manifest['sha256']
 assert len(catalog) == len({item['originalSHA1'] for item in catalog.values()}) == manifest['count']
 assert set(catalog).isdisjoint({'potassium', 'complimentary', 'lead', 'live', 'read'})
 assert {'work', 'algorithm', 'magazine', 'thumb', 'subtle', 'interruption'} <= set(catalog)
 assert {p.name for p in audio_dir.iterdir() if not p.name.startswith('.')} == {'index.json','extension.pub','manifest.json'} | {w+'.m4a' for w in catalog}
+assert {"don't", "figure out", "good night", "part-time", "a world of"} <= catalog.keys()
+assert catalog['ice cream']['articleMatch'] and catalog['phone number']['articleMatch']
+assert not catalog['figure out'].get('articleMatch')
 for word, item in catalog.items():
-    assert re.fullmatch('[a-z]{2,20}', word)
+    assert len(word)<=64 and re.fullmatch(r"[a-z]{2,20}|[a-z]+(?:[ '-][a-z]+)+", word)
+    if item.get('articleMatch'):
+        assert ' ' in word and item['articleMatch'] is True
     assert item['author'] and 'assumed' not in item['author'].lower()
     title = unquote(item['source']).replace('_',' ')
     assert title.startswith('https://commons.wikimedia.org/wiki/File:')
