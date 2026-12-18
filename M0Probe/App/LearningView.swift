@@ -232,29 +232,22 @@ struct LearningView: View {
     }
 
     private var readerControls: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             Picker("阅读内容", selection: $reader) {
                 Text("转写").tag(0)
                 Text("PDF").tag(1)
             }
             .pickerStyle(.segmented)
-            if reader == 1, let title = readers.pageEnd.title {
-                Button(title) {
-                    if let view = readers.pdf { readers.pageEnd.toggle(in: view) }
-                }
-                .font(.subheadline)
-                .accessibilityIdentifier("pdfPageEndToggle")
-                Button {
-                    if let view = readers.pdf, view.document?.allowsCopying == true { view.copy(nil) }
-                } label: {
-                    Label("复制选文", systemImage: "doc.on.doc").labelStyle(.iconOnly)
-                }
-                .accessibilityIdentifier("pdfPageEndCopy")
-            }
+
             Button { openQuery() } label: {
                 Label("查询", systemImage: "magnifyingglass")
+                    .font(.subheadline.weight(.semibold))
                     .fixedSize()
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(Color.accentColor.opacity(0.12), in: Capsule())
                     .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .accessibilityIdentifier("lessonQuery")
             .accessibilityHint("长按选择英文后查询，未选文时可手动输入")
@@ -267,6 +260,59 @@ struct LearningView: View {
                 readers.pageEnd.changed(in: view)
             }
         }
+    }
+
+    private func pdfPageEndBar(title: String) -> some View {
+        let status: String
+        switch title {
+        case "保留跨页": status = "已调整至页尾"
+        case "恢复原选区": status = "已补全至页尾"
+        default: status = "已保留原选区"
+        }
+        return HStack(spacing: 8) {
+            Image(systemName: "text.viewfinder")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(status)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+            Spacer(minLength: 4)
+            Button {
+                if let view = readers.pdf { readers.pageEnd.toggle(in: view) }
+            } label: {
+                Text(title)
+                    .font(.footnote.weight(.medium))
+                    .fixedSize()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .frame(minHeight: 36)
+            .accessibilityIdentifier("pdfPageEndToggle")
+
+            Button {
+                if let view = readers.pdf, view.document?.allowsCopying == true { view.copy(nil) }
+            } label: {
+                Label("复制", systemImage: "doc.on.doc")
+                    .font(.footnote.weight(.medium))
+                    .fixedSize()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .frame(minHeight: 36)
+            .accessibilityLabel("复制选文")
+            .accessibilityIdentifier("pdfPageEndCopy")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color(uiColor: .separator).opacity(0.35), lineWidth: 0.5)
+        )
+        .shadow(color: .black.opacity(0.1), radius: 6, y: 2)
     }
 
     private func openQuery(_ menuRange: NSRange? = nil) {
@@ -311,7 +357,7 @@ struct LearningView: View {
                 VStack(spacing: 10) {
                     readerControls
 
-                    ZStack {
+                    ZStack(alignment: .top) {
                         if let document {
                             LessonPDFReader(document: document, initialPage: lesson.pdfPage, readers: readers) { page in
                                 lesson.pdfPage = page
@@ -325,6 +371,11 @@ struct LearningView: View {
                             .accessibilityHidden(reader != 1)
                         } else if reader == 1 {
                             pdfEmptyState
+                        }
+                        if reader == 1, document != nil, let title = readers.pageEnd.title {
+                            pdfPageEndBar(title: title)
+                                .padding(.horizontal, 16)
+                                .padding(.top, 8)
                         }
                         if reader == 0 {
                             transcriptReader
