@@ -1,11 +1,12 @@
 import Foundation
 
-// Saved transcripts carry cue boundaries, not individual word offsets.
+// Older transcripts have only cue boundaries. Never estimate words from text length.
 struct PodcastClip: Equatable, Sendable {
     let url: URL
     let start: Double
     let end: Double
     let cueCount: Int
+    let usesWordTimes: Bool
 
     init?(selection: QuerySelection, lessonID: UUID, version: Int, captions: [Caption],
           media: URL, duration: Double) {
@@ -18,8 +19,10 @@ struct PodcastClip: Equatable, Sendable {
               captions[cues.lowerBound].start == start, captions[cues.upperBound].end == end
         else { return nil }
         self.url = media
-        self.start = start
-        self.end = end
+        let window = selection.wordWindow
+        self.usesWordTimes = window != nil
+        self.start = window?.lowerBound ?? start
+        self.end = window?.upperBound ?? end
         self.cueCount = cues.count
     }
 }
@@ -32,6 +35,7 @@ struct QuerySelection: Equatable, Sendable {
     }
 
     let source: Source
+    let wordWindow: ClosedRange<Double>?
     // UTF-16 offsets in the displayed transcript or the original PDF page, never in the normalized text.
     let range: NSRange?
     let original: String
@@ -40,7 +44,9 @@ struct QuerySelection: Equatable, Sendable {
     let after: String
     var hasContext: Bool { !before.isEmpty || !after.isEmpty }
 
-    fileprivate init?(source: Source, range: NSRange?, original: String, before: String = "", after: String = "") {
+    fileprivate init?(source: Source, range: NSRange?, original: String, before: String = "", after: String = "",
+                      wordWindow: ClosedRange<Double>? = nil) {
+        self.wordWindow = wordWindow
         self.source = source
         self.range = range
         self.original = original
@@ -147,7 +153,20 @@ struct CaptionText {
         let (before, after) = QuerySelection.context(in: left + original + right, target: target)
         let source = QuerySelection.Source.transcript(lessonID: lessonID, version: version, cues: start...end,
                                                        start: captions[start].start, end: captions[end].end)
-        return QuerySelection(source: source, range: range, original: original, before: before, after: after)
+        func span(_ piece: (index: Int, range: NSRange)) -> ClosedRange<Double>? {
+            let local = NSRange(location: piece.range.location - ranges[piece.index].location,
+                                length: piece.range.length)
+            return captions[piece.index].wordSpan(covering: local)
+        }
+        var window: ClosedRange<Double>?
+        if let leftSpan = span(first), let rightSpan = span(last),
+           leftSpan.lowerBound < rightSpan.upperBound,
+           leftSpan.lowerBound >= captions[start].start, rightSpan.upperBound <= captions[end].end {
+            // Intermediate cues are played in full, so only both selection edges require word times.
+            window = leftSpan.lowerBound...rightSpan.upperBound
+        }
+        return QuerySelection(source: source, range: range, original: original, before: before, after: after,
+                              wordWindow: window)
     }
 }
 

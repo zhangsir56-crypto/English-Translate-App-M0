@@ -8,9 +8,10 @@ final class SampleImportTests: XCTestCase {
     @MainActor
     func testPodcastPreviewStopsWithoutMovingLesson() async throws {
         let id = UUID()
-        let rows = [Caption(start: 15.25, end: 16.5, text: "One cue.")]
+        let rows = [Caption(start: 15, end: 17, text: "One cue here.",
+                            wordTimes: [[15000,15130],[15310,16420],[16600,17000]])]
         let display = CaptionText(rows)
-        let selection = try XCTUnwrap(display.selection(display.ranges[0], lessonID: id, version: 1))
+        let selection = try XCTUnwrap(display.selection(NSRange(location: 4, length: 3), lessonID: id, version: 1))
         let audio = QueryAudio()
         let lesson = Playback()
         defer {
@@ -22,6 +23,9 @@ final class SampleImportTests: XCTestCase {
             let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: ext))
             let clip = try XCTUnwrap(PodcastClip(selection: selection, lessonID: id, version: 1,
                                                   captions: rows, media: url, duration: 900))
+            XCTAssertTrue(clip.usesWordTimes)
+            XCTAssertEqual(clip.start, 15.25, accuracy: 0.001)
+            XCTAssertEqual(clip.end, 16.5, accuracy: 0.001)
             lesson.load(url, duration: 900)
             try await waitForReady(lesson.player, source: url)
             lesson.setQueryPresented(true)

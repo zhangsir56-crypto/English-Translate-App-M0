@@ -11,6 +11,44 @@ def normalized(token):
     return re.sub(r"[^a-z0-9]", "", token.lower())
 
 
+def token_key(text):
+    # Strip punctuation at edges only. Don't pair e.g. "I'll" with "ill".
+    text = text.lower().replace("’", "'").strip('.,!?:;()[]"“”')
+    return text if re.fullmatch(r"[a-z0-9]+(?:['-][a-z0-9]+)*", text) else None
+
+
+def aligned_times(tokens, words):
+    if len(tokens) != len(words):
+        return None
+    result = []
+    previous = 0
+    for token, word in zip(tokens, words):
+        key = token_key(token)
+        if not key or key != token_key(word["Word"]):
+            return None
+        start = word["Offset"] // 10000
+        end = (word["Offset"] + word["Duration"]) // 10000
+        if start < previous or end <= start:
+            return None
+        result.append([start, end])
+        previous = end
+    return result
+
+
+def export_payload(payload):
+    def encode():
+        return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    data = encode()
+    if len(data) > MAXIMUM_BYTES:
+        # Preserve the existing 2 MiB client limit and prioritize complete captions.
+        for cue in payload["captions"]:
+            cue.pop("wordTimes", None)
+        data = encode()
+    if len(data) > MAXIMUM_BYTES:
+        raise ValueError("Transcript exceeds the app import limit")
+    return data
+
+
 def captions_for(segment):
     detail = segment["detail"]
     words = detail["Words"]
@@ -32,9 +70,13 @@ def captions_for(segment):
         # Never guess an offset inside a many-to-many normalization.
         first, last = boundaries[begin], boundaries[stop]
         group = words[first:last]
-        yield dict(text=" ".join(tokens[begin:stop]), startMs=group[0]["Offset"] // 10000,
+        cue = dict(text=" ".join(tokens[begin:stop]), startMs=group[0]["Offset"] // 10000,
                    endMs=(group[-1]["Offset"] + group[-1]["Duration"]) // 10000,
                    wordCount=len(group))
+        times = aligned_times(tokens[begin:stop], group)
+        if times:
+            cue["wordTimes"] = times
+        yield cue
         begin = stop
 
 
@@ -79,11 +121,7 @@ def encode_azure_transcript(segments, media_sha256, duration_ms):
     cues = azure_captions(segments, duration_ms)
     for cue in cues:
         del cue["wordCount"]
-    data = json.dumps({"mediaSHA256": media_sha256, "captions": cues},
-                      ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    if len(data) > MAXIMUM_BYTES:
-        raise ValueError("Transcript exceeds the app import limit")
-    return data
+    return export_payload({"mediaSHA256": media_sha256, "captions": cues})
 
 
 def validate_saved_transcript(data, media_sha256, duration_ms):
@@ -119,7 +157,4 @@ def add_chinese_translations(english_result, translations):
         if not isinstance(text, str) or not text.strip():
             raise ValueError("Empty or malformed translation")
         cue["translation"] = text.strip()
-    data = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    if len(data) > MAXIMUM_BYTES:
-        raise ValueError("Bilingual transcript exceeds the app import limit")
-    return data
+    return export_payload(payload)

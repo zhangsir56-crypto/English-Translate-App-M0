@@ -46,6 +46,37 @@ final class QuerySelectionTests: XCTestCase {
         }
     }
 
+    func testTimedWordsByOccurrenceAndCrossCueSelection() throws {
+        let rows = [Caption(start: 0, end: 0.9, text: "Go, go now.", translation: "走",
+                            wordTimes: [[0,200],[350,550],[700,900]]),
+                    Caption(start: 1, end: 2, text: "Stay here.", wordTimes: [[1000,1500],[1600,2000]])]
+        let display = CaptionText(rows)
+        func clip(_ range: NSRange) throws -> PodcastClip {
+            let selection = try XCTUnwrap(display.selection(range, lessonID: lesson, version: 1))
+            return try XCTUnwrap(PodcastClip(selection: selection, lessonID: lesson, version: 1,
+                                             captions: rows, media: URL(fileURLWithPath: "/a.mp3"), duration: 2))
+        }
+        let word = try clip(NSRange(location: 4, length: 2))
+        XCTAssertTrue(word.usesWordTimes)
+        XCTAssertEqual(word.start, 0.29, accuracy: 0.001)
+        XCTAssertEqual(word.end, 0.625, accuracy: 0.001)
+        let phrase = try clip(NSRange(location: 4, length: 7))
+        XCTAssertEqual(phrase.end, 0.9)
+        let both = try clip(NSRange(location: 4, length: display.ranges[1].location))
+        XCTAssertEqual(both.start, word.start)
+        XCTAssertEqual(both.end, 1.55, accuracy: 0.001)
+        XCTAssertFalse(try clip(NSRange(location: 5, length: 1)).usesWordTimes)
+    }
+
+    func testOptionalWordTimesCannotBreakOldCaptions() throws {
+        for extra in ["", ",\"wordTimes\":\"invalid\"", ",\"wordTimes\":[[0,250],[200,400]]",
+                      ",\"wordTimes\":[[0,400]]", ",\"wordTimes\":[[0,100],[150,500]]"] {
+            let json = "{\"mediaSHA256\":\"abc\",\"captions\":[{\"text\":\"Go now.\",\"startMs\":0,\"endMs\":400\(extra)}]}"
+            let rows = try SavedTranscript.decode(Data(json.utf8), fingerprint: "abc", duration: 1)
+            XCTAssertTrue(rows[0].words.isEmpty)
+        }
+    }
+
     private func transcript(_ lines: [String], bilingual: Bool = false) -> CaptionText {
         CaptionText(lines.enumerated().map { index, text in
             Caption(start: Double(index) + 0.5, end: Double(index + 1), text: text,

@@ -381,7 +381,7 @@ private struct LessonQueryAudioSection: View {
             Text(clip == nil ? "美式发音" : "原声与美式发音")
         } footer: {
             if clip != nil {
-                Text("原声按完整字幕段播放，含段内停顿，不改变课程进度。")
+                Text(clip?.usesWordTimes == true ? "按选词起止时间播放，保留自然停顿，不改变课程进度。" : "无可靠词级时间，改播所在完整字幕段，不改变课程进度。")
             }
             Text("系统朗读不跟随倍速。点按 Azure 才发送选文，发出后取消也可能消耗语音额度。成功后可在本次查询内重播。")
         }
@@ -396,9 +396,13 @@ private struct LessonQueryAudioSection: View {
 
     private func podcastRow(_ clip: PodcastClip) -> some View {
         let playing = audio.active == .podcast
-        let span = clip.cueCount == 1 ? "所在字幕" : "连续 \(clip.cueCount) 条字幕"
-        let start = LessonProgressSlider.clockTime(clip.start)
-        let end = LessonProgressSlider.clockTime(ceil(clip.end))
+        let span = clip.usesWordTimes ? "选区原声" : (clip.cueCount == 1 ? "整段回听" : "连续 \(clip.cueCount) 条字幕")
+        func stamp(_ value: Double) -> String {
+            let ms = Int((value * 1000).rounded())
+            return String(format: "%02d:%02d.%03d", ms / 60000, ms / 1000 % 60, ms % 1000)
+        }
+        let start = stamp(clip.start)
+        let end = stamp(clip.end)
         return Button {
             audio.toggle(.podcast, text: text, clip: clip)
         } label: {
@@ -424,7 +428,7 @@ private struct LessonQueryAudioSection: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("queryPodcastClip")
-        .accessibilityHint(playing ? "点按停止原声" : "播放选文所在的完整字幕段，不改变课程进度")
+        .accessibilityHint(playing ? "点按停止原声" : "播放\(span)，不改变课程进度")
     }
 
     private func humanRow(_ match: QueryAudio.Match?, paired: Bool) -> some View {

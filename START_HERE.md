@@ -1,13 +1,17 @@
 ﻿# 个人iOS英语学习App：开发入口
 
-2026-12-17 · TestFlight 0.1（18）为 M3 验收基线。A～D 四轮均通过。M4 等待用户确认。详见 [M3 结项记录](docs/M3_STATUS.md) 和 [真机验收单](docs/M3_7_DEVICE.md)。
+2026-12-18 · 当前开发在 codex/m3-integrated。按[真人美式发音深化方案](docs/M3_AUDIO_SPEC.md)和[执行顺序](docs/IMPLEMENTATION_PLAN.md)推进，优先 M3-8.12.1。0.1（18）为首轮验收，后续 M3 尚未结项。旧记录与新方案冲突时按新方案执行。
 
-## M3 接手
+## 既有基线与历史记录
+
+2026-12-17 · TestFlight 0.1（18）为 M3 验收基线。A～D 四轮均通过。M4 等待用户确认。详见 [M3 首轮记录](docs/M3_STATUS.md) 和 [真机验收单](docs/M3_7_DEVICE.md)。
+
+## 首轮归档交接（历史）
 
 - M2 回归基线包括课程库搜索与 Tab、通知跳转、设置存储统计、重新绑定、旧课程、字幕跟随及 Release 隐藏诊断入口。[云验证](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/48746596327) · [上传记录](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/48757895630)
 - 本地分支 codex/m3-query 基于 codex/m1-cloud 的 4e2a8840048119e2d5e4d4c6500e92c8a197e27e。两个目录的源码已核对，后续开发使用本副本。原目录保留历史验证材料和已有本地改动，不能整目录覆盖。
 - 先读产品需求第 7、8 节和 M3 计划。大陆版保留 Wiktionary 与 Azure Translator 的独立结果，区分词典原 IPA 与 CMUdict 本地音标。真人美音与 Azure 美式合成各有独立入口。选区翻译使用可用上下文，只交付目标选区译文。
-- 先核对 [M3 执行记录](docs/M3_STATUS.md) 和[实施计划](docs/IMPLEMENTATION_PLAN.md)。M3 已完成阶段验收，本归档分支补齐后端、离线测试和验收材料，未合入 main。后续前端改动需在整合版本复验，真实请求、推送和云构建需另行确认。模拟数据、离线验证、真实接口、构建和真机分开记录。
+- 先核对 [M3 执行记录](docs/M3_STATUS.md) 和[实施计划](docs/IMPLEMENTATION_PLAN.md)。M3 已完成首轮验收，本归档分支补齐后端、离线测试和验收材料，未合入 main。后续前端改动需在整合版本复验，真实请求、推送和云构建需另行确认。模拟数据、离线验证、真实接口、构建和真机分开记录。
 
 ## 阅读顺序
 

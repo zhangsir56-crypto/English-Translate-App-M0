@@ -1,6 +1,10 @@
 # M3 执行记录
 
-2026-12-17 · M3 按已确认范围完成阶段验收，M4 未启动。最终 iOS 基线为 codex/m3-query 的 4b3f435c7659957f81d80023c4d50373c6e4aac4，TestFlight 0.1（18）。
+2026-12-18 · 当前开发在 codex/m3-integrated。按[真人美式发音深化方案](M3_AUDIO_SPEC.md)和[执行顺序](IMPLEMENTATION_PLAN.md)推进，优先 M3-8.12.1。0.1（18）为首轮验收，后续 M3 尚未结项。旧记录与新方案冲突时按新方案执行。
+
+## 既有基线与历史记录
+
+2026-12-17 · M3 首轮按当时范围完成验收，M4 未启动。最终 iOS 基线为 codex/m3-query 的 4b3f435c7659957f81d80023c4d50373c6e4aac4，TestFlight 0.1（18）。
 
 ## 结项核对
 

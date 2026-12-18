@@ -461,8 +461,8 @@ class TranscriptionTests(unittest.TestCase):
                              word_timestamps=[29610], word_timestamps_eds=[provider_end])
                 result = json.loads(encode_youdao_transcript([preceding, final], "a" * 64, duration_ms))
                 self.assertEqual(result["captions"], [
-                    dict(text="First.", startMs=29100, endMs=29400),
-                    dict(text="Last.", startMs=29610, endMs=duration_ms),
+                    dict(text="First.", startMs=29100, endMs=29400, wordTimes=[[29100, 29400]]),
+                    dict(text="Last.", startMs=29610, endMs=duration_ms, wordTimes=[[29610, duration_ms]]),
                 ])
                 self.assertEqual(final["word_timestamps_eds"], [provider_end])
 
