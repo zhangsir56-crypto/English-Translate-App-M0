@@ -23,3 +23,5 @@
 89 项本地 Python 测试与工程静态检查通过。3,631 条录音全量核验，复查签名包 v3 的 1,229 条。已核对全量、短语、多读音及发音人试听页音轨引用和 29 组 A/B 顺序。
 
 已新增 XCTest。本轮未执行 Swift 编译、模拟器、TestFlight、真实 API 或人工听评。集中验证时断网查 happy、dog、teens，复核地区标记、署名、五档速度、切换停止、换选区复位、蓝牙首音、VoiceOver 和大字体。再查 wind、record、work 和 a phone number，确认旧读音和相关短语仍独立工作。
+
+[暂缓录音明细](M3_AUDIO_HOLDS.md)已冻结，后续见 [M3-8.12 播客原声对照](M3_8_12_PODCAST.md)。

@@ -9,6 +9,43 @@ import XCTest
 final class QuerySelectionTests: XCTestCase {
     private let lesson = UUID()
 
+    func testOriginalAudioUsesSelectedCueBoundaries() throws {
+        let rows = [Caption(start: 0, end: 1.25, text: "Hello there.", translation: "你好"),
+                    Caption(start: 2, end: 4.5, text: "Hello again.", translation: "又见面了")]
+        let display = CaptionText(rows)
+        let range = NSRange(location: display.ranges[1].location, length: 5)
+        let selected = try XCTUnwrap(display.selection(range, lessonID: lesson, version: 3))
+        let mp3 = URL(fileURLWithPath: "/sample.mp3")
+        let single = try XCTUnwrap(PodcastClip(selection: selected, lessonID: lesson, version: 3,
+                                              captions: rows, media: mp3, duration: 4.5))
+        XCTAssertEqual(single.start, 2)
+        XCTAssertEqual(single.end, 4.5)
+        XCTAssertEqual(single.cueCount, 1)
+        let both = try XCTUnwrap(display.selection(NSRange(location: 6, length: range.location - 1),
+                                                   lessonID: lesson, version: 3))
+        let clip = try XCTUnwrap(PodcastClip(selection: both, lessonID: lesson, version: 3, captions: rows,
+                                            media: URL(fileURLWithPath: "/lesson.MP4"), duration: 5))
+        XCTAssertEqual(clip.start, 0)
+        XCTAssertEqual(clip.end, 4.5)
+        XCTAssertEqual(clip.cueCount, 2)
+        XCTAssertNil(PodcastClip(selection: selected, lessonID: UUID(), version: 3, captions: rows, media: mp3, duration: 5))
+        XCTAssertNil(PodcastClip(selection: selected, lessonID: lesson, version: 4, captions: rows, media: mp3, duration: 5))
+        XCTAssertNil(PodcastClip(selection: selected, lessonID: lesson, version: 3, captions: [], media: mp3, duration: 5))
+        for duration in [4.0, Double.nan, Double.infinity] {
+            XCTAssertNil(PodcastClip(selection: selected, lessonID: lesson, version: 3, captions: rows,
+                                     media: mp3, duration: duration))
+        }
+        for url in [URL(fileURLWithPath: "/sample.pdf"), try XCTUnwrap(URL(string: "https://example.org/a.mp3"))] {
+            XCTAssertNil(PodcastClip(selection: selected, lessonID: lesson, version: 3, captions: rows,
+                                     media: url, duration: 5))
+        }
+        let pdf = try XCTUnwrap(QuerySelection.pdf("Hello", range: NSRange(location: 0, length: 5), lessonID: lesson,
+                                                   fingerprint: "pdf", pageIndex: 0, reliableOrder: true))
+        for other in [pdf, try XCTUnwrap(QuerySelection.manual("Hello"))] {
+            XCTAssertNil(PodcastClip(selection: other, lessonID: lesson, version: 3, captions: rows, media: mp3, duration: 5))
+        }
+    }
+
     private func transcript(_ lines: [String], bilingual: Bool = false) -> CaptionText {
         CaptionText(lines.enumerated().map { index, text in
             Caption(start: Double(index) + 0.5, end: Double(index + 1), text: text,

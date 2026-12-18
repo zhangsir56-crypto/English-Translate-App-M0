@@ -115,7 +115,9 @@ struct LearningView: View {
                 Text("输入管理员发给你的一次性绑定码。")
             }
             .background { attachmentImporter }
-            .sheet(item: $query, onDismiss: closeQuery) { LessonQueryCard(query: $0) }
+            .sheet(item: $query, onDismiss: closeQuery) { item in
+                LessonQueryCard(query: item, clip: podcastClip(for: item))
+            }
             .alert("操作未完成", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("好") { error = nil }
             } message: { Text(error ?? "") }
@@ -315,9 +317,15 @@ struct LearningView: View {
         .shadow(color: .black.opacity(0.1), radius: 6, y: 2)
     }
 
+    private func podcastClip(for item: LessonQuery) -> PodcastClip? {
+        guard let selection = item.selection, let path = lesson.mediaPath else { return nil }
+        return PodcastClip(selection: selection, lessonID: lesson.id, version: captionVersion,
+                           captions: captions, media: LessonFiles.url(path), duration: lesson.duration)
+    }
+
     private func openQuery(_ menuRange: NSRange? = nil) {
         guard !blind, query == nil else { return }
-        playback.pause()
+        playback.setQueryPresented(true)
         if reader == 1, let view = readers.pdf { readers.pageEnd.resolve(in: view) }
         if reader == 0 {
             guard let view = readers.transcript,
@@ -337,7 +345,7 @@ struct LearningView: View {
     }
 
     private func closeQuery() {
-        playback.pause()
+        playback.setQueryPresented(false)
         if reader == 0, let view = readers.transcript, view.selectedRange.length > 0 {
             view.selectedRange = NSRange(location: view.selectedRange.location, length: 0)
         }

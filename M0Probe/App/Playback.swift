@@ -15,6 +15,7 @@ final class Playback: ObservableObject {
     private var itemStatus: NSKeyValueObservation?
     private(set) var seekVersion = 0
     private var seeking = false
+    private var queryPresented = false
     private var notifications = Set<AnyCancellable>()
     private var remoteTargets: [(MPRemoteCommand, Any)] = []
 
@@ -126,6 +127,13 @@ final class Playback: ObservableObject {
         player.replaceCurrentItem(with: item)
     }
 
+    // Remote play/skip commands must not restart or move the lesson under a query.
+    func setQueryPresented(_ presented: Bool) {
+        queryPresented = presented
+        pause()
+        if presented { speech.stopSpeaking(at: .immediate) }
+    }
+
     func pause() {
         player.pause()
         isPlaying = false
@@ -143,6 +151,7 @@ final class Playback: ObservableObject {
     }
 
     func toggle() {
+        guard !queryPresented else { return }
         if isPlaying { pause(); return }
         guard player.currentItem != nil else { return }
         do {
@@ -164,7 +173,7 @@ final class Playback: ObservableObject {
     }
 
     func seek(to time: Double) {
-        guard player.currentItem != nil else { return }
+        guard !queryPresented, player.currentItem != nil else { return }
         seekVersion += 1
         let version = seekVersion
         seeking = true

@@ -5,14 +5,19 @@ import CryptoKit
 @MainActor
 @Observable
 final class QueryAudio {
-    enum Source { case human, azure, system }
+    enum Source { case human, azure, system, podcast }
     private(set) var active: Source?
     private(set) var loading = false
     private(set) var message: String?
     var rate: Float = 1 {
-        didSet { player?.rate = rate }
+        didSet {
+            player?.rate = rate
+            podcast?.defaultRate = rate
+            if let podcast, podcast.rate != 0 { podcast.rate = rate }
+        }
     }
     private var player: AVAudioPlayer?
+    private(set) var podcast: AVPlayer?
     private var speech: AVSpeechSynthesizer?
     private var work: Task<Void, Never>?
     private var cached: (text: String, data: Data)?
@@ -134,6 +139,10 @@ final class QueryAudio {
     func stop(clear: Bool = false) {
         work?.cancel()
         work = nil
+        podcast?.pause()
+        podcast?.currentItem?.cancelPendingSeeks()
+        podcast?.replaceCurrentItem(with: nil)
+        podcast = nil
         player?.stop()
         player = nil
         speech?.stopSpeaking(at: .immediate)
@@ -144,7 +153,7 @@ final class QueryAudio {
         if clear { cached = nil }
     }
 
-    func toggle(_ source: Source, text: String, human: Match? = nil) {
+    func toggle(_ source: Source, text: String, human: Match? = nil, clip: PodcastClip? = nil) {
         let wasActive = active == source
         stop()
         guard !wasActive else { return }
@@ -162,6 +171,10 @@ final class QueryAudio {
             do {
                 try Task.checkCancellation()
                 switch source {
+                case .podcast:
+                    guard let clip else { return }
+                    try await playPodcast(clip)
+                    return
                 case .human:
                     let match = human ?? Self.match(text)
                     if let url = match?.url {
@@ -209,6 +222,62 @@ final class QueryAudio {
             } catch {
                 guard !Task.isCancelled else { return }
                 message = error.localizedDescription
+            }
+        }
+    }
+
+    private func playPodcast(_ clip: PodcastClip) async throws {
+        guard FileManager.default.isReadableFile(atPath: clip.url.path) else {
+            message = "找不到课程媒体，无法播放原声。"
+            return
+        }
+        // A separate item keeps the lesson's seek position, video and lock-screen progress intact.
+        let item = AVPlayerItem(url: clip.url)
+        item.audioTimePitchAlgorithm = .timeDomain
+        item.forwardPlaybackEndTime = CMTime(seconds: clip.end, preferredTimescale: 1000)
+        let preview = AVPlayer(playerItem: item)
+        preview.actionAtItemEnd = .pause
+        podcast = preview
+        defer {
+            preview.pause()
+            if podcast === preview { podcast = nil }
+        }
+        loading = true
+        let clock = ContinuousClock()
+        var deadline = clock.now.advanced(by: .seconds(8))
+        while item.status == .unknown && clock.now < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try Task.checkCancellation()
+        guard item.status == .readyToPlay else {
+            message = "课程媒体暂时无法播放，请检查文件。"
+            return
+        }
+        let positioned = await preview.seek(to: CMTime(seconds: clip.start, preferredTimescale: 1000),
+                                            toleranceBefore: .zero, toleranceAfter: .zero)
+        try Task.checkCancellation()
+        guard positioned else {
+            message = "无法定位这段字幕，请重新选择。"
+            return
+        }
+        try activate()
+        loading = false
+        preview.defaultRate = rate
+        preview.playImmediately(atRate: rate)
+        // AVFoundation enforces the boundary. Poll only to clear UI and detect stalls.
+        var last = clip.start
+        deadline = clock.now.advanced(by: .seconds(8))
+        while true {
+            try await Task.sleep(for: .milliseconds(80))
+            let current = preview.currentTime().seconds
+            if item.status == .failed || clock.now >= deadline {
+                message = "原声播放中断，请重新点按。"
+                return
+            }
+            if current >= clip.end || preview.timeControlStatus == .paused { return }
+            if current > last {
+                last = current
+                deadline = clock.now.advanced(by: .seconds(8))
             }
         }
     }

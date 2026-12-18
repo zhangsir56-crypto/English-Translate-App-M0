@@ -6,6 +6,56 @@ import PDFKit
 
 final class SampleImportTests: XCTestCase {
     @MainActor
+    func testPodcastPreviewStopsWithoutMovingLesson() async throws {
+        let id = UUID()
+        let rows = [Caption(start: 15.25, end: 16.5, text: "One cue.")]
+        let display = CaptionText(rows)
+        let selection = try XCTUnwrap(display.selection(display.ranges[0], lessonID: id, version: 1))
+        let audio = QueryAudio()
+        let lesson = Playback()
+        defer {
+            audio.stop()
+            lesson.pause()
+            lesson.player.replaceCurrentItem(with: nil)
+        }
+        for (name, ext) in [("englishpod_C0010pb", "mp3"), ("englishpod_C0010pb.generated", "mp4")] {
+            let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: ext))
+            let clip = try XCTUnwrap(PodcastClip(selection: selection, lessonID: id, version: 1,
+                                                  captions: rows, media: url, duration: 900))
+            lesson.load(url, duration: 900)
+            try await waitForReady(lesson.player, source: url)
+            lesson.setQueryPresented(true)
+            let version = lesson.seekVersion
+            lesson.toggle()
+            lesson.seek(to: 30)
+            XCTAssertEqual(lesson.seekVersion, version)
+            XCTAssertFalse(lesson.isPlaying)
+            audio.rate = 1.25
+            audio.toggle(.podcast, text: selection.text, clip: clip)
+            let deadline = ContinuousClock.now.advanced(by: .seconds(20))
+            var preview: AVPlayer?
+            while audio.active != nil && ContinuousClock.now < deadline {
+                if let current = audio.podcast { preview = current }
+                try await Task.sleep(for: .milliseconds(40))
+            }
+            let played = try XCTUnwrap(preview)
+            XCTAssertFalse(played === lesson.player)
+            XCTAssertNil(audio.message)
+            XCTAssertNil(audio.active)
+            XCTAssertEqual(played.currentTime().seconds, clip.end, accuracy: 0.12)
+            XCTAssertEqual(lesson.position, 0, accuracy: 0.1)
+            XCTAssertEqual(lesson.rate, 1)
+            audio.toggle(.podcast, text: selection.text, clip: clip)
+            audio.toggle(.human, text: "complimentary")
+            XCTAssertEqual(audio.active, .human)
+            XCTAssertNil(audio.podcast)
+            audio.stop()
+            lesson.setQueryPresented(false)
+            XCTAssertFalse(lesson.isPlaying)
+        }
+    }
+
+    @MainActor
     func testRealMP3ImportsWithoutTruncationAndSeeksWhilePaused() async throws {
         let source = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "englishpod_C0010pb", withExtension: "mp3"))
         try await checkMedia(source, hasVideo: false, durationRange: 915...1100, positions: [915, 15, 0])

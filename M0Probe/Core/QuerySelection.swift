@@ -1,5 +1,29 @@
 import Foundation
 
+// Saved transcripts carry cue boundaries, not individual word offsets.
+struct PodcastClip: Equatable, Sendable {
+    let url: URL
+    let start: Double
+    let end: Double
+    let cueCount: Int
+
+    init?(selection: QuerySelection, lessonID: UUID, version: Int, captions: [Caption],
+          media: URL, duration: Double) {
+        guard case let .transcript(id, revision, cues, start, end) = selection.source,
+              id == lessonID, revision == version, media.isFileURL,
+              MediaFormat(fileExtension: media.pathExtension)?.isMedia == true,
+              duration.isFinite, start.isFinite, end.isFinite,
+              start >= 0, start < end, end <= duration,
+              captions.indices.contains(cues.lowerBound), captions.indices.contains(cues.upperBound),
+              captions[cues.lowerBound].start == start, captions[cues.upperBound].end == end
+        else { return nil }
+        self.url = media
+        self.start = start
+        self.end = end
+        self.cueCount = cues.count
+    }
+}
+
 struct QuerySelection: Equatable, Sendable {
     enum Source: Equatable, Sendable {
         case transcript(lessonID: UUID, version: Int, cues: ClosedRange<Int>, start: Double, end: Double)

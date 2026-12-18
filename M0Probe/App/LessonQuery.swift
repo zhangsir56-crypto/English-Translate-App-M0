@@ -316,6 +316,7 @@ private struct SelectionTranslationView: View {
 
 private struct LessonQueryAudioSection: View {
     let selection: QuerySelection
+    let clip: PodcastClip?
     private var text: String { selection.text }
     let audio: QueryAudio
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -331,6 +332,7 @@ private struct LessonQueryAudioSection: View {
         let human = match != nil
         let online = supportsAzure
         Section {
+            if let clip { podcastRow(clip) }
             let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
             layout {
                 humanRow(match, paired: alternate != nil)
@@ -360,7 +362,7 @@ private struct LessonQueryAudioSection: View {
             if text.contains(where: \.isWhitespace) || !online {
                 systemRow
             }
-            if human || online {
+            if human || online || clip != nil {
                 rateRow
             }
             if let message = audio.message {
@@ -376,14 +378,53 @@ private struct LessonQueryAudioSection: View {
                 .padding(.vertical, 2)
             }
         } header: {
-            Text("美式发音")
+            Text(clip == nil ? "美式发音" : "原声与美式发音")
         } footer: {
-            Text("倍速仅用于真人和 Azure。点按 Azure 才发送选文，发出后取消也可能消耗语音额度。成功后可在本次查询内重播。")
+            if clip != nil {
+                Text("原声按完整字幕段播放，含段内停顿，不改变课程进度。")
+            }
+            Text("系统朗读不跟随倍速。点按 Azure 才发送选文，发出后取消也可能消耗语音额度。成功后可在本次查询内重播。")
+        }
+        .onChange(of: clip) { _, _ in
+            if audio.active == .podcast { audio.stop() }
         }
         .onChange(of: selection) { _, _ in
             useAlternate = false
             audio.stop(clear: true)
         }
+    }
+
+    private func podcastRow(_ clip: PodcastClip) -> some View {
+        let playing = audio.active == .podcast
+        let span = clip.cueCount == 1 ? "所在字幕" : "连续 \(clip.cueCount) 条字幕"
+        let start = LessonProgressSlider.clockTime(clip.start)
+        let end = LessonProgressSlider.clockTime(ceil(clip.end))
+        return Button {
+            audio.toggle(.podcast, text: text, clip: clip)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: playing ? "stop.circle.fill" : "play.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 28, height: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("播客原声")
+                        .font(.subheadline.weight(.semibold))
+                    Text("\(span) · \(start)–\(end)")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                if playing {
+                    statusPill(audio.loading ? "定位中" : "播放中", highlighted: true)
+                }
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("queryPodcastClip")
+        .accessibilityHint(playing ? "点按停止原声" : "播放选文所在的完整字幕段，不改变课程进度")
     }
 
     private func humanRow(_ match: QueryAudio.Match?, paired: Bool) -> some View {
@@ -565,6 +606,7 @@ private struct LessonQueryAudioSection: View {
 
 struct LessonQueryCard: View {
     let query: LessonQuery
+    let clip: PodcastClip?
     @Environment(\.dismiss) private var dismiss
     @State private var audio = QueryAudio()
     @Environment(\.scenePhase) private var scenePhase
@@ -582,7 +624,7 @@ struct LessonQueryCard: View {
                     if selection.hasContext {
                         contextSection(selection)
                     }
-                    LessonQueryAudioSection(selection: selection, audio: audio)
+                    LessonQueryAudioSection(selection: selection, clip: manual == nil ? clip : nil, audio: audio)
                     DictionarySections(text: selection.text)
                         .id(selection.text)
                     SelectionTranslationView(selection: selection)
