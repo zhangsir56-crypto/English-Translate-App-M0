@@ -55,7 +55,7 @@ def main():
             lic=f'<a href="https://creativecommons.org/licenses/{family}/{lic[-3:]}/">{lic}</a>'
         tags=html.escape(', '.join(info['embedded']))
         if 'speaker' in info:
-            label = ('发音人 B' if word.endswith('@2') else '发音人 A') + (' · 新英格兰' if info.get('region') else '')
+            label = '择优录音' + (' · 新英格兰' if info.get('region') else '')
         if 'reading' in info:
             label = '真人 · '+html.escape(info['readingLabel'])
         items.append(f"""<section data-term="{word}"><div><small>{len(items)+1} · {label}</small> <b>{word.removesuffix('@2')}</b><br>
@@ -77,9 +77,9 @@ def main():
       for(const s of document.querySelectorAll('section'))s.style.display=s.dataset.term.includes(e.target.value.trim().toLowerCase())?'':'none'
     };</script>""")
     reading_items = [row for _,_,row in sorted(reading_items)]
-    for name,label,rows in [('index','全内置',items),('phrases','短语与多词',phrase_items),('readings','多读音',reading_items),('speakers','发音人对比',speaker_items)]:
+    for name,label,rows in [('index','全内置',items),('phrases','短语与多词',phrase_items),('readings','多读音',reading_items),('preferred','同读音择优',speaker_items)]:
         sheet=page.replace('100 词',f'{label} · {len(rows)} 条').replace(' / 100',f' / {len(rows)}')
-        sheet=sheet.replace('M38-listening.json',('builtin' if name=='index' else name[:-1])+'-results.json')
+        sheet=sheet.replace('M38-listening.json',('builtin' if name=='index' else 'preferred' if name=='preferred' else name[:-1])+'-results.json')
         sheet=sheet.replace('<!--items-->','\n'.join(rows))
         require(sheet.count('<audio ')==len(rows),name)
         (target/(name+'.html')).write_text(sheet,encoding='utf8')

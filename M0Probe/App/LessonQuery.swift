@@ -336,17 +336,15 @@ private struct LessonQueryAudioSection: View {
             let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
             layout {
                 humanRow(match, paired: alternate != nil)
-                if let first = primary?.credit.choiceLabel(second: false),
-                   let second = alternate?.credit.choiceLabel(second: true) {
-                    let title = primary?.credit.speaker == nil ? "切换真人读音" : "切换发音人"
-                    Picker(title, selection: $useAlternate) {
+                if let first = primary?.credit.readingLabel, let second = alternate?.credit.readingLabel {
+                    Picker("切换真人读音", selection: $useAlternate) {
                         Text(first).tag(false)
                         Text(second).tag(true)
                     }
                     .labelsHidden()
                     .pickerStyle(.menu)
                     .layoutPriority(1)
-                    .accessibilityLabel(Text(title))
+                    .accessibilityLabel("切换真人读音")
                     .onChange(of: useAlternate) { _, _ in
                         if audio.active == .human { audio.stop() }
                     }
@@ -433,7 +431,7 @@ private struct LessonQueryAudioSection: View {
 
     private func humanRow(_ match: QueryAudio.Match?, paired: Bool) -> some View {
         let available = match != nil
-        let detail: String? = match.flatMap { $0.related ? "相关短语 · \($0.word)" : $0.credit.choiceLabel(second: paired && useAlternate) }
+        let detail: String? = match.flatMap { $0.related ? "相关短语 · \($0.word)" : $0.credit.readingLabel }
         let playing = audio.active == .human
         return Button {
             audio.toggle(.human, text: text, human: match)

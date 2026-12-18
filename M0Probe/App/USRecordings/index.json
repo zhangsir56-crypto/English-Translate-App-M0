@@ -68,20 +68,6 @@
     "source": "https://commons.wikimedia.org/wiki/File:En-us-aardvark.ogg",
     "speaker": "Sylvanmoon"
   },
-  "aardvark@2": {
-    "author": "Speaker: Naomi Persephone Amethyst Recorder: NaomiAmethyst",
-    "codec": "aac",
-    "embedded": [],
-    "gainDB": -2.854,
-    "license": "CC BY-SA 4.0",
-    "originalFormat": "WAV",
-    "originalSHA1": "767f804fb9cbb767be52b7890b3331b99fd3bbff",
-    "revision": 1120438250,
-    "seconds": 1.2767,
-    "sha256": "0bba4780f74c2b84d7cd75616345dc5ac0c993c1a847b9143765beec68e9263c",
-    "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Naomi_Persephone_Amethyst_(NaomiAmethyst)-aardvark.wav",
-    "speaker": "Naomi Persephone Amethyst"
-  },
   "ab absurdo": {
     "author": "Speaker: Sapaa Recorder: Sapaa",
     "codec": "aac",
@@ -5817,20 +5803,6 @@
     "source": "https://commons.wikimedia.org/wiki/File:En-us-Belarus.ogg",
     "speaker": "EncycloPetey"
   },
-  "belarus@2": {
-    "author": "Whoop whoop pull up",
-    "codec": "aac",
-    "embedded": [],
-    "gainDB": -9.689,
-    "license": "CC BY-SA 4.0",
-    "originalFormat": "OGG",
-    "originalSHA1": "feebbfd3ca94d778a75776a935c40afd3afa3dfc",
-    "revision": 1229086505,
-    "seconds": 1.2601,
-    "sha256": "92b2c939341c2b97129a88cbd75fffafe3aceeca932f22a02861e616acebac31",
-    "source": "https://commons.wikimedia.org/wiki/File:En-us-Belarus-2.ogg",
-    "speaker": "Whoop whoop pull up"
-  },
   "belgium": {
     "author": "EncycloPetey",
     "codec": "aac",
@@ -6065,21 +6037,6 @@
     "sha256": "c050593bdeae21b71ba74b716c1379787f0bf9f1308607f996927ea757f84a82",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-berry.ogg",
     "speaker": "Dvortygirl"
-  },
-  "berry@2": {
-    "author": "Tharthan",
-    "codec": "aac",
-    "embedded": [],
-    "gainDB": -5.038,
-    "license": "Public domain",
-    "originalFormat": "OGG",
-    "originalSHA1": "ab7ecf4a418e056e1e0b73562c3c82ead8326d0e",
-    "region": "\u65b0\u82f1\u683c\u5170",
-    "revision": 808906533,
-    "seconds": 2.0263,
-    "sha256": "428d1b4c259f5419fefb5493b9a8116e2a4a849a906f353732ac84de606100d6",
-    "source": "https://commons.wikimedia.org/wiki/File:En-us-ne-berry.ogg",
-    "speaker": "Tharthan"
   },
   "bespectacled": {
     "author": "Dvortygirl \u00b7 Betsy Megas \u00a9 2007",
@@ -7560,21 +7517,6 @@
     "source": "https://commons.wikimedia.org/wiki/File:En-us-burrow.ogg",
     "speaker": "Dvortygirl"
   },
-  "burrow@2": {
-    "author": "Tharthan",
-    "codec": "aac",
-    "embedded": [],
-    "gainDB": -6.082,
-    "license": "Public domain",
-    "originalFormat": "OGG",
-    "originalSHA1": "82ca9c3e2c6e63eb0b0e6b0caff5edde04178c8a",
-    "region": "\u65b0\u82f1\u683c\u5170",
-    "revision": 808906554,
-    "seconds": 1.4421,
-    "sha256": "235b61978e037896517e63cd3d31dadd278d2aa6d461458809e84cd7eb03e268",
-    "source": "https://commons.wikimedia.org/wiki/File:En-us-ne-burrow.ogg",
-    "speaker": "Tharthan"
-  },
   "bus": {
     "author": "Dvortygirl \u00b7 Betsy Megas",
     "codec": "aac",
@@ -8361,20 +8303,6 @@
     "source": "https://commons.wikimedia.org/wiki/File:En-us-Catholic.ogg",
     "speaker": "Dvortygirl"
   },
-  "catholic@2": {
-    "author": "Speaker: Vininn126 Recorder: Vininn126",
-    "codec": "aac",
-    "embedded": [],
-    "gainDB": -2.249,
-    "license": "CC BY-SA 4.0",
-    "originalFormat": "WAV",
-    "originalSHA1": "a573b13033475730e262db3775f5d09ab2d28348",
-    "revision": 1177589448,
-    "seconds": 1.3887,
-    "sha256": "9c0e2e2de1da1d12d79bfc5c5538ea542693cd4a09bb16a13aefa96ebc522db9",
-    "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Vininn126-catholic.wav",
-    "speaker": "Vininn126"
-  },
   "catlike": {
     "author": "Speaker: Flame, not lame Recorder: Flame",
     "codec": "aac",
@@ -9126,22 +9054,6 @@
     "sha256": "d210c51cc263ba24a0a9fbce70152284812b628434518309ede28e95a512493c",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-China.ogg",
     "speaker": "EncycloPetey"
-  },
-  "china@2": {
-    "author": "Dvortygirl \u00b7 Betsy Megas",
-    "codec": "aac",
-    "embedded": [
-      "Creative Commons BY-CA"
-    ],
-    "gainDB": -2.555,
-    "license": "CC BY-SA 3.0",
-    "originalFormat": "OGG",
-    "originalSHA1": "2032a0d692c62657bc0e76fcf17e259b8a906585",
-    "revision": 1109864832,
-    "seconds": 1.25,
-    "sha256": "574619f252e146f1eb59440acea3bd3dc428fd65d11a1629b796ee3852796bb0",
-    "source": "https://commons.wikimedia.org/wiki/File:En-us-china.ogg",
-    "speaker": "Dvortygirl"
   },
   "chinese gooseberry": {
     "articleMatch": true,
@@ -10205,21 +10117,6 @@
     "sha256": "cc7bec37062548e3cb75de59f9a6b8c5d94d0578bcf07f8d5cded89671a71c98",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-comparative.ogg",
     "speaker": "Mahagaja"
-  },
-  "comparative@2": {
-    "author": "Tharthan",
-    "codec": "aac",
-    "embedded": [],
-    "gainDB": 4.66,
-    "license": "CC BY-SA 4.0",
-    "originalFormat": "OGG",
-    "originalSHA1": "0ba29e60214ec12200c9622f55ffe1ce8c49fc66",
-    "region": "\u65b0\u82f1\u683c\u5170",
-    "revision": 1229146810,
-    "seconds": 1.7361,
-    "sha256": "46afb0c6e72c3611b8483eee606f82f24976f2fd98b5574bbfb4056d250e5307",
-    "source": "https://commons.wikimedia.org/wiki/File:En-us-ne-comparative.ogg",
-    "speaker": "Tharthan"
   },
   "compared": {
     "author": "Dvortygirl \u00b7 Betsy Megas",
@@ -13622,21 +13519,6 @@
     "source": "https://commons.wikimedia.org/wiki/File:En-us-dog.ogg",
     "speaker": "Dvortygirl"
   },
-  "dog@2": {
-    "author": "Tharthan",
-    "codec": "aac",
-    "embedded": [],
-    "gainDB": 6.975,
-    "license": "CC BY-SA 4.0",
-    "originalFormat": "OGG",
-    "originalSHA1": "da2110226e219aebbf34babda22f38a065eae0f6",
-    "region": "\u65b0\u82f1\u683c\u5170",
-    "revision": 1229146825,
-    "seconds": 1.5155,
-    "sha256": "b675ddff20c57f711395f23b9cf23d8da8afce6dd7425d4e5c0e215680439a01",
-    "source": "https://commons.wikimedia.org/wiki/File:En-us-ne-dog.ogg",
-    "speaker": "Tharthan"
-  },
   "doge": {
     "author": "EncycloPetey",
     "codec": "aac",
@@ -15436,20 +15318,6 @@
     "source": "https://commons.wikimedia.org/wiki/File:En-us-Estonia.ogg"
   },
   "estrogen": {
-    "author": "SalomeCzapiewski",
-    "codec": "aac",
-    "embedded": [],
-    "gainDB": -0.77,
-    "license": "CC BY-SA 4.0",
-    "originalFormat": "WAV",
-    "originalSHA1": "7acc64ba5f63ef99d8266e4a4766881206f4e57b",
-    "revision": 1229007206,
-    "seconds": 1.515,
-    "sha256": "9c80457a65217164feb5c8e6ac74cddfc526d0220e969757388c4dfac44df46f",
-    "source": "https://commons.wikimedia.org/wiki/File:En-US-estrogen.wav",
-    "speaker": "SalomeCzapiewski"
-  },
-  "estrogen@2": {
     "author": "Speaker: Naomi Persephone Amethyst Recorder: NaomiAmethyst",
     "codec": "aac",
     "embedded": [],
@@ -16556,21 +16424,6 @@
     "source": "https://commons.wikimedia.org/wiki/File:En-us-ferry.ogg",
     "speaker": "Dvortygirl"
   },
-  "ferry@2": {
-    "author": "Tharthan",
-    "codec": "aac",
-    "embedded": [],
-    "gainDB": -1.245,
-    "license": "Public domain",
-    "originalFormat": "OGG",
-    "originalSHA1": "98b682a94d4e9d729aca349d3bdb2499d7bf65d4",
-    "region": "\u65b0\u82f1\u683c\u5170",
-    "revision": 808906572,
-    "seconds": 1.2499,
-    "sha256": "34e67bef9f9e3b6f8a547899a8b83f16b61f7afd7e911bb5e18ef9d37f4707bf",
-    "source": "https://commons.wikimedia.org/wiki/File:En-us-ne-ferry.ogg",
-    "speaker": "Tharthan"
-  },
   "fervor": {
     "author": "Dvortygirl \u00b7 Betsy Megas \u00a9 2007",
     "codec": "aac",
@@ -16987,20 +16840,6 @@
     "sha256": "eaf33400e1556e038108c82f704c6f2cbf33fc3e20fd0c7f57b87359a1e94521",
     "source": "https://commons.wikimedia.org/wiki/File:En-US-Five.oga",
     "speaker": "Akafinland"
-  },
-  "five@2": {
-    "author": "Dvortygirl",
-    "codec": "aac",
-    "embedded": [],
-    "gainDB": -2.894,
-    "license": "Public domain",
-    "originalFormat": "OGG",
-    "originalSHA1": "616007b3a913e59b1ef0f6648c5200be66c348ce",
-    "revision": 926832163,
-    "seconds": 0.8769,
-    "sha256": "23699f8555cbe46af6b4c65a4f2efcb3e4e47ab82f0ee1835929f2504863f65e",
-    "source": "https://commons.wikimedia.org/wiki/File:En-us-five.ogg",
-    "speaker": "Dvortygirl"
   },
   "fixture": {
     "author": "Sylvanmoon",
@@ -17700,21 +17539,6 @@
     "sha256": "fda1e87588f4bf82e238142db0ca2c46b02b01d4b0ca1b7991db5b3364ce20ca",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-four.ogg",
     "speaker": "Dvortygirl"
-  },
-  "four@2": {
-    "author": "Tharthan",
-    "codec": "aac",
-    "embedded": [],
-    "gainDB": 2.966,
-    "license": "CC BY-SA 4.0",
-    "originalFormat": "OGG",
-    "originalSHA1": "790c3160a2c3d6d65599a8e325c2e34ae0d0e36f",
-    "region": "\u65b0\u82f1\u683c\u5170",
-    "revision": 1035118735,
-    "seconds": 1.8057,
-    "sha256": "5be93f525871b2d778246c01cae99318618e9b61c95ea25a2e3145f7ae213e03",
-    "source": "https://commons.wikimedia.org/wiki/File:En-us-ne-four.ogg",
-    "speaker": "Tharthan"
   },
   "fox": {
     "author": "Dvortygirl \u00b7 Betsy Megas",
@@ -19096,20 +18920,6 @@
     "source": "https://commons.wikimedia.org/wiki/File:En-us-goon.ogg",
     "speaker": "Sylvanmoon"
   },
-  "goon@2": {
-    "author": "Speaker: Naomi Persephone Amethyst Recorder: NaomiAmethyst",
-    "codec": "aac",
-    "embedded": [],
-    "gainDB": -0.825,
-    "license": "CC BY-SA 4.0",
-    "originalFormat": "WAV",
-    "originalSHA1": "5ea38ae5b0ee8ce19fc8e837d2d6cdbaf7bd3867",
-    "revision": 1121757684,
-    "seconds": 1.0954,
-    "sha256": "fbf51d494b69ce70f74cf66644b18ae8ee2b3da3b2eb87978868d9b158af92ca",
-    "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Naomi_Persephone_Amethyst_(NaomiAmethyst)-goon.wav",
-    "speaker": "Naomi Persephone Amethyst"
-  },
   "gorge": {
     "author": "ThaesOfereode",
     "codec": "aac",
@@ -19832,20 +19642,6 @@
     "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Naomi_Persephone_Amethyst_(NaomiAmethyst)-hafnium.wav",
     "speaker": "Naomi Persephone Amethyst"
   },
-  "hafnium@2": {
-    "author": "Speaker: Vininn126 Recorder: Vininn126",
-    "codec": "aac",
-    "embedded": [],
-    "gainDB": 1.226,
-    "license": "CC BY-SA 4.0",
-    "originalFormat": "WAV",
-    "originalSHA1": "c843cbd9b44a11ca68953d4ec456012f0b4dda9d",
-    "revision": 1211206368,
-    "seconds": 1.3033,
-    "sha256": "aefc99f91ae0faa23507174ac3206c6089767e8da3e4fa9c6e7965c9468c2b19",
-    "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Vininn126-hafnium.wav",
-    "speaker": "Vininn126"
-  },
   "hafta": {
     "author": "Dvortygirl",
     "codec": "aac",
@@ -20051,20 +19847,6 @@
     "source": "https://commons.wikimedia.org/wiki/File:En-us-hapless.ogg"
   },
   "happy": {
-    "author": "Dvortygirl",
-    "codec": "aac",
-    "embedded": [],
-    "gainDB": -1.206,
-    "license": "CC BY-SA 3.0",
-    "originalFormat": "OGG",
-    "originalSHA1": "8e41e8b25635c6a7a81620731204265984ebe937",
-    "revision": 1229136314,
-    "seconds": 0.9234,
-    "sha256": "6e2989d9a1e8a74ff109c10b2da7de16f48d210b322fde536e91b18cff3d8a9e",
-    "source": "https://commons.wikimedia.org/wiki/File:En-us-happy.ogg",
-    "speaker": "Dvortygirl"
-  },
-  "happy@2": {
     "author": "Speaker: Naomi Persephone Amethyst Recorder: NaomiAmethyst",
     "codec": "aac",
     "embedded": [],
@@ -23281,20 +23063,6 @@
     "source": "https://commons.wikimedia.org/wiki/File:En-us-irony.ogg",
     "speaker": "Dvortygirl"
   },
-  "irony@2": {
-    "author": "EncycloPetey",
-    "codec": "aac",
-    "embedded": [],
-    "gainDB": -2.189,
-    "license": "CC BY-SA 3.0",
-    "originalFormat": "OGG",
-    "originalSHA1": "3e381483bae71473549085d9b5bfcce35610cb41",
-    "revision": 1229140401,
-    "seconds": 1.3181,
-    "sha256": "e40d098899f461130c9a883274090bbacf4f51a5f43326f593fe3790ef9ab94c",
-    "source": "https://commons.wikimedia.org/wiki/File:En-us-irony-2.ogg",
-    "speaker": "EncycloPetey"
-  },
   "is": {
     "author": "Dvortygirl",
     "codec": "aac",
@@ -23485,20 +23253,6 @@
     "source": "https://commons.wikimedia.org/wiki/File:En-us-Jamaica.ogg"
   },
   "japan": {
-    "author": "EncycloPetey",
-    "codec": "aac",
-    "embedded": [],
-    "gainDB": 0.763,
-    "license": "CC BY-SA 3.0",
-    "originalFormat": "OGG",
-    "originalSHA1": "533c7d45c3dca4d3fe4bb83969f36c2463fb946f",
-    "revision": 1300711315,
-    "seconds": 1.6316,
-    "sha256": "4f9bf900517c4ca9c692dcff87318fb245d7178d641142dbf873358eb4f2f726",
-    "source": "https://commons.wikimedia.org/wiki/File:En-us-Japan.ogg",
-    "speaker": "EncycloPetey"
-  },
-  "japan@2": {
     "author": "Neskaya",
     "codec": "aac",
     "embedded": [
@@ -26367,21 +26121,6 @@
     "source": "https://commons.wikimedia.org/wiki/File:En-us-marry.ogg",
     "speaker": "Dvortygirl"
   },
-  "marry@2": {
-    "author": "Tharthan",
-    "codec": "aac",
-    "embedded": [],
-    "gainDB": 1.758,
-    "license": "CC BY-SA 4.0",
-    "originalFormat": "OGG",
-    "originalSHA1": "1f7f03f3f81e496c0865119fc54276e684a8274c",
-    "region": "\u65b0\u82f1\u683c\u5170",
-    "revision": 1222043785,
-    "seconds": 1.4958,
-    "sha256": "2221a5454010c2f84727aae95d8b5bb0fdc1849e50ba2fbb505287abba07e112",
-    "source": "https://commons.wikimedia.org/wiki/File:En-us-ne-marry.ogg",
-    "speaker": "Tharthan"
-  },
   "marsh": {
     "author": "Dvortygirl \u00b7 Betsy Megas \u00a9 2007",
     "codec": "aac",
@@ -26937,22 +26676,6 @@
     "sha256": "03eecff191591d7187a0ef91e2b1b4fb2148adcc505248e8f698ffe42331657c",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-Mercury.ogg",
     "speaker": "EncycloPetey"
-  },
-  "mercury@2": {
-    "author": "Dvortygirl \u00b7 Betsy Megas",
-    "codec": "aac",
-    "embedded": [
-      "Creative Commons BY-CA"
-    ],
-    "gainDB": -4.539,
-    "license": "CC BY-SA 3.0",
-    "originalFormat": "OGG",
-    "originalSHA1": "a6bc016fd1187a84a987a28f943a5acba2ff42d4",
-    "revision": 976587408,
-    "seconds": 1.35,
-    "sha256": "2ef18337503c101068f6f458bf927a193e4cb50be99c1422ab1a0bf36b005db5",
-    "source": "https://commons.wikimedia.org/wiki/File:En-us-mercury.ogg",
-    "speaker": "Dvortygirl"
   },
   "merit": {
     "author": "Dvortygirl \u00b7 Betsy Megas",
@@ -29145,22 +28868,6 @@
     "source": "https://commons.wikimedia.org/wiki/File:En-us-notorious.ogg"
   },
   "notwithstanding": {
-    "author": "Dvortygirl \u00b7 Betsy Megas \u00a9 2007",
-    "codec": "aac",
-    "embedded": [
-      "Creative Commons BY-CA"
-    ],
-    "gainDB": -3.239,
-    "license": "CC BY-SA 3.0",
-    "originalFormat": "OGG",
-    "originalSHA1": "fa93b375c188230be117f2f803585bfcf9efe502",
-    "revision": 1229147716,
-    "seconds": 1.7,
-    "sha256": "b9cf2dc8ece5658b621a345f5b92be7cbd912ba8ad01f9d5e2f03c292d72ebdb",
-    "source": "https://commons.wikimedia.org/wiki/File:En-us-notwithstanding.ogg",
-    "speaker": "Dvortygirl"
-  },
-  "notwithstanding@2": {
     "author": "EncycloPetey",
     "codec": "aac",
     "embedded": [],
@@ -29751,20 +29458,6 @@
     "seconds": 1.0046,
     "sha256": "e63d47e756c04dc0a2ac63f5ab039ffdd95bb4cee6d471d2bfe5fb2db4607314",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-one%27s.ogg"
-  },
-  "one@2": {
-    "author": "Dvortygirl",
-    "codec": "aac",
-    "embedded": [],
-    "gainDB": 2.848,
-    "license": "CC BY-SA 3.0",
-    "originalFormat": "OGG",
-    "originalSHA1": "0585c5b15d5eb2593acd5306671678ef9eca5916",
-    "revision": 1229149533,
-    "seconds": 1.0627,
-    "sha256": "f98baf399da85e3b76909de8694515aaa1f23c88bf743496a33e1ca3aea4fd12",
-    "source": "https://commons.wikimedia.org/wiki/File:En-us-one.ogg",
-    "speaker": "Dvortygirl"
   },
   "ones": {
     "author": "Dvortygirl",
@@ -30624,21 +30317,6 @@
     "sha256": "1fe0ffae934bf01d0c10937e079d004933f48655c5a0c4254e3889b4c5fe5dfc",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-parallel.ogg",
     "speaker": "Dvortygirl"
-  },
-  "parallel@2": {
-    "author": "Tharthan",
-    "codec": "aac",
-    "embedded": [],
-    "gainDB": -6.381,
-    "license": "CC BY-SA 4.0",
-    "originalFormat": "OGG",
-    "originalSHA1": "ba1dd42e0f38f6b3ade4431a78bc48555cfa5d06",
-    "region": "\u65b0\u82f1\u683c\u5170",
-    "revision": 1229146866,
-    "seconds": 1.3181,
-    "sha256": "93df3dc2ca38701f4654c9b9a59b26d6b9bdcac45d4292d67269e6d6638f3cce",
-    "source": "https://commons.wikimedia.org/wiki/File:En-us-ne-parallel.ogg",
-    "speaker": "Tharthan"
   },
   "parasitic": {
     "author": "BirdHopper",
@@ -32609,22 +32287,6 @@
     "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Wodencafe-polar_bear.wav"
   },
   "pole": {
-    "author": "Dvortygirl \u00b7 Betsy Megas \u00a9 2007",
-    "codec": "aac",
-    "embedded": [
-      "Creative Commons BY-CA"
-    ],
-    "gainDB": -2.9,
-    "license": "CC BY-SA 3.0",
-    "originalFormat": "OGG",
-    "originalSHA1": "380167251757f11f965327510f83c5d9bd81d6f5",
-    "revision": 1229103321,
-    "seconds": 1.2,
-    "sha256": "73e92ff3490dd16c5aafcdd9def3b3cafcc51e9ca32d0b0384bd5bbd39e927ad",
-    "source": "https://commons.wikimedia.org/wiki/File:En-us-Pole.ogg",
-    "speaker": "Dvortygirl"
-  },
-  "pole@2": {
     "author": "Sylvanmoon",
     "codec": "aac",
     "embedded": [],
@@ -38363,20 +38025,6 @@
     "source": "https://commons.wikimedia.org/wiki/File:En-us-shell.ogg"
   },
   "shenanigan": {
-    "author": "Speaker: Flame, not lame Recorder: Flame, not lame",
-    "codec": "aac",
-    "embedded": [],
-    "gainDB": 0.56,
-    "license": "CC0",
-    "originalFormat": "WAV",
-    "originalSHA1": "bb8b483980e3279c6a34e153feaa9dbd5b838772",
-    "revision": 1037831480,
-    "seconds": 1.434,
-    "sha256": "efa933609f01c0bb9229ead2a2c6b317e689f6e1071e2326c8d7c732f66d667b",
-    "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Flame,_not_lame-shenanigan.wav",
-    "speaker": "Flame, not lame"
-  },
-  "shenanigan@2": {
     "author": "Speaker: Naomi Persephone Amethyst Recorder: NaomiAmethyst",
     "codec": "aac",
     "embedded": [],
@@ -40210,21 +39858,6 @@
     "sha256": "ade764fe50ea67f960f1f976b7ca306d366c4b36e6085d02fb96f78017c870f5",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-sparrow.ogg",
     "speaker": "Dvortygirl"
-  },
-  "sparrow@2": {
-    "author": "Tharthan",
-    "codec": "aac",
-    "embedded": [],
-    "gainDB": -4.631,
-    "license": "CC BY-SA 4.0",
-    "originalFormat": "OGG",
-    "originalSHA1": "46158dae782c7c9139959e766e11bf23fa34fc35",
-    "region": "\u65b0\u82f1\u683c\u5170",
-    "revision": 1229146878,
-    "seconds": 1.8406,
-    "sha256": "eb4f6f69e652942155e992b4305fed10678be7a57dc9ec413fec5d76b21373cf",
-    "source": "https://commons.wikimedia.org/wiki/File:En-us-ne-sparrow.ogg",
-    "speaker": "Tharthan"
   },
   "spate": {
     "author": "Dvortygirl",
@@ -43395,20 +43028,6 @@
     "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Persent101-teens.wav",
     "speaker": "Persent101"
   },
-  "teens@2": {
-    "author": "Speaker: Wodencafe Recorder: Wodencafe",
-    "codec": "aac",
-    "embedded": [],
-    "gainDB": 4.871,
-    "license": "CC0",
-    "originalFormat": "WAV",
-    "originalSHA1": "906ac30c05b527e0465c650bd67d40544145c1ef",
-    "revision": 846373195,
-    "seconds": 1.1754,
-    "sha256": "8365d70298b89c2cdadf82dbe267b06e502ef2e6eb83328754a3366befe73bf4",
-    "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Wodencafe-teens.wav",
-    "speaker": "Wodencafe"
-  },
   "teeny": {
     "author": "Dvortygirl \u00b7 Betsy Megas \u00a9 2007",
     "codec": "aac",
@@ -44161,22 +43780,6 @@
     "sha256": "fcb5ea427d4d14e47dd8d7f103da27ab04efa1d210e5b3d8aaad1bd3219aa86c",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-thrice.flac",
     "speaker": "Baymiwuk"
-  },
-  "thrice@2": {
-    "author": "Dvortygirl \u00b7 Betsy Megas",
-    "codec": "aac",
-    "embedded": [
-      "Creative Commons BY-CA"
-    ],
-    "gainDB": -2.145,
-    "license": "CC BY-SA 3.0",
-    "originalFormat": "OGG",
-    "originalSHA1": "9feaf42c4286c699ce182b1ac2d323fa209cd2bb",
-    "revision": 1053239353,
-    "seconds": 1.3,
-    "sha256": "4be0c6716d6a17658b79bcffa1906ed779b1e42e4e28bc5d08f131530be8e69e",
-    "source": "https://commons.wikimedia.org/wiki/File:En-us-thrice.ogg",
-    "speaker": "Dvortygirl"
   },
   "throne": {
     "author": "Dvortygirl \u00b7 Betsy Megas",
@@ -45384,20 +44987,6 @@
     "source": "https://commons.wikimedia.org/wiki/File:En-us-turgid.ogg"
   },
   "turkey": {
-    "author": "EncycloPetey",
-    "codec": "aac",
-    "embedded": [],
-    "gainDB": -0.235,
-    "license": "CC BY-SA 3.0",
-    "originalFormat": "OGG",
-    "originalSHA1": "83ea7708cb06e061eed2a61a4bf032332699be85",
-    "revision": 1300626581,
-    "seconds": 1.4226,
-    "sha256": "4bdc1b606c949346c8cfcdec0275a6a706167d188b51239b4656a04735b57f87",
-    "source": "https://commons.wikimedia.org/wiki/File:En-us-Turkey.ogg",
-    "speaker": "EncycloPetey"
-  },
-  "turkey@2": {
     "author": "Dvortygirl \u00b7 Betsy Megas",
     "codec": "aac",
     "embedded": [
@@ -46523,21 +46112,6 @@
     "sha256": "f21d26e02e8476bc6c59532d5b0a380cf9890738f57a6c15e698ea6d789ea282",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-various.ogg",
     "speaker": "Dvortygirl"
-  },
-  "various@2": {
-    "author": "Tharthan",
-    "codec": "aac",
-    "embedded": [],
-    "gainDB": -5.477,
-    "license": "CC BY-SA 4.0",
-    "originalFormat": "OGG",
-    "originalSHA1": "c5df3ff6ce0bb18d0e8edbb1c9c21231359ea785",
-    "region": "\u65b0\u82f1\u683c\u5170",
-    "revision": 1112365626,
-    "seconds": 1.7825,
-    "sha256": "fdc3fe58f034be8713cb1c0e8b8231636495b27e99341f0444f9a226739c70de",
-    "source": "https://commons.wikimedia.org/wiki/File:En-us-ne-various.ogg",
-    "speaker": "Tharthan"
   },
   "vatican": {
     "author": "EncycloPetey",

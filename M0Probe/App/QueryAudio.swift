@@ -31,25 +31,7 @@ final class QueryAudio {
         var originalFormat: String? = nil
         var articleMatch: Bool? = nil
         var readingLabel: String? = nil
-        var speaker: String? = nil
-        var region: String? = nil
-
-        func choiceLabel(second: Bool) -> String? {
-            guard speaker != nil else { return readingLabel }
-            let name = second ? "发音人 B" : "发音人 A"
-            return name + (region.map { " · " + $0 } ?? "")
-        }
-
-        func canCompare(with other: Credit) -> Bool {
-            guard source != other.source else { return false }
-            if let speaker, let next = other.speaker {
-                return readingLabel == nil && other.readingLabel == nil &&
-                    speaker.caseInsensitiveCompare(next) != .orderedSame
-            }
-            guard speaker == nil, other.speaker == nil,
-                  let readingLabel, let next = other.readingLabel else { return false }
-            return readingLabel != next
-        }
+        var reading: String? = nil
     }
 
     private static let catalog: [String: Credit] = {
@@ -115,8 +97,9 @@ final class QueryAudio {
 
     // A second recording is available only through an explicit choice for this headword.
     static func alternate(for primary: Match) -> Match? {
-        guard !primary.related, primary.credit.speaker != nil || primary.credit.readingLabel != nil,
-              let credit = catalog[primary.word + "@2"], primary.credit.canCompare(with: credit),
+        guard !primary.related, primary.credit.readingLabel != nil,
+              let credit = catalog[primary.word + "@2"], let label = credit.readingLabel,
+              label != primary.credit.readingLabel,
               let url = Bundle.main.url(forResource: primary.word + "@2", withExtension: "m4a",
                                         subdirectory: "USRecordings") else { return nil }
         return Match(word: primary.word, related: false, credit: credit, url: url)

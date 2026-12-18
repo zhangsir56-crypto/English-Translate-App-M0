@@ -107,28 +107,12 @@ final class LessonTests: XCTestCase {
     }
 
     @MainActor
-    func testHumanSpeakerComparisonStaysSeparateFromReadings() throws {
+    func testPreferredSpeakerIsTheOnlyChoice() throws {
         for text in ["Happy!", "DOG", "one", "teens", "irony"] {
-            let a = try XCTUnwrap(QueryAudio.match(text))
-            let b = try XCTUnwrap(QueryAudio.alternate(for: a))
-            XCTAssertEqual(a.word, b.word)
-            XCTAssertEqual(a.credit.choiceLabel(second: false), "发音人 A")
-            XCTAssertEqual(b.credit.choiceLabel(second: true), text == "DOG" ? "发音人 B · 新英格兰" : "发音人 B")
-            XCTAssertNotEqual(try XCTUnwrap(a.credit.speaker), try XCTUnwrap(b.credit.speaker))
-            XCTAssertNotEqual(a.credit.source, b.credit.source)
-            XCTAssertNil(QueryAudio.alternate(for: b))
-            XCTAssertNil(QueryAudio.match(a.word + "@2"))
-            for match in [a,b] {
-                XCTAssertNil(match.credit.readingLabel)
-                let player = try AVAudioPlayer(contentsOf: XCTUnwrap(match.url))
-                XCTAssertGreaterThan(player.duration, 0.25)
-            }
-            var duplicate = b.credit
-            duplicate.speaker = a.credit.speaker
-            XCTAssertFalse(a.credit.canCompare(with: duplicate))
-            let reading = try XCTUnwrap(QueryAudio.credit("wind"))
-            XCTAssertFalse(a.credit.canCompare(with: reading))
-            XCTAssertEqual(QueryAudio.match(text)?.url, a.url)
+            let main = try XCTUnwrap(QueryAudio.match(text))
+            XCTAssertNil(QueryAudio.alternate(for: main))
+            XCTAssertNil(QueryAudio.match(main.word + "@2"))
+            XCTAssertGreaterThan(try AVAudioPlayer(contentsOf: XCTUnwrap(main.url)).duration, 0.25)
         }
     }
 
@@ -140,7 +124,7 @@ final class LessonTests: XCTestCase {
         let manifest = try Data(contentsOf: indexURL.deletingLastPathComponent().appendingPathComponent("manifest.json"))
         let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: manifest) as? [String: Any])
         XCTAssertEqual(index.count, try XCTUnwrap(fields["count"] as? Int))
-        XCTAssertGreaterThanOrEqual(index.count, 3630)
+        XCTAssertGreaterThanOrEqual(index.count, 3601)
         XCTAssertLessThanOrEqual(QueryAudio.bundledCount, 5000)
         for word in ["apple", "book", "home", "water", "friend", "brilliant", "ADHD"] {
             let local = try XCTUnwrap(QueryAudio.recording(word))

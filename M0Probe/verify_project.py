@@ -4,7 +4,7 @@ import json
 import hashlib
 from urllib.parse import unquote
 import plistlib
-from screen_speakers import valid_pair
+from screen_speakers import WORDS
 from screen_readings import reading_label, PAIRS, SINGLES, HOLD
 import sqlite3
 import wave
@@ -48,7 +48,7 @@ audio_dir = root / 'App/USRecordings'
 catalog = json.loads((audio_dir / 'index.json').read_text(encoding='utf8'))
 manifest = json.loads((audio_dir / 'manifest.json').read_bytes())
 assert (audio_dir / 'extension.pub').stat().st_size == 32
-assert manifest['version'] >= 10 and 3630 <= manifest['count'] <= 4999
+assert manifest['version'] >= 11 and 3601 <= manifest['count'] <= 4999
 assert hashlib.sha256((audio_dir/'index.json').read_bytes().replace(b'\r\n',b'\n')).hexdigest() == manifest['sha256']
 assert len(catalog) == len({item['originalSHA1'] for item in catalog.values()}) == manifest['count']
 assert set(catalog).isdisjoint({'potassium', 'complimentary', 'lead', 'read'})
@@ -66,7 +66,8 @@ for word, item in catalog.items():
     head = word.removesuffix('@2')
     kind = item.get('reading')
     if 'speaker' in item:
-        assert valid_pair(head, catalog[head], catalog[head+'@2'])
+        assert head == word and head in WORDS and head+'@2' not in catalog and not kind
+        assert item['speaker'] in item['author']
         speaker_heads.add(head)
     elif kind:
         reading_heads.add(head)
