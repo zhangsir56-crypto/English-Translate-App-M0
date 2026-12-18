@@ -21,11 +21,17 @@ def valid_key(word):
 
 
 def install(items, version):
+    from screen_readings import PAIRS
     current=read(BASE/'index.json')
     hashes={info['originalSHA1'] for info in current.values()}
     additions={}
     for word, info, audio in items:
-        require(valid_key(word) and word not in ('potassium','complimentary'),word)
+        if word.endswith('@2'):
+            head=word[:-2]
+            require(head in PAIRS and info.get('reading')==PAIRS[head][1],word)
+        else:
+            require(valid_key(word),word)
+        require(word not in ('potassium','complimentary'),word)
         require(hashlib.sha256(audio).hexdigest()==info['sha256'] and audio[4:8]==b'ftyp',word)
         if word in current:
             require(current[word]==info and (BASE/(word+'.m4a')).read_bytes()==audio,word)
@@ -33,6 +39,11 @@ def install(items, version):
         require(word not in additions and info['originalSHA1'] not in hashes,word)
         hashes.add(info['originalSHA1'])
         additions[word]=(info,audio)
+    for key in additions:
+        if key.endswith('@2'):
+            head=key[:-2]
+            primary=current.get(head) or additions.get(head,({},None))[0]
+            require(primary.get('reading')==PAIRS[head][0],key)
     require(len(current)+len(additions)+1<=LIMIT,'over 5000, split excess first')
     if not additions:
         return

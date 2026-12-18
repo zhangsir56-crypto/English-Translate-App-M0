@@ -25,3 +25,5 @@
 在 M0Probe 下使用原审核缓存。screen_phrases.py 生成候选，fetch_remaining.ps1 -Phrases 仅下载缺少的原件，audit_and_bundle.py --group phrases --install 复用原件来源审计并内置通过项。明细在 build/m38/phrases-audit.json，原始缓存与试听页不入库。
 
 verify_project.py 和 83 项 Python 本地测试通过。verify_builtins.py 完成全量解码并比对签名包 v3 的 1,229 项。原 2,908 条 M4A 索引与 285ecf3 一致，独立 WAV 校验通过。核对 build/m38/builtin 下 index.html 与 phrases.html 的每条音轨引用，分别为 3,184 和 275 条。已新增 XCTest，未编译 Swift、执行模拟器或真机验收。未调用 Azure。
+
+后续录音及读音切换规则见 [M3-8.10 多音词真人录音](M3_8_10_READINGS.md)。

@@ -75,6 +75,38 @@ final class LessonTests: XCTestCase {
     }
 
     @MainActor
+    func testExplicitHumanReadings() throws {
+        for (text, first, second) in [("Close!", "形容词 · 靠近的", "动词 · 关闭"), ("object", "名词 · 物体", "动词 · 反对"),
+                                      ("WIND", "名词 · 风", "动词 · 缠绕"), ("the", "弱读", "重读")] {
+            let main = try XCTUnwrap(QueryAudio.match(text))
+            let other = try XCTUnwrap(QueryAudio.alternate(for: main))
+            XCTAssertEqual(main.word, other.word)
+            XCTAssertEqual(main.credit.readingLabel, first)
+            XCTAssertEqual(other.credit.readingLabel, second)
+            XCTAssertNotEqual(main.credit.source, other.credit.source)
+            XCTAssertNotEqual(main.url, other.url)
+            XCTAssertNil(QueryAudio.alternate(for: other))
+            XCTAssertEqual(QueryAudio.match(text)?.url, main.url)
+            for match in [main, other] {
+                let url = try XCTUnwrap(match.url)
+                XCTAssertGreaterThan(try AVAudioPlayer(contentsOf: url).duration, 0.25)
+            }
+        }
+        for (word, label) in [("record", "名词 · 记录"), ("live", "动词 · 生活"), ("sow", "名词 · 母猪"),
+                              ("coffee", "多读音示例")] {
+            let match = try XCTUnwrap(QueryAudio.match(word))
+            XCTAssertEqual(match.credit.readingLabel, label)
+            XCTAssertNil(QueryAudio.alternate(for: match))
+        }
+        for text in ["work", "complimentary", "the ice cream"] {
+            let match = try XCTUnwrap(QueryAudio.match(text))
+            XCTAssertNil(QueryAudio.alternate(for: match))
+        }
+        XCTAssertNil(QueryAudio.match("wind@2"))
+        XCTAssertFalse(QueryAudio.builtInWords.contains("wind@2"))
+    }
+
+    @MainActor
     func testOfflineRecordingPackAndCredits() throws {
         let indexURL = try XCTUnwrap(Bundle.main.url(forResource: "index", withExtension: "json",
                                                      subdirectory: "USRecordings"))
@@ -82,24 +114,29 @@ final class LessonTests: XCTestCase {
         let manifest = try Data(contentsOf: indexURL.deletingLastPathComponent().appendingPathComponent("manifest.json"))
         let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: manifest) as? [String: Any])
         XCTAssertEqual(index.count, try XCTUnwrap(fields["count"] as? Int))
-        XCTAssertGreaterThanOrEqual(index.count, 3183)
+        XCTAssertGreaterThanOrEqual(index.count, 3572)
         XCTAssertLessThanOrEqual(QueryAudio.bundledCount, 5000)
         for word in ["apple", "book", "home", "water", "friend", "brilliant", "ADHD"] {
             let local = try XCTUnwrap(QueryAudio.recording(word))
             XCTAssertGreaterThan(try AVAudioPlayer(contentsOf: local).duration, 0)
         }
         for word in index.keys {
-            let file = try XCTUnwrap(QueryAudio.recording(word))
-            XCTAssertEqual(file.lastPathComponent, word + ".m4a")
-            XCTAssertEqual(QueryAudio.credit(word)?.source.host, "commons.wikimedia.org")
-            XCTAssertTrue(QueryAudio.credit(word)?.source.path.hasPrefix("/wiki/File:") == true)
+            let alternate = word.hasSuffix("@2")
+            let head = alternate ? String(word.dropLast(2)) : word
+            let primary = try XCTUnwrap(QueryAudio.match(head))
+            let resolved = alternate ? QueryAudio.alternate(for: primary) : primary
+            let match = try XCTUnwrap(resolved)
+            XCTAssertEqual(match.url?.lastPathComponent, word + ".m4a")
+            XCTAssertEqual(match.credit.source, index[word]?.source)
+            XCTAssertEqual(match.credit.source.host, "commons.wikimedia.org")
+            XCTAssertTrue(match.credit.source.path.hasPrefix("/wiki/File:"))
         }
         let work = try XCTUnwrap(QueryAudio.recording(" WORK\n"))
         XCTAssertEqual(work.lastPathComponent, "work.m4a")
         XCTAssertEqual(QueryAudio.credit("work")?.author, "Dvortygirl")
         XCTAssertEqual(QueryAudio.credit("algorithm")?.license, "CC0")
         XCTAssertEqual(QueryAudio.credit("magazine")?.embedded, ["Creative Commons BY"])
-        for word in ["", "a work", "works", "../work", "potassium", "read", "lead", "live"] {
+        for word in ["", "a work", "works", "../work", "potassium", "read", "lead", "resume"] {
             XCTAssertNil(QueryAudio.recording(word))
             XCTAssertNil(QueryAudio.credit(word))
         }

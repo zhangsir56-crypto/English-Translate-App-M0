@@ -25,6 +25,7 @@ final class QueryAudio {
         let codec: String
         var originalFormat: String? = nil
         var articleMatch: Bool? = nil
+        var readingLabel: String? = nil
     }
 
     private static let catalog: [String: Credit] = {
@@ -55,7 +56,7 @@ final class QueryAudio {
             key = String(key.dropFirst().dropLast()).trimmingCharacters(in: edges)
         }
         key = key.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        guard !key.isEmpty, key.utf8.count <= 64, key.utf8.allSatisfy({ $0 < 128 }) else { return nil }
+        guard !key.isEmpty, !key.contains("@"), key.utf8.count <= 64, key.utf8.allSatisfy({ $0 < 128 }) else { return nil }
         key = key.lowercased()
         if key == "complimentary" {
             guard let url = Bundle.main.url(forResource: "En-us-complimentary", withExtension: "wav")
@@ -88,13 +89,23 @@ final class QueryAudio {
         return Match(word: word, related: related, credit: credit, url: url)
     }
 
+    // A second recording is available only through an explicit choice for this headword.
+    static func alternate(for primary: Match) -> Match? {
+        guard !primary.related, primary.credit.readingLabel != nil,
+              let credit = catalog[primary.word + "@2"], let label = credit.readingLabel,
+              label != primary.credit.readingLabel,
+              let url = Bundle.main.url(forResource: primary.word + "@2", withExtension: "m4a",
+                                        subdirectory: "USRecordings") else { return nil }
+        return Match(word: primary.word, related: false, credit: credit, url: url)
+    }
+
     static func credit(_ text: String) -> Credit? { match(text)?.credit }
 
     static func recording(_ text: String) -> URL? { match(text)?.url }
 
     static var bundledCount: Int { catalog.count + 1 }
 
-    static var builtInWords: Set<String> { Set(catalog.keys).union(["complimentary"]) }
+    static var builtInWords: Set<String> { Set(catalog.keys.filter { !$0.hasSuffix("@2") }).union(["complimentary"]) }
 
     static func accepts(_ text: String) -> Bool {
         text.utf16.count <= 100 &&
@@ -115,7 +126,7 @@ final class QueryAudio {
         if clear { cached = nil }
     }
 
-    func toggle(_ source: Source, text: String) {
+    func toggle(_ source: Source, text: String, human: Match? = nil) {
         let wasActive = active == source
         stop()
         guard !wasActive else { return }
@@ -134,7 +145,7 @@ final class QueryAudio {
                 try Task.checkCancellation()
                 switch source {
                 case .human:
-                    let match = Self.match(text)
+                    let match = human ?? Self.match(text)
                     if let url = match?.url {
                         player = try AVAudioPlayer(contentsOf: url)
                     } else if let word = match?.word, let data = RecordingLibrary.shared.pack?.audio(word) {
@@ -197,31 +208,29 @@ final class QueryAudio {
 }
 
 struct RecordingAttribution: View {
-    let text: String
+    let credit: QueryAudio.Credit
 
     var body: some View {
-        if let credit = QueryAudio.credit(text) {
-            Link("\(credit.author) · Commons 原件及署名", destination: credit.source)
-            let isWAV = credit.codec == "wav"
-            let original = credit.originalFormat ?? "OGG"
-            let conversion = isWAV ? "OGG 转 WAV" : "\(original) 转 \(credit.codec.uppercased())，调整音量并增加首尾静音"
-            let label = credit.license == "Public domain" ? "文件页声明公有领域" :
-                (credit.license == "CC0" ? "CC0 1.0" : credit.license)
-            if credit.license.hasPrefix("CC BY "), let url = URL(string: "https://creativecommons.org/licenses/by/\(credit.license.suffix(3))/") {
-                Link("转码录音沿用 \(credit.license) 许可", destination: url)
-            }
-            if credit.license.hasPrefix("CC BY-SA "),
-               let licenseURL = URL(string: "https://creativecommons.org/licenses/by-sa/\(credit.license.suffix(3))/") {
-                Link("转码录音沿用 \(credit.license) 许可", destination: licenseURL)
-            }
-            let note = credit.embedded.contains("Creative Commons BY") ? " · 原件内标 CC BY（版本未注明）" : ""
-            if credit.embedded.contains("Creative Commons BY-CA") {
-                Text("原件另标 Creative Commons BY-CA，采用文件页列明的许可。")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Text("\(label)\(note) · \(conversion)")
+        Link("\(credit.author) · Commons 原件及署名", destination: credit.source)
+        let isWAV = credit.codec == "wav"
+        let original = credit.originalFormat ?? "OGG"
+        let conversion = isWAV ? "OGG 转 WAV" : "\(original) 转 \(credit.codec.uppercased())，调整音量并增加首尾静音"
+        let label = credit.license == "Public domain" ? "文件页声明公有领域" :
+            (credit.license == "CC0" ? "CC0 1.0" : credit.license)
+        if credit.license.hasPrefix("CC BY "), let url = URL(string: "https://creativecommons.org/licenses/by/\(credit.license.suffix(3))/") {
+            Link("转码录音沿用 \(credit.license) 许可", destination: url)
+        }
+        if credit.license.hasPrefix("CC BY-SA "),
+           let licenseURL = URL(string: "https://creativecommons.org/licenses/by-sa/\(credit.license.suffix(3))/") {
+            Link("转码录音沿用 \(credit.license) 许可", destination: licenseURL)
+        }
+        let note = credit.embedded.contains("Creative Commons BY") ? " · 原件内标 CC BY（版本未注明）" : ""
+        if credit.embedded.contains("Creative Commons BY-CA") {
+            Text("原件另标 Creative Commons BY-CA，采用文件页列明的许可。")
                 .font(.caption).foregroundStyle(.secondary)
         }
+        Text("\(label)\(note) · \(conversion)")
+            .font(.caption).foregroundStyle(.secondary)
     }
 }
 

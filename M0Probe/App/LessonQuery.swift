@@ -315,20 +315,44 @@ private struct SelectionTranslationView: View {
 }
 
 private struct LessonQueryAudioSection: View {
-    let text: String
+    let selection: QuerySelection
+    private var text: String { selection.text }
     let audio: QueryAudio
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    @State private var useAlternate = false
 
     private var supportsAzure: Bool { QueryAudio.accepts(text) }
 
     var body: some View {
-        let match = QueryAudio.match(text)
+        let primary = QueryAudio.match(text)
+        let alternate = primary.flatMap { QueryAudio.alternate(for: $0) }
+        let match = useAlternate ? (alternate ?? primary) : primary
         let human = match != nil
         let online = supportsAzure
         Section {
-            humanRow(match)
-            if human {
-                humanAttribution
+            let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+            layout {
+                humanRow(match, paired: alternate != nil)
+                if let first = primary?.credit.readingLabel, let second = alternate?.credit.readingLabel {
+                    Picker("切换真人读音", selection: $useAlternate) {
+                        Text(first).tag(false)
+                        Text(second).tag(true)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .layoutPriority(1)
+                    .accessibilityLabel("切换真人读音")
+                    .onChange(of: useAlternate) { _, _ in
+                        if audio.active == .human { audio.stop() }
+                    }
+                }
+            }
+            if let match {
+                DisclosureGroup("录音来源与署名 · Commons") {
+                    RecordingAttribution(credit: match.credit)
+                }
+                .font(.footnote)
             }
             azureRow(available: online)
             if text.contains(where: \.isWhitespace) || !online {
@@ -354,14 +378,18 @@ private struct LessonQueryAudioSection: View {
         } footer: {
             Text("倍速仅用于真人和 Azure。点按 Azure 才发送选文，发出后取消也可能消耗语音额度。成功后可在本次查询内重播。")
         }
+        .onChange(of: selection) { _, _ in
+            useAlternate = false
+            audio.stop(clear: true)
+        }
     }
 
-    private func humanRow(_ match: QueryAudio.Match?) -> some View {
+    private func humanRow(_ match: QueryAudio.Match?, paired: Bool) -> some View {
         let available = match != nil
-        let detail: String? = match.flatMap { $0.related ? "相关短语 · \($0.word)" : nil }
+        let detail: String? = match.flatMap { $0.related ? "相关短语 · \($0.word)" : $0.credit.readingLabel }
         let playing = audio.active == .human
         return Button {
-            audio.toggle(.human, text: text)
+            audio.toggle(.human, text: text, human: match)
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: playing ? "stop.circle.fill" : "speaker.wave.2.circle.fill")
@@ -372,7 +400,7 @@ private struct LessonQueryAudioSection: View {
                     Text("真人美音")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(available ? Color.primary : Color.secondary)
-                    Text(detail.map { $0 + " · Wiktionary / Commons" } ?? "Wiktionary / Commons")
+                    Text(paired ? "Wiktionary / Commons" : (detail.map { $0 + " · Wiktionary / Commons" } ?? "Wiktionary / Commons"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -390,14 +418,6 @@ private struct LessonQueryAudioSection: View {
         .disabled(!available)
         .accessibilityLabel(Text(["真人美音", detail, "Wiktionary / Commons"].compactMap { $0 }.joined(separator: " · ")))
         .accessibilityValue(available ? (playing ? "正在播放，点按停止" : "") : "未收录")
-    }
-
-    @ViewBuilder
-    private var humanAttribution: some View {
-        DisclosureGroup("录音来源与署名 · Commons") {
-            RecordingAttribution(text: text)
-        }
-        .font(.footnote)
     }
 
     private func azureRow(available: Bool) -> some View {
@@ -560,7 +580,7 @@ struct LessonQueryCard: View {
                     if selection.hasContext {
                         contextSection(selection)
                     }
-                    LessonQueryAudioSection(text: selection.text, audio: audio)
+                    LessonQueryAudioSection(selection: selection, audio: audio)
                     DictionarySections(text: selection.text)
                         .id(selection.text)
                     SelectionTranslationView(selection: selection)

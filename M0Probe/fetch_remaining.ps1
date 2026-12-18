@@ -1,7 +1,7 @@
-param([int]$Limit=2168,[switch]$Phrases)
+param([int]$Limit=2168,[switch]$Phrases,[switch]$Readings)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
-$inputList=if($Phrases){'build/m38/phrase-inspect.json'}else{'build/m38/inspect.json'}
+$inputList=if($Readings){'build/m38/reading-inspect.json'}elseif($Phrases){'build/m38/phrase-inspect.json'}else{'build/m38/inspect.json'}
 $rows=@(Get-Content $inputList -Raw -Encoding utf8 | ConvertFrom-Json)
 $dir=New-Item -ItemType Directory -Force -Path 'build/m38/originals'
 $client=[Net.Http.HttpClient]::new()

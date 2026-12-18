@@ -22,6 +22,45 @@ class RecordingAudit(unittest.TestCase):
         for word in ('../apple','a/b','a  b','a-','a.b','-apple','ice cream ', 'a '*32+'b'):
             self.assertFalse(valid_key(word))
 
+    def test_reading_requires_source_label(self):
+        from screen_readings import classify as reading
+        def check(word, file, variants=2):
+            row = dict(term=word, file=file, tagged=False)
+            return reading(row, {word:list(range(variants))}, 'missing or multiple US readings')
+        self.assertEqual(check('live', 'En-us-live-verb.ogg'), 'verb')
+        self.assertEqual(check('live', 'En-us-live.ogg'), 'unresolved sense')
+        self.assertEqual(check('lead', 'En-us-lead.ogg'), 'unresolved sense')
+        self.assertEqual(check('close', 'En-us-close-adj.ogg'), 'adj')
+        self.assertEqual(check('wind', 'En-us-wind-air.ogg'), 'air')
+        self.assertEqual(check('wind', 'En-us-wind-turn.ogg'), 'turn')
+        self.assertEqual(check('coffee', 'En-us-coffee.ogg'), 'sample')
+        self.assertEqual(check('coffee', 'En-us-coffee.ogg', 0), 'no multiple readings')
+        self.assertEqual(check('coffee', 'En-us-cough.ogg'), 'title review')
+
+    def test_pair_requires_distinct_complete_recordings(self):
+        from screen_readings import complete_pair
+        a = ('wind', {'sha256':'one'}, b'')
+        b = ('wind@2', {'sha256':'two'}, b'')
+        self.assertTrue(complete_pair('wind', [b,a]))
+        for entries in ([a], [a,a], [a,('wind@2',a[1],b'')], [a,b,b], [a,('close@2',b[1],b'')]):
+            self.assertFalse(complete_pair('wind', entries))
+
+    def test_every_pair_has_two_distinct_cues(self):
+        from screen_readings import PAIRS, SINGLES, reading_label
+        for head, kinds in PAIRS.items():
+            self.assertEqual(len({reading_label(head,k) for k in kinds}), 2)
+        for head, kind in SINGLES.items():
+            self.assertTrue(reading_label(head,kind))
+        self.assertEqual(reading_label('coffee','sample'), '多读音示例')
+
+    def test_pronounced_word_is_not_the_speaker(self):
+        from audit_and_bundle import voice_evidence
+        tag = '[[Category:U.S. English pronunciation|robot]]'
+        self.assertTrue(voice_evidence(tag, 'robot'))
+        self.assertFalse(voice_evidence('robot voice '+tag, 'robot'))
+        self.assertFalse(voice_evidence('TTS '+tag, 'robot'))
+        self.assertFalse(voice_evidence(tag, 'other'))
+
     def test_title(self):
         self.assertEqual(filename("en-us-a_book.ogg"), "En-us-a book.ogg")
         self.assertNotEqual(filename("En-US-book.ogg"), filename("En-us-book.ogg"))

@@ -4,6 +4,7 @@ import json
 import hashlib
 from urllib.parse import unquote
 import plistlib
+from screen_readings import reading_label, PAIRS, SINGLES, HOLD
 import sqlite3
 import wave
 import re
@@ -46,24 +47,45 @@ audio_dir = root / 'App/USRecordings'
 catalog = json.loads((audio_dir / 'index.json').read_text(encoding='utf8'))
 manifest = json.loads((audio_dir / 'manifest.json').read_bytes())
 assert (audio_dir / 'extension.pub').stat().st_size == 32
-assert manifest['version'] >= 7 and 3183 <= manifest['count'] <= 4999
+assert manifest['version'] >= 9 and 3572 <= manifest['count'] <= 4999
 assert hashlib.sha256((audio_dir/'index.json').read_bytes().replace(b'\r\n',b'\n')).hexdigest() == manifest['sha256']
 assert len(catalog) == len({item['originalSHA1'] for item in catalog.values()}) == manifest['count']
-assert set(catalog).isdisjoint({'potassium', 'complimentary', 'lead', 'live', 'read'})
+assert set(catalog).isdisjoint({'potassium', 'complimentary', 'lead', 'read'})
 assert {'work', 'algorithm', 'magazine', 'thumb', 'subtle', 'interruption'} <= set(catalog)
 assert {p.name for p in audio_dir.iterdir() if not p.name.startswith('.')} == {'index.json','extension.pub','manifest.json'} | {w+'.m4a' for w in catalog}
 assert {"don't", "figure out", "good night", "part-time", "a world of"} <= catalog.keys()
 assert catalog['ice cream']['articleMatch'] and catalog['phone number']['articleMatch']
 assert not catalog['figure out'].get('articleMatch')
+reading_heads = set()
+for head in PAIRS:
+    assert catalog[head]['sha256'] != catalog[head+'@2']['sha256']
+    assert (catalog[head]['reading'], catalog[head+'@2']['reading']) == PAIRS[head]
 for word, item in catalog.items():
-    assert len(word)<=64 and re.fullmatch(r"[a-z]{2,20}|[a-z]+(?:[ '-][a-z]+)+", word)
+    head = word.removesuffix('@2')
+    kind = item.get('reading')
+    if kind:
+        reading_heads.add(head)
+        assert head.isascii() and head.isalpha() and head.islower() and 2 <= len(head) <= 20
+        assert not item.get('articleMatch')
+        if head in PAIRS:
+            assert kind == PAIRS[head][int(word != head)]
+        else:
+            assert word == head and kind == SINGLES.get(head,'sample')
+            assert head not in HOLD or head in SINGLES
+        assert item['readingLabel'] == reading_label(head, kind)
+    else:
+        assert head == word and 'readingLabel' not in item
+    assert len(head)<=64 and re.fullmatch(r"[a-z]{2,20}|[a-z]+(?:[ '-][a-z]+)+", head)
     if item.get('articleMatch'):
         assert ' ' in word and item['articleMatch'] is True
     assert item['author'] and 'assumed' not in item['author'].lower()
     title = unquote(item['source']).replace('_',' ')
     assert title.startswith('https://commons.wikimedia.org/wiki/File:')
     stem = title.split('File:',1)[1].rsplit('.',1)[0].lower()
-    assert stem=='en-us-'+word or (stem.startswith('ll-q1860 (eng)-') and stem.endswith('-'+word))
+    if kind and kind != 'sample':
+        assert stem == 'en-us-'+head+'-'+kind
+    else:
+        assert stem=='en-us-'+word or (stem.startswith('ll-q1860 (eng)-') and stem.endswith('-'+word))
     assert item['revision'] > 0 and item['license'] in ('Public domain', 'CC0','CC BY-SA 3.0','CC BY-SA 4.0','CC BY 4.0','CC BY 2.5')
     assert item['codec'] in ('aac', 'alac') and 0.25 < item['seconds'] < 5.25
     data = (audio_dir / (word + '.m4a')).read_bytes()
@@ -83,12 +105,16 @@ try:
     assert hashlib.sha256(license_text.encode()).hexdigest() == 'bd4ce8e44170a5f9f481310ca85c51de3c4f851a65e679b40e603b143bd3542a'
     assert source == '81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22'
     words = variants = multiple = 0
+    multi_heads = set()
     for key, values, raw in ipa_db.execute('SELECT word, ipa, phones FROM pronunciation'):
         ipa = json.loads(values)
         assert key and ipa and len(ipa) == len(set(ipa)) and all(value.strip() for value in ipa)
         words += 1
         variants += len(raw.splitlines())
         multiple += len(ipa) > 1
+        if len(ipa) > 1:
+            multi_heads.add(key)
+    assert reading_heads <= multi_heads
     assert (words, variants, multiple) == (126052, 135166, 8445)
     print(f'CMUDICT words={words} variants={variants} multiple={multiple} sha256={hashlib.sha256(ipa_path.read_bytes()).hexdigest()}')
 finally:

@@ -3,6 +3,7 @@ import json, hashlib, html, re, wave, collections
 from pathlib import Path
 from promote_recordings import BASE, OUT, baseline, read, require, LIMIT
 from build_listening_sheet import PAGE
+from screen_readings import PAIRS
 from verify_extension import make_preview
 
 
@@ -21,13 +22,18 @@ def main():
         groups[name]=collections.Counter(results.values())
     phrases=read(OUT/'phrases-audit.json')
     require(len(phrases)==342 and sum(v=='bundled' for v in phrases.values())==
-            sum(not word.isalpha() for word in catalog),'phrase audit')
+            sum(not word.isalpha() and '@' not in word for word in catalog),'phrase audit')
     groups['phrases']=collections.Counter(phrases.values())
+    readings=read(OUT/'readings-audit.json')
+    groups['readings']=collections.Counter(readings.values())
+    require(len(readings)==833+2*len(PAIRS) and groups['readings']['bundled']==
+            sum('reading' in info for info in catalog.values()),'reading audit')
     require(total==1475+sum(x['bundled'] for x in groups.values()),'audit mismatch')
     target=OUT/'builtin'
     target.mkdir(exist_ok=True)
     items=[]
     phrase_items=[]
+    reading_items=[]
     def add(word,info,label):
         dest=target/(word+'.wav')
         if info:
@@ -43,11 +49,15 @@ def main():
             family='by-sa' if 'SA' in lic else 'by'
             lic=f'<a href="https://creativecommons.org/licenses/{family}/{lic[-3:]}/">{lic}</a>'
         tags=html.escape(', '.join(info['embedded']))
-        items.append(f"""<section data-term="{word}"><div><small>{len(items)+1} · {label}</small> <b>{word}</b><br>
+        if 'reading' in info:
+            label = '真人 · '+html.escape(info['readingLabel'])
+        items.append(f"""<section data-term="{word}"><div><small>{len(items)+1} · {label}</small> <b>{word.removesuffix('@2')}</b><br>
         <a href="{html.escape(info['source'])}" rel="noreferrer" target="_blank">{html.escape(info['author'])}</a> · {lic}
         <small>{tags}</small></div><audio preload="none" controls src="{word}.wav"></audio>
         <select data-word="{word}" aria-label="{word}"><option>待听</option><option>通过</option><option>读音待核</option><option>音质待核</option></select></section>""")
-        if not word.isalpha():
+        if 'reading' in info:
+            reading_items.append((word.removesuffix('@2') not in PAIRS, word, items[-1]))
+        elif not word.isalpha():
             phrase_items.append(items[-1])
     for word,info in sorted(catalog.items(),key=lambda p:('originalFormat' not in p[1],p[0])):
         add(word,info,'新增内置' if 'originalFormat' in info else '原扩展包' if word in v3 else '原内置')
@@ -57,9 +67,10 @@ def main():
     page=page.replace('</script>',"""document.querySelector('#find').oninput=e=>{
       for(const s of document.querySelectorAll('section'))s.style.display=s.dataset.term.includes(e.target.value.trim().toLowerCase())?'':'none'
     };</script>""")
-    for name,label,rows in [('index','全内置',items),('phrases','短语与多词',phrase_items)]:
+    reading_items = [row for _,_,row in sorted(reading_items)]
+    for name,label,rows in [('index','全内置',items),('phrases','短语与多词',phrase_items),('readings','多读音',reading_items)]:
         sheet=page.replace('100 词',f'{label} · {len(rows)} 条').replace(' / 100',f' / {len(rows)}')
-        sheet=sheet.replace('M38-listening.json','builtin-results.json' if name=='index' else 'phrase-results.json')
+        sheet=sheet.replace('M38-listening.json','builtin-results.json' if name=='index' else 'phrase-results.json' if name=='phrases' else 'reading-results.json')
         sheet=sheet.replace('<!--items-->','\n'.join(rows))
         require(sheet.count('<audio ')==len(rows),name)
         (target/(name+'.html')).write_text(sheet,encoding='utf8')

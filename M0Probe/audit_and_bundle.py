@@ -40,6 +40,12 @@ def comments(data):
     return fields
 
 
+def voice_evidence(body, term):
+    # A category sort key names the pronounced word, not the speaker.
+    description = body.lower().replace('[[category:u.s. english pronunciation|'+term.lower()+']]', '')
+    return not re.search(r'\b(synthetic|tts|synthesized|espeak|robot)\b', description)
+
+
 def provenance(r,page,data):
     m=r['metadata']
     title=filename(r['file'])
@@ -52,7 +58,7 @@ def provenance(r,page,data):
     author=m['author'].removeprefix('recorded by ').rstrip('.')
     lic=m['license']
     require(not m['restrictions'] and author and 'assumed' not in body and 'assumed' not in author.lower(),'author review')
-    require(not re.search(r'\b(synthetic|tts|synthesized|espeak|robot)\b',body),'voice review')
+    require(voice_evidence(body,r['term']),'voice review')
     if title.startswith('LL-Q1860'):
         speaker=author.removeprefix('Speaker: ').split(' Recorder: ')[0]
         require(r['tagged'] and 'lingua libre record' in body and
