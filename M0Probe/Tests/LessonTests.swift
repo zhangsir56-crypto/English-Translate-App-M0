@@ -107,6 +107,16 @@ final class LessonTests: XCTestCase {
     }
 
     @MainActor
+    func testNoSubstitutionForUnavailableContextReading() throws {
+        let noun = try XCTUnwrap(QueryAudio.match("record"))
+        let guide = try XCTUnwrap(ReadingGuide.recommendation(word: "record", before: "will", after: "the show"))
+        XCTAssertNotEqual(noun.credit.reading, guide.kind)
+        XCTAssertNil(QueryAudio.alternate(for: noun))
+        let wind = try XCTUnwrap(QueryAudio.match("wind"))
+        XCTAssertEqual(QueryAudio.alternate(for: wind)?.credit.reading, "turn")
+    }
+
+    @MainActor
     func testPreferredSpeakerIsTheOnlyChoice() throws {
         for text in ["Happy!", "DOG", "one", "teens", "irony"] {
             let main = try XCTUnwrap(QueryAudio.match(text))

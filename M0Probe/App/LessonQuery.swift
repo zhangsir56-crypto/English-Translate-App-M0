@@ -322,32 +322,59 @@ private struct LessonQueryAudioSection: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var useAlternate = false
+    @State private var playingKind: String?
 
     private var supportsAzure: Bool { QueryAudio.accepts(text) }
 
     var body: some View {
         let primary = QueryAudio.match(text)
         let alternate = primary.flatMap { QueryAudio.alternate(for: $0) }
-        let match = useAlternate ? (alternate ?? primary) : primary
+        let word = primary?.word ?? text.lowercased().trimmingCharacters(in: .punctuationCharacters)
+        let guide = ReadingGuide.recommendation(word: word, before: selection.before, after: selection.after)
+        let choices = ReadingGuide.entries[word] ?? []
+        let matches = [primary, alternate].compactMap { $0 }
+        let kind = playingKind ?? guide?.kind
+        let match = kind == nil ? (useAlternate ? (alternate ?? primary) : primary)
+            : matches.first { $0.credit.reading == kind }
         let human = match != nil
         let online = supportsAzure
         Section {
             if let clip { podcastRow(clip) }
-            let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
-            layout {
-                humanRow(match, paired: alternate != nil)
-                if let first = primary?.credit.readingLabel, let second = alternate?.credit.readingLabel {
-                    Picker("切换真人读音", selection: $useAlternate) {
-                        Text(first).tag(false)
-                        Text(second).tag(true)
+            if let guide, playingKind == nil || playingKind == guide.kind {
+                Text("当前语境建议 · 本地音标\n\(guide.title)")
+                    .font(.subheadline)
+            }
+            humanRow(match, paired: guide != nil && playingKind == nil)
+            if choices.count > 1 {
+                DisclosureGroup(guide == nil ? "选择读音" : "其他读音（\(choices.count - 1)）") {
+                    ForEach(choices.filter { $0.kind != guide?.kind }, id: \.kind) { option in
+                        let available = matches.contains { $0.credit.reading == option.kind }
+                        Button {
+                            if let choice = matches.first(where: { $0.credit.reading == option.kind }) {
+                                if audio.active == .human && playingKind != option.kind { audio.stop() }
+                                playingKind = option.kind
+                                audio.toggle(.human, text: text, human: choice)
+                            }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(option.title)
+                                Text(available ? "点按播放真人美音" : "此读音暂无真人录音")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .disabled(!available)
+                        .buttonStyle(.plain)
                     }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .layoutPriority(1)
-                    .accessibilityLabel("切换真人读音")
-                    .onChange(of: useAlternate) { _, _ in
-                        if audio.active == .human { audio.stop() }
-                    }
+                }
+                .font(.footnote)
+            } else if let first = primary?.credit.readingLabel, let second = alternate?.credit.readingLabel {
+                Picker("切换真人读音", selection: $useAlternate) {
+                    Text(first).tag(false)
+                    Text(second).tag(true)
+                }
+                .onChange(of: useAlternate) { _, _ in
+                    if audio.active == .human { audio.stop() }
                 }
             }
             if let match {
@@ -357,7 +384,7 @@ private struct LessonQueryAudioSection: View {
                 .font(.footnote)
             }
             azureRow(available: online)
-            if text.contains(where: \.isWhitespace) || !online {
+            if text.contains(where: \.isWhitespace) || !online || !human {
                 systemRow
             }
             if human || online || clip != nil {
@@ -383,11 +410,15 @@ private struct LessonQueryAudioSection: View {
             }
             Text("系统朗读不跟随倍速。点按 Azure 才发送选文，发出后取消也可能消耗语音额度。成功后可在本次查询内重播。")
         }
+        .onChange(of: audio.active) { _, source in
+            if source != .human { playingKind = nil }
+        }
         .onChange(of: clip) { _, _ in
             if audio.active == .podcast { audio.stop() }
         }
         .onChange(of: selection) { _, _ in
             useAlternate = false
+            playingKind = nil
             audio.stop(clear: true)
         }
     }

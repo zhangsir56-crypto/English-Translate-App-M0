@@ -7,6 +7,24 @@ import XCTest
 #endif
 
 final class PronunciationTests: XCTestCase {
+    func testContextRecommendationsAndFallback() throws {
+        for (word, choices) in ReadingGuide.entries {
+            let known = try LocalPronunciation.lookup(word).readings
+            XCTAssertTrue(choices.allSatisfy { known.contains($0.ipa) }, word)
+            XCTAssertNil(ReadingGuide.recommendation(word: word, before: "", after: ""))
+        }
+        for (word, left, right, expected) in [
+            ("record", "We will", "the show.", "verb"), ("record", "a", "of events", "noun"),
+            ("lead", "to", "the way", "verb"), ("lead", "contains", "paint", "metal"),
+            ("read", "I", "it yesterday.", "past"), ("read", "I will", "it.", "present"),
+            ("live", "I", "in China.", "verb"), ("live", "a", "broadcast.", "adj"),
+            ("wind", "a cold", "blew.", "air"), ("wind", "to", "it up", "turn")
+        ] {
+            XCTAssertEqual(ReadingGuide.recommendation(word: word, before: left, after: right)?.kind, expected)
+        }
+        XCTAssertNil(ReadingGuide.recommendation(word: "read", before: "I", after: "books."))
+    }
+
     func testM0StressAndVariants() throws {
         let result = try LocalPronunciation.lookup(" COMPLIMENTARY ")
         XCTAssertEqual(result.readings, ["ˌkɑmpləˈmɛntɚi"])
