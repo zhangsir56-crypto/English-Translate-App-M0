@@ -9,11 +9,52 @@ import CryptoKit
 
 final class LessonTests: XCTestCase {
     @MainActor
+    func testSignedRecordingPackRejectsDamageAndOlderVersions() throws {
+        let key = Curve25519.Signing.PrivateKey()
+        let publicKey = key.publicKey.rawRepresentation
+        let url = try XCTUnwrap(QueryAudio.recording("work"))
+        let audio = try Data(contentsOf: url)
+        let digest = SHA256.hash(data: audio).map { String(format: "%02x", $0) }.joined()
+        func signed(_ word: String = "book", hash: String) throws -> Data {
+            let entry: [String: Any] = ["word": word, "author": "Fixture", "embedded": [String](),
+                "codec": "aac", "license": "CC BY-SA 3.0", "size": audio.count, "sha256": hash,
+                "source": "https://commons.wikimedia.org/wiki/File:En-us-\(word).ogg"]
+            let json = try JSONSerialization.data(withJSONObject: ["version": 2, "entries": [entry]])
+            var body = Data("USA1".utf8)
+            var length = UInt32(json.count).bigEndian
+            withUnsafeBytes(of: &length) { body.append(contentsOf: $0) }
+            body.append(json)
+            body.append(audio)
+            return try key.signature(for: body) + body
+        }
+        let data = try signed(hash: digest)
+        let pack = try USRecordingPack(data: data, publicKey: publicKey)
+        XCTAssertEqual(pack.audio("book"), audio)
+        XCTAssertNil(pack.audio("books"))
+        var corrupt = data
+        corrupt[0] ^= 1
+        XCTAssertThrowsError(try USRecordingPack(data: corrupt, publicKey: publicKey))
+        XCTAssertThrowsError(try USRecordingPack(data: Data(data.dropLast()), publicKey: publicKey))
+        XCTAssertThrowsError(try USRecordingPack(data: signed("../book", hash: digest), publicKey: publicKey))
+        XCTAssertThrowsError(try USRecordingPack(data: signed(hash: "bad"), publicKey: publicKey))
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let target = dir.appendingPathComponent("audio.uspack")
+        try pack.install(at: target, replacing: 1)
+        XCTAssertThrowsError(try pack.install(at: target, replacing: 2))
+        XCTAssertThrowsError(try pack.install(at: target, replacing: 3))
+        XCTAssertEqual(try Data(contentsOf: target), data)
+    }
+
+    @MainActor
     func testOfflineRecordingPackAndCredits() throws {
         let indexURL = try XCTUnwrap(Bundle.main.url(forResource: "index", withExtension: "json",
                                                      subdirectory: "USRecordings"))
         let index = try JSONDecoder().decode([String: QueryAudio.Credit].self, from: Data(contentsOf: indexURL))
-        XCTAssertEqual(index.count, 178)
+        let manifest = try Data(contentsOf: indexURL.deletingLastPathComponent().appendingPathComponent("manifest.json"))
+        let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: manifest) as? [String: Any])
+        XCTAssertEqual(index.count, try XCTUnwrap(fields["count"] as? Int))
+        XCTAssertGreaterThanOrEqual(index.count, 178)
         for word in index.keys {
             let file = try XCTUnwrap(QueryAudio.recording(word))
             XCTAssertEqual(file.lastPathComponent, word + ".m4a")

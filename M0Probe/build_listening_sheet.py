@@ -9,12 +9,12 @@ from urllib.parse import urlsplit
 OUT = Path(__file__).resolve().parent / "build/m38"
 
 
-def verify(row):
+def verify(row, directory=OUT / "ogg"):
     word = row["term"]
     meta = row["metadata"]
     if not re.fullmatch("[a-z]{3,12}", word) or row["status"] != "listen":
         raise ValueError(word)
-    data = (OUT / "ogg" / (word + ".ogg")).read_bytes()
+    data = (directory / (word + ".ogg")).read_bytes()
     if len(data) != meta["size"] or hashlib.sha1(data).hexdigest() != meta["sha1"]:
         raise ValueError("hash: " + word)
     offset = 0

@@ -18,13 +18,13 @@ def filename(name):
     return name[0].upper() + name[1:].replace("_", " ")
 
 
-def classify(row, info, readings, unique):
+def classify(row, info, readings, unique, licenses=('Public domain', 'CC0')):
     word = row["term"]
     if not info:
         return "missing"
     if not info["author"] or not info["license"]:
         return "incomplete"
-    if info["license"] not in {"Public domain", "CC0"} or info["restrictions"]:
+    if info["license"] not in licenses or info["restrictions"]:
         return "rights_review"
     if not re.fullmatch("[a-z]{3,12}", word) or not unique:
         return "term_review"

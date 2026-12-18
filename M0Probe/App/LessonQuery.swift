@@ -319,7 +319,7 @@ private struct LessonQueryAudioSection: View {
     let audio: QueryAudio
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    private var hasHumanRecording: Bool { QueryAudio.recording(text) != nil }
+    private var hasHumanRecording: Bool { QueryAudio.hasRecording(text) }
     private var supportsAzure: Bool { QueryAudio.accepts(text) }
 
     var body: some View {

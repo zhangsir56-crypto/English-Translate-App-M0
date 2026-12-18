@@ -2,6 +2,7 @@ import SwiftUI
 import SwiftData
 import UIKit
 import UserNotifications
+import UniformTypeIdentifiers
 
 @MainActor
 struct SettingsView: View {
@@ -102,6 +103,8 @@ struct SettingsView: View {
                     LabeledContent("音视频与 PDF 占用", value: formattedStorage)
                 }
 
+                RecordingPackSettings()
+
                 Section("关于") {
                     LabeledContent("应用版本", value: appVersionLabel)
                     Text("本地播放、PDF 阅读与已保存字幕支持完全离线使用。")
@@ -177,6 +180,50 @@ struct SettingsView: View {
             await refreshState()
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+}
+
+private struct RecordingPackSettings: View {
+    private let library = RecordingLibrary.shared
+    @State private var picking = false
+    @State private var confirming = false
+    @State private var pickerError: String?
+
+    var body: some View {
+        Section("离线真人美音") {
+            LabeledContent("内置录音", value: "\(QueryAudio.bundledCount) 条")
+            if let pack = library.pack {
+                LabeledContent("扩展包 v\(pack.version)", value: "\(pack.credits.count) 条")
+            }
+            if library.busy {
+                ProgressView("正在验证录音包…")
+            } else {
+                Button(library.pack == nil ? "从文件导入录音包" : "更新录音包") {
+                    pickerError = nil
+                    picking = true
+                }
+                if library.pack != nil {
+                    Button("移除扩展包", role: .destructive) { confirming = true }
+                }
+            }
+            Text(pickerError ?? library.message ?? "选择 .uspack 文件。更新将替换旧扩展包，内置录音始终保留。")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.data]) { result in
+            switch result {
+            case .success(let url):
+                guard url.pathExtension.lowercased() == "uspack" else {
+                    pickerError = "请选择 .uspack 录音包。"
+                    return
+                }
+                library.read(url, importing: true)
+            case .failure:
+                pickerError = "未能打开文件。"
+            }
+        }
+        .confirmationDialog("移除离线扩展包？", isPresented: $confirming) {
+            Button("移除扩展包", role: .destructive) { pickerError = nil; library.remove() }
         }
     }
 }

@@ -11,6 +11,18 @@
     "sha256": "5c807235336131ad5ee18312a4ee7f617c7ca3cbaeac26ae947574752ddd4e7c",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-aback.ogg"
   },
+  "able": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 0.692,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "8c9ec3ae6c85a9ead0de59c9e376858577a56a58",
+    "revision": 1229113025,
+    "seconds": 0.9234,
+    "sha256": "af143d753c6de4a09ce1140b08cb5204cc02e73953bb398ca9f1e9957a44d5ee",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-able.ogg"
+  },
   "ablution": {
     "author": "DroEsperanto",
     "codec": "aac",
@@ -24,6 +36,18 @@
     "seconds": 1.4,
     "sha256": "67fc9e0ac86a7438a9921929e158450b5cd1e1ae1e132f55d4e4739cd686568c",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-ablution.ogg"
+  },
+  "about": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 0.355,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "6e05e06291e096fe6738f54a2743cf01a2edd00d",
+    "revision": 1136778815,
+    "seconds": 0.8421,
+    "sha256": "549d83afc7e7e67344ab68f3f7652a12cb9926e58ebc5d3ddd31524760e802cd",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-about.ogg"
   },
   "abracadabra": {
     "author": "Dvortygirl",
@@ -73,6 +97,18 @@
     "sha256": "9b1a374edfb55d403a076516ac5f895e14d70c645737e97705d1b214761b273a",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-adore.ogg"
   },
+  "agree": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 4.018,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "1e00ead5aae90fb10bf95b6f1ad21242bf622dba",
+    "revision": 1190361136,
+    "seconds": 0.9002,
+    "sha256": "30c883e6bf2c64dad601c30209d21855631855a59257d5cbd7a9636c2900cb81",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-agree.ogg"
+  },
   "alacrity": {
     "author": "Dvortygirl",
     "codec": "aac",
@@ -111,6 +147,18 @@
     "sha256": "beea47d9fa4e880f010ffcd953ebb0043ad69ea67f39db305bb4a9d14c1f735e",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-alight.ogg"
   },
+  "all": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -0.617,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "74049e863568fa471fb0101c4638933f5c408b7c",
+    "revision": 1107151400,
+    "seconds": 0.607,
+    "sha256": "470b91eebd97bea08f7de8ec84216c8d62fbd5f3189f02c361f3e550cca94654",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-all.ogg"
+  },
   "allspice": {
     "author": "Dvortygirl",
     "codec": "aac",
@@ -122,6 +170,18 @@
     "seconds": 1.0627,
     "sha256": "b5733f80330f3520902f9068381eec7fb675467725edf07b695a6396f06f78ee",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-allspice.ogg"
+  },
+  "amazing": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -1.925,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "0bd13144e1cf742fdb0d30c4b02e52023b0d4eb4",
+    "revision": 1229115226,
+    "seconds": 1.0279,
+    "sha256": "80004f200debc4d421f7f9a62feb9a4a14c2ed7a857f4ff3bf7aa8d37678e8f8",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-amazing.ogg"
   },
   "aneurysm": {
     "author": "Whomping Walrus",
@@ -171,6 +231,18 @@
     "sha256": "9c6bc3e0492bc608d276697b1eacbfb920ad6ec4af7e6b8410955f62b9045314",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-artifice.ogg"
   },
+  "asking": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -2.783,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "503e6c26d742ada88bb3ae093fd4379b4cbc2bbf",
+    "revision": 993754398,
+    "seconds": 1.0279,
+    "sha256": "6c1b54007107d38cd19328c5e77e68d7a34bb186ee958ed08ddebcf2fbe020d2",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-asking.ogg"
+  },
   "baa": {
     "author": "Doughaque",
     "codec": "aac",
@@ -183,6 +255,18 @@
     "sha256": "08aada2c11ac5b98b96d1a76fad7014cacd2bfde2f071842c5406a0cf1fbaa92",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-baa.ogg"
   },
+  "back": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 3.199,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "23284d53684ae275092f56cb957bc7b2ca677d9e",
+    "revision": 1229118213,
+    "seconds": 0.8653,
+    "sha256": "b9a1f4dd47c4e30b7ebc4c52ac23db94ea1fb74947bc6281317e6a2faaa0cb7f",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-back.ogg"
+  },
   "barrage": {
     "author": "0x0077BE",
     "codec": "aac",
@@ -194,6 +278,18 @@
     "seconds": 1.2863,
     "sha256": "9895e2456a131e17029d773b2ce8580b85aad4c0d0b516ada79a9c64d52f5f98",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-barrage.ogg"
+  },
+  "better": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 3.209,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "0e27222c73d6cf61ffd591e19a40efb1392f3222",
+    "revision": 1229119637,
+    "seconds": 0.935,
+    "sha256": "60ef85535a20aca5b5dbdb30efc090fa4eba3cfb881cf6032d4b3b20b796d018",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-better.ogg"
   },
   "biology": {
     "author": "Whomping Walrus",
@@ -329,6 +425,30 @@
     "sha256": "cd8ebfca0ce18994f2d61ea24f0a8a85ad037554d688e150bfab6e1dca3ebbfb",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-bullets.ogg"
   },
+  "but": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 0.33,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "a556f0c9d2cc11ede636bce07de88cfb5f387a5c",
+    "revision": 1156761424,
+    "seconds": 0.7144,
+    "sha256": "6f5fc15cf53e1309800c4ad34fb926a355b8d4724792adc5c14493a36c02df65",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-but.ogg"
+  },
+  "buy": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -1.082,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "f9a1aa7822f0101b8796a5bf0c613212674b2fe6",
+    "revision": 1193649687,
+    "seconds": 0.668,
+    "sha256": "d325347bc7cc772f5e991f9d0db7edf4ac2bd8f8cb97bee1987058925255a90c",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-buy.ogg"
+  },
   "cacciatore": {
     "author": "Doughaque",
     "codec": "aac",
@@ -425,6 +545,30 @@
     "sha256": "0249594a35df98af7dd4f6cafb6f3be8e3b89f8b78e63b08b708ce037a622d3f",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-cobalt.ogg"
   },
+  "come": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 1.11,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "cada219db54fd414c74027e2a208a1c79f454f56",
+    "revision": 1030978390,
+    "seconds": 0.7724,
+    "sha256": "2fe444e8ba99ffebc308f68ef7815c58eef4a23a2ff911cfebf665cbf7d9af6f",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-come.ogg"
+  },
+  "company": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -1.576,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "9d7c62b3daadf5d77350adaaf56c103aa8828298",
+    "revision": 1229124162,
+    "seconds": 0.9698,
+    "sha256": "771b4fe0c91aeeb80daa1a750fe4209e24157830e82a9bb4baed058b351ecb49",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-company.ogg"
+  },
   "competent": {
     "author": "Dvortygirl",
     "codec": "aac",
@@ -460,6 +604,30 @@
     "seconds": 1.3181,
     "sha256": "431da4d2815c2c54400186389456a78d6aa60d9aa87e0f290eb741c686eea974",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-convenient.ogg"
+  },
+  "could": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -2.732,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "a26c746dabaa4148d2b718fcbc90b41ab0df2b3c",
+    "revision": 1229125336,
+    "seconds": 0.9698,
+    "sha256": "9f9e21b86f38c777d5b330a2ea71dd2f7d910cfbdbc93406321b53c567c0c2e9",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-could.ogg"
+  },
+  "court": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -2.554,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "f97ba7e0569e62a7a8b2b6ed7439bece16143892",
+    "revision": 1229125393,
+    "seconds": 0.9002,
+    "sha256": "c3b2c0bafbc716b7a9583d7f19ba6d4e042a44c6623c8fa789160173741a4c43",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-court.ogg"
   },
   "cranky": {
     "author": "Dvortygirl",
@@ -523,6 +691,18 @@
     "sha256": "2f38af443e75e2563440a80b6f26ecc1c3ef96475eaa74d22e24170d3c7a9415",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-debug.ogg"
   },
+  "definitely": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -2.65,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "b2729cb0e6664d1b8a0fbf875b742e28a01c9a1a",
+    "revision": 1229126631,
+    "seconds": 1.1207,
+    "sha256": "aba50e2778630165ac39fc0fe6a250debe2e892e2659846e55860ea97bb6ebde",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-definitely.ogg"
+  },
   "denigrate": {
     "author": "0x0077BE",
     "codec": "aac",
@@ -582,6 +762,18 @@
     "seconds": 1.3878,
     "sha256": "4f0495d6cbfee1121fdd6d421da9421794e2db20b570406eb03f835e5982270a",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-dreary.ogg"
+  },
+  "drive": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -0.583,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "002c5b31c744366f6567d6f9e6283fa344f06342",
+    "revision": 926882156,
+    "seconds": 0.9698,
+    "sha256": "d4aab7baa19b3e7ec89d1773154d00c794add4fc5a75c093cc4a527b7af46374",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-drive.ogg"
   },
   "dynamic": {
     "author": "Dvortygirl",
@@ -673,6 +865,18 @@
     "sha256": "a31a460a859411ac511a9ca6e74179333ad27ecadf41dd143b2e180bd8d0bdf2",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-ethereal.ogg"
   },
+  "everything": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -1.91,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "cdfffd2c8894e34bed2e3a0a92330ac8a39680c6",
+    "revision": 1229130817,
+    "seconds": 1.0511,
+    "sha256": "7cdc385364a43e531fefbfc669f4171a6895f0850f6d6a9b178c6e7a53edccfb",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-everything.ogg"
+  },
   "example": {
     "author": "Dvortygirl",
     "codec": "aac",
@@ -696,6 +900,18 @@
     "seconds": 0.7919,
     "sha256": "96322ebbdff29122f51aa85ffaf858d653bbf769bbb3c9715fd87654cd3074e5",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-exhort.ogg"
+  },
+  "explain": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 2.001,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "41d40418da10b14754e4dba8f255b889e500c4a0",
+    "revision": 1229131404,
+    "seconds": 1.1324,
+    "sha256": "dc7b9acbb96058b4cc9676a4360aa9d06e8602807d326cc48b555c38f1b95570",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-explain.ogg"
   },
   "exquisite": {
     "author": "Dvortygirl",
@@ -746,6 +962,18 @@
     "seconds": 1.7245,
     "sha256": "ba8c689905f0c71727976f1bf58ce82eeac0ef8186041d704563286d3971ad18",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-fickle.ogg"
+  },
+  "find": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -0.049,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "31f96de43f028bfa584eb41d4b5e82e9e5dbe535",
+    "revision": 1074232122,
+    "seconds": 0.9698,
+    "sha256": "eb493f9ca9720081861cceb229a5b27f4214e93ff165c9ed92daf7eb91706c92",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-find.ogg"
   },
   "fist": {
     "author": "Dvortygirl",
@@ -879,6 +1107,42 @@
     "sha256": "1f55d286bd11e30488634070a401d88e7f0149f74fb61b2deaa627ae62e25ac1",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-groggy.ogg"
   },
+  "guy": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -6.482,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "c018159bf8b2b8670ef20d16c2cce28ce314f5bf",
+    "revision": 1229136014,
+    "seconds": 0.7841,
+    "sha256": "a0398c8d39b9d8d437aa8ba9fb2e5e5b391ea292c026ffb1476f50a2fecceec2",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-guy.ogg"
+  },
+  "had": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -3.432,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "0b24232fff93e72b4af17cab48393e3c1e1ff6f6",
+    "revision": 1229136068,
+    "seconds": 0.7608,
+    "sha256": "be51a3da37e37256c5ac074058a0a51b64436343e25dbd94222476eba1802169",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-had.ogg"
+  },
+  "hand": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -1.26,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "6d8b95f3693448aaa7173df5254e70ca9daba5ce",
+    "revision": 1098499587,
+    "seconds": 1.6664,
+    "sha256": "854bf8a72a6851f9a08fa491d9a49063ebf0f5752018520391dc236cbaa6a31c",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-hand.ogg"
+  },
   "hapless": {
     "author": "Dvortygirl",
     "codec": "aac",
@@ -903,6 +1167,18 @@
     "sha256": "066bc5785f2e669607e034d48ed2f54c5224b650e7ad106bd28d1f2621cc9fca",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-har.ogg"
   },
+  "have": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -3.564,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "9a089ebf38969a4ff58d1d3397cdfdc676c586f4",
+    "revision": 1229136570,
+    "seconds": 0.8769,
+    "sha256": "02f808455839140e80f3cfdf2416f3cdc2a46623576c09c03170f5d0b3b58698",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-have.ogg"
+  },
   "haywire": {
     "author": "Dvortygirl",
     "codec": "aac",
@@ -926,6 +1202,30 @@
     "seconds": 0.9698,
     "sha256": "d1fa91e3e4d031ed0a11bd217e967f6fac76abf5d52c3fa35b8e0dc52b6c15cc",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-headstrong.ogg"
+  },
+  "heard": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 0.675,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "fca5a0a7d531ed20fefb011371340cab050b668c",
+    "revision": 1229136682,
+    "seconds": 0.8073,
+    "sha256": "f8198c4b62c8ffcef5dd0509fda50d683b5295cc15d74b312f4bd36b4b4192d9",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-heard.ogg"
+  },
+  "high": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -3.459,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "5d387cec310624043c54101cc052042cdb6bf2f4",
+    "revision": 904998227,
+    "seconds": 0.8189,
+    "sha256": "014533651e915b19dd8e0dab1c6509061730c5ad110890c20951866112a2237f",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-high.ogg"
   },
   "hillbilly": {
     "author": "Dvortygirl",
@@ -975,6 +1275,18 @@
     "sha256": "f891e419dd2bcdd757a84df954d17b92a996aea5c99f6af4d0b5a77d7a7fe2bc",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-hoodwink.ogg"
   },
+  "hope": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -5.381,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "1f70d17821c977e9845f25469932000aa2ded4b9",
+    "revision": 1229137685,
+    "seconds": 0.8885,
+    "sha256": "8072f9c65d1c5f352d31a65bc33392d508722c43b59460674d197023d53a3713",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-hope.ogg"
+  },
   "immortalize": {
     "author": "Whomping Walrus",
     "codec": "aac",
@@ -986,6 +1298,18 @@
     "seconds": 1.3878,
     "sha256": "9955248d1401cb05a3f4fae3f72c64570985df90dec9c11cdb93a772c59b0e12",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-immortalize.ogg"
+  },
+  "important": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 2.673,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "18a5b601b0c140ddfdec26dc878dd72c0ec3f75f",
+    "revision": 1007254358,
+    "seconds": 1.1672,
+    "sha256": "fb9cfb7b1a38a87713dcb8ae24609af7907d7e012097c486ffe716f0784ded45",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-important.ogg"
   },
   "incongruous": {
     "author": "Dvortygirl",
@@ -1022,6 +1346,18 @@
     "seconds": 1.6548,
     "sha256": "aa379c891fdf6ddfed0e0353ca6cfd1991263cdaebef87fdb3bf9039e1bf6ad1",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-indict.ogg"
+  },
+  "industry": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -6.183,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "87ff9df3c49b1fc9ba6c02a91f6d612c16aa43be",
+    "revision": 1229139298,
+    "seconds": 1.1788,
+    "sha256": "c0f7812cbc444afa342ff02258b2ac90ab9bb6eef79ac206750fa365b21f8eda",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-industry.ogg"
   },
   "injure": {
     "author": "Dvortygirl",
@@ -1171,6 +1507,18 @@
     "sha256": "0b0c1d529c8c1208ff3788f999b45cfc0abd578d69abb9c80e23f94cfb4cc206",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-kappa.ogg"
   },
+  "keep": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 0.886,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "9cc17ad3e2bcdac27e0edfb7385f9e89919ec2a2",
+    "revision": 1139039766,
+    "seconds": 0.8537,
+    "sha256": "52823cf5c209ada1dfbaff55939292e0a53cd00d12299f75e409a19fdc5ed225",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-keep.ogg"
+  },
   "kill": {
     "author": "Dvortygirl",
     "codec": "aac",
@@ -1182,6 +1530,18 @@
     "seconds": 0.6186,
     "sha256": "ef9f39938611d3965cceabd4736448279d773383c7b95c41dde60688f326adee",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-kill.ogg"
+  },
+  "kind": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -1.019,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "9095f7ab2b3276f17a8056627da487c726631e42",
+    "revision": 1229141253,
+    "seconds": 0.935,
+    "sha256": "92a6c4f0b77425d2119e59ef403788c5754e89283d27da3cbade4c9c7a96562f",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-kind.ogg"
   },
   "klutz": {
     "author": "Dvortygirl",
@@ -1219,6 +1579,18 @@
     "sha256": "49348224c08d062f166839f7013fb9e55f670335101892ca6c60bb0ca480ce2f",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-know.ogg"
   },
+  "knows": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -0.172,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "89faf8ed7b2c441eaaebc83865d9e35998301fcc",
+    "revision": 1229141477,
+    "seconds": 1.0395,
+    "sha256": "cb24aaec64c218baf92a7883902694b2d4bdd78dc0309a2be38f45280ebc9e7e",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-knows.ogg"
+  },
   "label": {
     "author": "Spacecat2",
     "codec": "aac",
@@ -1242,6 +1614,30 @@
     "seconds": 1.0511,
     "sha256": "dd4a298bced217c334ce3694dd093fe541d73f252f1624970533526b8153d3b9",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-lambda.ogg"
+  },
+  "late": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -6.061,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "2f67d8c61bae41a5c0b8224b621493ed417bfc13",
+    "revision": 1005416053,
+    "seconds": 0.726,
+    "sha256": "e3fe2326652550455fdee65ec08d008d03cbdc5ee34c3b66aa99cad845db74a6",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-late.ogg"
+  },
+  "later": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 1.902,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "ba14f532703c4d77b6be787cb95d8009d27e8d34",
+    "revision": 1157937126,
+    "seconds": 0.8073,
+    "sha256": "70fa1150c3fa23aa73ebbfba050876225c99d1cc216a8d00da3041f84fbbca3c",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-later.ogg"
   },
   "latitude": {
     "author": "DroEsperanto",
@@ -1267,6 +1663,30 @@
     "sha256": "3ff9265d03507fd4db8b383436e9ca07754277b5c9fe03177500a60b197a0cb3",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-laugh.ogg"
   },
+  "learn": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -5.656,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "3a3390dd626ec916c850d9548ff8a53e6d1d1e36",
+    "revision": 1229142087,
+    "seconds": 0.9814,
+    "sha256": "e70198eb0f40634ef93f8573ceb767f38b3fca5c59dd063054c64e7fd56af268",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-learn.ogg"
+  },
+  "left": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 3.835,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "01c2769893928082290ae80e9997a7025af317d3",
+    "revision": 1127710309,
+    "seconds": 0.9002,
+    "sha256": "3beef3b0b03afe137025e2e86c3cac1466148bc3d246263d8649523974045a9f",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-left.ogg"
+  },
   "libel": {
     "author": "DroEsperanto",
     "codec": "aac",
@@ -1280,6 +1700,18 @@
     "seconds": 1.4,
     "sha256": "59e380a4e665cb42cce202da5363b4c33e0ff53ffa4c7cc8475016e7107a3be8",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-libel.ogg"
+  },
+  "line": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 3.171,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "b56e4c800d9abbe4e4334b77567362a94d4277f8",
+    "revision": 1225715229,
+    "seconds": 1.1091,
+    "sha256": "5158876a3dc243bf3ce62ff3f94d29d4b72a1c0930613469705111ce5d2cd070",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-line.ogg"
   },
   "loom": {
     "author": "Dvortygirl",
@@ -1331,6 +1763,30 @@
     "sha256": "1820e89fd30589dd0a8ebd1e13a2a7f955a258c4851619456856daf15365324b",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-magazine.ogg"
   },
+  "make": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -1.693,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "bc0df42ba9e44d38a475133dac1e8444a5dcb79c",
+    "revision": 1229143447,
+    "seconds": 0.8305,
+    "sha256": "d69a11f2cafd0bd0d8d9c2da0d409013320f5d9bc139402666030fff9b2e4575",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-make.ogg"
+  },
+  "man": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 1.41,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "c5b5e63436a6ec988b33b9242ac7d6c49731ab97",
+    "revision": 927310011,
+    "seconds": 0.8653,
+    "sha256": "fc78eaa3065ae70ef3eba7e34dada3e70c9f7345a5bc386d4189c0398193ce50",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-man.ogg"
+  },
   "marmalade": {
     "author": "Dvortygirl",
     "codec": "aac",
@@ -1367,6 +1823,30 @@
     "sha256": "3bf67265974e7fc97d814a057ffc3ae5b08bc1f522dd7bbdbca9d7e78ed1fdff",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-mesh.ogg"
   },
+  "money": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -2.858,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "460dd08e17b62fecc69eded5c0c4e60e9e074f3b",
+    "revision": 1178540198,
+    "seconds": 0.726,
+    "sha256": "7b7b730589570f7b6b3a784686f5cde553956921313cffbb0929d268a96ac80a",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-money.ogg"
+  },
+  "more": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 0.667,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "ce50e304b24736694a3861fd24dd503a3c85115a",
+    "revision": 1229145643,
+    "seconds": 0.8421,
+    "sha256": "ef406c614fad8720b22ced1421a2692e90ae65962f0bc38cc56d2b118e3ab571",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-more.ogg"
+  },
   "mummy": {
     "author": "DroEsperanto",
     "codec": "aac",
@@ -1380,6 +1860,18 @@
     "seconds": 1.25,
     "sha256": "f0c2cff232a70d19933bde2b6e2d03e28251284bb0977dc6e818b91137fe323b",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-mummy.ogg"
+  },
+  "name": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 1.003,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "e9595d44d9d2b899bc02f895b38d0dd1a18caeed",
+    "revision": 1229146132,
+    "seconds": 0.9698,
+    "sha256": "cdda81b5003dfafde6b291d0c1eb15595c9f33f8d2d8f5f8c5c885b296d288e4",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-name.ogg"
   },
   "naysayer": {
     "author": "Dvortygirl",
@@ -1417,6 +1909,18 @@
     "sha256": "0afdc069359aedb4b860030a4e031625042a7fedc605e92521d4e7e9d95c9030",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-noodle.ogg"
   },
+  "now": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -3.564,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "4e904f00aa2325a08d6183647809755f513c1a0d",
+    "revision": 992799638,
+    "seconds": 0.7144,
+    "sha256": "49efd800bc8a248a1e96332ad8a440ad9b8d692ff0961eeb12512b5e3fd82e58",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-now.ogg"
+  },
   "obsequious": {
     "author": "Dvortygirl",
     "codec": "aac",
@@ -1441,6 +1945,18 @@
     "sha256": "7dabe9008d0b61150016116aca6341d323b658e067cb2363da994ce0c2a4d4c9",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-office.ogg"
   },
+  "okay": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 0.135,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "7d0c4a95007c90fc4a0d9723158273546874bad2",
+    "revision": 1229149065,
+    "seconds": 1.0279,
+    "sha256": "abcfb8543d4ac72da23c40f663e1f58570770c3011525d95f324c71a2a23cfd8",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-okay.ogg"
+  },
   "palpable": {
     "author": "Dvortygirl",
     "codec": "aac",
@@ -1464,6 +1980,18 @@
     "seconds": 0.7724,
     "sha256": "6eb09e9ab7003560474ef2acba1d5ed07820669b20f756842a1cb246e716ac8d",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-pander.ogg"
+  },
+  "part": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 1.238,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "c85731ceb3aa006933a96d169b9d86489f43f5f8",
+    "revision": 1229150988,
+    "seconds": 0.8537,
+    "sha256": "7263814e5b8fe5a82badc07eaf375a80658f9f0fe2183f1337535bf9d9ae9d5f",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-part.ogg"
   },
   "pastiche": {
     "author": "DroEsperanto",
@@ -1504,6 +2032,30 @@
     "seconds": 1.2252,
     "sha256": "8870587d44b8a222a24123c2e0aebe01198346c4529fae365f8dbf18839a9a8d",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-perceptible.ogg"
+  },
+  "perhaps": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 1.799,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "f9514f6e9c3da892f97d49ec014c68d0311209d8",
+    "revision": 1037858982,
+    "seconds": 1.1672,
+    "sha256": "9c0c770e74fa0f0efc6e101d01b0142a6ee54db8b66185d18ea678f55ef6f68f",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-perhaps.ogg"
+  },
+  "person": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -0.205,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "27fcee7f06d99c07293b297c6a0638ae9505b58a",
+    "revision": 1229151778,
+    "seconds": 0.8885,
+    "sha256": "3183f743c46b13872d43039fdd30d36619579d153eeb8e50bae475d18fcd2a18",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-person.ogg"
   },
   "perturb": {
     "author": "Dvortygirl",
@@ -1556,6 +2108,18 @@
     "seconds": 1.0589,
     "sha256": "e725c11320edf1c7c18e0e9341f325781edb925e5dfeb59064c6983b5c8d76d0",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-polity.ogg"
+  },
+  "prepared": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 5.89,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "ad7f05279d33cd8e5c667bce0304c48632303a5f",
+    "revision": 1071819287,
+    "seconds": 1.0975,
+    "sha256": "723b0ad1eb0dc8fec9e0abf8378ee89508596e0f5adb6b896a46e3f458fc4da3",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-prepared.ogg"
   },
   "propane": {
     "author": "Spacecat2",
@@ -1617,6 +2181,18 @@
     "sha256": "b8efa74cf06da7660aa39e1d6915b24b669175318e0d7d0a9f7cdbb618f8c3cd",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-rib.ogg"
   },
+  "same": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 2.477,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "1e270c866a5b2a304cc1a16ac10903f8c402807f",
+    "revision": 1062930595,
+    "seconds": 0.9814,
+    "sha256": "68cdc06e64aad4aca8fb9a8721704ea227b8dd7b193750da63e6a91750e32367",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-same.ogg"
+  },
   "sank": {
     "author": "Dvortygirl",
     "codec": "aac",
@@ -1642,6 +2218,18 @@
     "seconds": 1.85,
     "sha256": "7147b70b3d10b8f1446431d5ec6338b912669458529887f58623325f6508338c",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-sapphire.ogg"
+  },
+  "say": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 3.27,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "2878cedd7ff6a9d9fc2138a51d2935f2612aa64a",
+    "revision": 1229160717,
+    "seconds": 0.9466,
+    "sha256": "a525fb1278791f4ac8bf31ae47a975a38a99e3d51ccee9cf68793f2cef90a2cf",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-say.ogg"
   },
   "scales": {
     "author": "Dvortygirl",
@@ -1681,6 +2269,18 @@
     "sha256": "bbb790178bf9e0cea9c26dc0140e11cf9156861ab98aa1e4f65626580f8585e4",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-seduce.ogg"
   },
+  "see": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 6.923,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "c6b40e8512f8744e3d178861a44b2ba7a49a2d67",
+    "revision": 1066184418,
+    "seconds": 1.0859,
+    "sha256": "25b7c6b585027a8daabd511af86d98ca2c9ebd5702558e53cc7c7601710098e0",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-see.ogg"
+  },
   "sensed": {
     "author": "Dvortygirl",
     "codec": "aac",
@@ -1705,6 +2305,18 @@
     "sha256": "f9f7b731826f176f0f26d037f2c8a863ccd55b4474052853a3823eea74ffcd85",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-shoehorn.ogg"
   },
+  "show": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -0.595,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "4370a94bf9c034a43e3bf581ff8fdd6dc1b2968a",
+    "revision": 936403873,
+    "seconds": 0.8537,
+    "sha256": "a71cd5857a4f6ce9b63e5ddc1b393678824d0d4fdd6056589d9bf8b7d0f02ad6",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-show.ogg"
+  },
   "smooch": {
     "author": "Dvortygirl",
     "codec": "aac",
@@ -1728,6 +2340,18 @@
     "seconds": 1.0975,
     "sha256": "06bda54a2da78f71601e49bffc33c5cab21a721707823090c6e07342aa28a2d9",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-sneaker.ogg"
+  },
+  "some": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 3.487,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "a32fcf144508ca47c63a28ba26d20aed7686bf7a",
+    "revision": 1229163592,
+    "seconds": 1.9102,
+    "sha256": "9f49b787be5550db37c46ba9418dbfd8a0522036d59bc12c62832ce08c97b89e",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-some.ogg"
   },
   "sound": {
     "author": "Dvortygirl",
@@ -1814,6 +2438,18 @@
     "seconds": 1.2485,
     "sha256": "e8b836c53307ba4c7f8a69a09ea004d9b6ed2fb6f3dab1ebc2220af1508de5d4",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-sponge.ogg"
+  },
+  "start": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 0.565,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "e701c2dd56b7f98c8c6a6db50047b917de1f5fe5",
+    "revision": 1229164674,
+    "seconds": 1.0395,
+    "sha256": "bb64958eec3a45b8252cc68f80b8e9ad38e5d05af8647fb09d4427cf62ecd3f5",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-start.ogg"
   },
   "storyline": {
     "author": "DroEsperanto",
@@ -1939,6 +2575,18 @@
     "sha256": "811ccd04457b89472ddf9429f856f1c51df35c11bc45200b0a7aa5e2712bc673",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-systemic.ogg"
   },
+  "take": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 4.164,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "3ebb3c31fc1768095f1e75c60182c55351fde51d",
+    "revision": 1083303697,
+    "seconds": 0.8305,
+    "sha256": "8fb512e42b9e16d21e28c52702ec0fafb19ade1c939953c16069389c2a1af35b",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-take.ogg"
+  },
   "tassel": {
     "author": "Dvortygirl",
     "codec": "aac",
@@ -1962,6 +2610,54 @@
     "seconds": 1.2454,
     "sha256": "8afb3b9dca82f0a28cc760406ca56683bf579b61bbc4424dff70d4328259bcbc",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-taxation.ogg"
+  },
+  "thank": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -2.13,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "71a15af324d66a60d4a2f4946e81114adfcccbad",
+    "revision": 1229167366,
+    "seconds": 0.935,
+    "sha256": "a32f688983077bf0b2e1533dd805fc128e20a3fd97bedc1fc0ed62f45fa25dbb",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-thank.ogg"
+  },
+  "they": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 0.565,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "d1fe9c73e1482a29ea0e67b7dea2a57dc42135db",
+    "revision": 990724103,
+    "seconds": 0.9698,
+    "sha256": "c2b8d79ebc72063ca6dd8f049596b08b81301d4e64e4c654e43dbfb1f82ca504",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-they.ogg"
+  },
+  "things": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -2.054,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "0d48c3b2133ac351deb290f8f5bb6686cf9fec52",
+    "revision": 1037529989,
+    "seconds": 0.993,
+    "sha256": "450281e97e1d13c3a36487d836af7981e00623a1e70a0494e8b6d60e29448e3e",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-things.ogg"
+  },
+  "think": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 4.261,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "ccdae5f0aab61cd0889d17b00fdec06f7614a378",
+    "revision": 1229167685,
+    "seconds": 0.9118,
+    "sha256": "57286dcca02752b3f157e150789b101e166c5959ccf0b90d01ba50cb3339a15d",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-think.ogg"
   },
   "thread": {
     "author": "Dvortygirl",
@@ -1987,6 +2683,18 @@
     "sha256": "4c0a5a805fe9ecff454492e404e0bf5c66084466404c7c1a6821e844aebff4a5",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-thumb.ogg"
   },
+  "time": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 0.807,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "39adcd75c9ebedb820e371e170b64e2a8cc006df",
+    "revision": 1229168035,
+    "seconds": 1.0395,
+    "sha256": "cdd33cd2880460ebdab7b4607ec6b2f38c68429f036568bf9a8b9a0845f96fcf",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-time.ogg"
+  },
   "trading": {
     "author": "Blurpeace",
     "codec": "aac",
@@ -1998,6 +2706,18 @@
     "seconds": 1.202,
     "sha256": "f11004fc8c97331d12812bce74da0dbeb4ec81ae4ff609d03c600cacbf0d61e5",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-trading.ogg"
+  },
+  "try": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -1.388,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "3407f8a6275ec86d493eba657f68c90c5e9cd161",
+    "revision": 1229169142,
+    "seconds": 0.8769,
+    "sha256": "35fcbce5f1e80e58bdbf49a637d7b776a6fd2c3b0c045eb64ebfbe6f5986b592",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-try.ogg"
   },
   "tulip": {
     "author": "Mx. Granger",
@@ -2036,6 +2756,18 @@
     "seconds": 1.2,
     "sha256": "0e2d6343d4b2dfe1655340761a986588c868090aa7b8c228bb4142b736715ac9",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-twin.ogg"
+  },
+  "two": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -0.34,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "1470b175792826c5d309cd8da0fd2c33f30b8290",
+    "revision": 1146958533,
+    "seconds": 0.8537,
+    "sha256": "50ffc371f1b7b86f6f9c1290cd33947fb0f436aa345b776292daa6711f077fd1",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-two.ogg"
   },
   "unabashed": {
     "author": "Dvortygirl",
@@ -2097,6 +2829,30 @@
     "sha256": "c90bdaf7b447dc27cc420eca843c92499f30c5233600f17837464d1e8ad128ad",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-video.ogg"
   },
+  "visit": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -0.158,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "48dc5dfae3ebff4622d5cee0be6215f5e513d887",
+    "revision": 1229171491,
+    "seconds": 1.0511,
+    "sha256": "5c69d7457afa3953e2dd399222b7d1ae00a19639886f8c5755d7c8ac9961ce35",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-visit.ogg"
+  },
+  "voice": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 0.152,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "72b7fed01cec10765af1f50ee223107aa057ecb2",
+    "revision": 1111265122,
+    "seconds": 1.0859,
+    "sha256": "c6256c2f70cb0b2b33e269e56302293732a4cee4b8bc0950e8ceade5b6798a38",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-voice.ogg"
+  },
   "volleyball": {
     "author": "Spacecat2",
     "codec": "aac",
@@ -2121,6 +2877,42 @@
     "sha256": "4e68ec4a86e80568ac1896b9b42d4de0822fa7aceb9e024c730339f6f0ddb7e1",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-vulva.ogg"
   },
+  "wait": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -0.177,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "3e40b4698544d9f1bd89294cd8e2750ae8378def",
+    "revision": 1113034265,
+    "seconds": 0.7028,
+    "sha256": "1f11a8cc6bc332de70eca4bba2336c5a2397176c44cbb9113562b26fc80d7b3a",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-wait.ogg"
+  },
+  "welcome": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -1.646,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "3d709322726244af16505ca887849469dacded25",
+    "revision": 1229172389,
+    "seconds": 0.9582,
+    "sha256": "81e1ca234290d7f73dd0eb4bd21f4a4f8c5cd8679e285e63d14fb8a19e699b03",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-welcome.ogg"
+  },
+  "were": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -4.98,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "eb7218c8d5546a8294f394bc8727248b2c0af152",
+    "revision": 1065151323,
+    "seconds": 0.8885,
+    "sha256": "3e4967e378b13f49e252ece44d7e1c2d563055f41f74cee0ddff0223a4a1f114",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-were.ogg"
+  },
   "wizard": {
     "author": "DroEsperanto",
     "codec": "aac",
@@ -2134,6 +2926,18 @@
     "seconds": 1.5,
     "sha256": "9980e7740fdabdea5f6ba447c8c04c89f0f1690e8da36ee8b14a5e4f6dcb7a30",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-wizard.ogg"
+  },
+  "woman": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -2.27,
+    "license": "CC BY-SA 3.0",
+    "originalSHA1": "d7efc3f43025c0b281e4fd3aff922ad1becf5868",
+    "revision": 1229173374,
+    "seconds": 0.8885,
+    "sha256": "d94d5e9f5a465659a9051fbafeb4174540932f5a95211168ba5e1c510c099fcb",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-woman.ogg"
   },
   "work": {
     "author": "Dvortygirl",

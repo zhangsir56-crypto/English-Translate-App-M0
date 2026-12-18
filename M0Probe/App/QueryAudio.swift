@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import CryptoKit
 
 @MainActor
 @Observable
@@ -16,7 +17,7 @@ final class QueryAudio {
     private var work: Task<Void, Never>?
     private var cached: (text: String, data: Data)?
 
-    struct Credit: Decodable {
+    struct Credit: Decodable, Sendable {
         let author: String
         let source: URL
         let license: String
@@ -47,7 +48,7 @@ final class QueryAudio {
                           source: URL(string: "https://commons.wikimedia.org/wiki/File:En-us-complimentary.ogg")!,
                           license: "Public domain", embedded: ["Creative Commons BY"], codec: "wav")
         }
-        return catalog[word]
+        return catalog[word] ?? RecordingLibrary.shared.pack?.credits[word]
     }
 
     static func recording(_ text: String) -> URL? {
@@ -57,6 +58,12 @@ final class QueryAudio {
         }
         guard catalog[word] != nil else { return nil }
         return Bundle.main.url(forResource: word, withExtension: "m4a", subdirectory: "USRecordings")
+    }
+
+    static var bundledCount: Int { catalog.count + 1 }
+
+    static func hasRecording(_ text: String) -> Bool {
+        recording(text) != nil || RecordingLibrary.shared.pack?.credits[key(text)] != nil
     }
 
     static func accepts(_ text: String) -> Bool {
@@ -97,11 +104,14 @@ final class QueryAudio {
                 try Task.checkCancellation()
                 switch source {
                 case .human:
-                    guard let url = Self.recording(text) else {
+                    if let url = Self.recording(text) {
+                        player = try AVAudioPlayer(contentsOf: url)
+                    } else if let data = RecordingLibrary.shared.pack?.audio(Self.key(text)) {
+                        player = try AVAudioPlayer(data: data)
+                    } else {
                         message = "未收录该选文的真人美音。"
                         return
                     }
-                    player = try AVAudioPlayer(contentsOf: url)
                 case .azure:
                     let data: Data
                     if let cached, cached.text == text {
@@ -163,7 +173,12 @@ struct RecordingAttribution: View {
             Link("\(credit.author) · Commons 原件及署名", destination: credit.source)
             let isWAV = credit.codec == "wav"
             let conversion = isWAV ? "OGG 转 WAV" : "OGG 转 \(credit.codec.uppercased())，调整音量并增加首尾静音"
-            let label = credit.license == "CC0" ? "CC0 1.0" : "文件页声明公有领域"
+            let label = credit.license == "Public domain" ? "文件页声明公有领域" :
+                (credit.license == "CC0" ? "CC0 1.0" : credit.license)
+            if credit.license.hasPrefix("CC BY-SA "),
+               let licenseURL = URL(string: "https://creativecommons.org/licenses/by-sa/\(credit.license.suffix(3))/") {
+                Link("转码录音沿用 \(credit.license) 许可", destination: licenseURL)
+            }
             let note = credit.embedded.contains("Creative Commons BY") ? " · 原件内标 CC BY（版本未注明）" : ""
             Text("\(label)\(note) · \(conversion)")
                 .font(.caption).foregroundStyle(.secondary)
@@ -171,51 +186,158 @@ struct RecordingAttribution: View {
     }
 }
 
-struct QueryAudioSection: View {
-    let text: String
-    let audio: QueryAudio
+// USA1: Ed25519 signature, magic, big-endian JSON size, JSON, concatenated M4A.
+// All bytes after the signature are signed. No archive paths are extracted.
+struct USRecordingPack: Sendable {
+    struct Entry: Decodable, Sendable {
+        let word: String
+        let size: Int
+        let sha256: String
+        let credit: QueryAudio.Credit
 
-    var body: some View {
-        let human = QueryAudio.recording(text) != nil
-        let online = QueryAudio.accepts(text)
-        Section {
-            control(.human, "真人美音 · Wiktionary / Commons")
-                .disabled(!human)
-            if human {
-                RecordingAttribution(text: text)
-            } else {
-                Text("未收录该选文的真人美音").foregroundStyle(.secondary)
-            }
-            control(.azure, audio.loading ? "取消合成 · Azure" : "美式合成朗读 · Azure")
-                .disabled(!online)
-            if !online {
-                Text("合成支持 100 字符以内的英文及常用标点。").foregroundStyle(.secondary)
-            }
-            if human || online {
-                Picker("发音倍速", selection: Binding(get: { audio.rate }, set: { audio.rate = $0 })) {
-                    ForEach(PlaybackRateMenu.supportedRates, id: \.self) { rate in
-                        Text(String(format: "%.3g×", Double(rate))).tag(rate)
-                    }
-                }
-                .pickerStyle(.segmented)
-            }
-            if text.contains(where: \.isWhitespace) || !online {
-                control(.system, "系统朗读 · en-US · 默认语速")
-            }
-            if let message = audio.message { Text(message).foregroundStyle(.secondary) }
-        } header: {
-            Text("美式发音")
-        } footer: {
-            Text("倍速仅用于真人和 Azure。点按 Azure 才发送选文，发出后取消也可能消耗语音额度。成功后可在本次查询内重播。")
+        enum CodingKeys: String, CodingKey { case word, size, sha256 }
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            word = try container.decode(String.self, forKey: .word)
+            size = try container.decode(Int.self, forKey: .size)
+            sha256 = try container.decode(String.self, forKey: .sha256)
+            credit = try QueryAudio.Credit(from: decoder)
+        }
+    }
+    struct Header: Decodable {
+        let version: Int
+        let entries: [Entry]
+    }
+
+    enum Failure: Error { case invalid, outdated }
+    let version: Int
+    let credits: [String: QueryAudio.Credit]
+    private let ranges: [String: Range<Int>]
+    private let bytes: Data
+
+    static let maximum = 64 * 1024 * 1024
+    static var installedURL: URL {
+        URL.applicationSupportDirectory.appendingPathComponent("AmericanEnglish.uspack")
+    }
+
+    static func load(_ url: URL) throws -> Self {
+        let properties = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard properties.isRegularFile == true, let size = properties.fileSize, size <= maximum,
+              let keyURL = Bundle.main.url(forResource: "extension", withExtension: "pub",
+                                           subdirectory: "USRecordings") else { throw Failure.invalid }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var data = Data()
+        data.reserveCapacity(size)
+        while data.count < size {
+            guard let chunk = try handle.read(upToCount: min(1024 * 1024, size - data.count)),
+                  !chunk.isEmpty else { throw Failure.invalid }
+            data.append(chunk)
+        }
+        if let trailing = try handle.read(upToCount: 1), !trailing.isEmpty {
+            throw Failure.invalid
+        }
+        return try Self(data: data, publicKey: Data(contentsOf: keyURL))
+    }
+
+    init(data: Data, publicKey: Data) throws {
+        guard data.count > 72, data.count <= Self.maximum,
+              data[64..<68] == Data("USA1".utf8) else { throw Failure.invalid }
+        let key = try Curve25519.Signing.PublicKey(rawRepresentation: publicKey)
+        guard key.isValidSignature(data.prefix(64), for: data.dropFirst(64)) else { throw Failure.invalid }
+        let size = data[68..<72].reduce(0) { $0 * 256 + Int($1) }
+        var offset = 72 + size
+        guard size <= 8388608, offset < data.count else { throw Failure.invalid }
+        let header = try JSONDecoder().decode(Header.self, from: data[72..<offset])
+        guard header.version > 0, (1...20000).contains(header.entries.count) else { throw Failure.invalid }
+        var credits = [String: QueryAudio.Credit]()
+        var ranges = [String: Range<Int>]()
+        for entry in header.entries {
+            let word = entry.word
+            guard word.range(of: #"^[a-z]{3,12}\z"#, options: .regularExpression) != nil,
+                  word != "potassium", word != "complimentary", credits[word] == nil,
+                  entry.size > 8, entry.size <= min(500000, data.count - offset),
+                  entry.credit.source.absoluteString == "https://commons.wikimedia.org/wiki/File:En-us-\(word).ogg",
+                  !entry.credit.author.isEmpty,
+                  ["CC BY-SA 3.0", "CC BY-SA 4.0"].contains(entry.credit.license),
+                  ["aac", "alac"].contains(entry.credit.codec) else { throw Failure.invalid }
+            let range = offset..<(offset + entry.size)
+            guard data[(offset+4)..<(offset+8)] == Data("ftyp".utf8),
+                  SHA256.hash(data: data[range]).map({ String(format: "%02x", $0) }).joined() == entry.sha256
+            else { throw Failure.invalid }
+            credits[word] = entry.credit
+            ranges[word] = range
+            offset = range.upperBound
+        }
+        guard offset == data.count else { throw Failure.invalid }
+        version = header.version
+        self.credits = credits
+        self.ranges = ranges
+        bytes = data
+    }
+
+    func audio(_ word: String) -> Data? {
+        guard let range = ranges[word] else { return nil }
+        return bytes.subdata(in: range)
+    }
+
+    func install(at url: URL, replacing oldVersion: Int) throws {
+        guard version > oldVersion else { throw Failure.outdated }
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+        try bytes.write(to: url, options: .atomic)
+    }
+}
+
+@MainActor
+@Observable
+final class RecordingLibrary {
+    static let shared = RecordingLibrary()
+    private(set) var pack: USRecordingPack?
+    private(set) var busy = false
+    private(set) var message: String?
+
+    private init() {
+        if FileManager.default.fileExists(atPath: USRecordingPack.installedURL.path) {
+            read(USRecordingPack.installedURL, importing: false)
         }
     }
 
-    private func control(_ source: QueryAudio.Source, _ title: String) -> some View {
-        Button {
-            audio.toggle(source, text: text)
-        } label: {
-            Label(title, systemImage: audio.active == source ? "stop.fill" : "speaker.wave.2")
+    func read(_ url: URL, importing: Bool) {
+        guard !busy else { return }
+        busy = true
+        message = nil
+        let current = pack?.version ?? 0
+        Task {
+            defer { busy = false }
+            do {
+                let loaded = try await Task.detached(priority: .userInitiated) {
+                    let access = importing && url.startAccessingSecurityScopedResource()
+                    defer { if access { url.stopAccessingSecurityScopedResource() } }
+                    let candidate = try USRecordingPack.load(url)
+                    if importing {
+                        try candidate.install(at: USRecordingPack.installedURL, replacing: current)
+                    }
+                    return candidate
+                }.value
+                pack = loaded
+                if importing { message = "录音包已安装，断网也可使用。" }
+            } catch USRecordingPack.Failure.outdated {
+                message = "请选择版本更新的录音包。"
+            } catch {
+                message = "无法读取或验证录音包，原有录音仍可使用。"
+            }
         }
-        .accessibilityValue(audio.active == source ? (audio.loading ? "正在合成" : "正在播放，点按停止") : "")
+    }
+
+    func remove() {
+        guard !busy else { return }
+        do {
+            try FileManager.default.removeItem(at: USRecordingPack.installedURL)
+            pack = nil
+            message = "已移除扩展包，内置录音保留。"
+        } catch {
+            message = "无法移除录音包。"
+        }
     }
 }
