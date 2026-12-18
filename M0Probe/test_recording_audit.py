@@ -61,6 +61,27 @@ class RecordingAudit(unittest.TestCase):
         self.assertFalse(voice_evidence('TTS '+tag, 'robot'))
         self.assertFalse(voice_evidence(tag, 'other'))
 
+    def test_only_distinct_speakers_can_share_a_word(self):
+        from screen_speakers import valid_pair
+        a = dict(author='A', speaker='A', source='One', originalSHA1='123', sha256='a')
+        b = dict(author='B', speaker='B', source='one', originalSHA1='456', sha256='b')
+        self.assertTrue(valid_pair('happy', a, b))
+        self.assertFalse(valid_pair('wind', a, b))
+        for change in (dict(speaker='a', author='a'), dict(sha256='a'), dict(source='One'),
+                       dict(originalSHA1='123'), dict(reading='noun'), dict(articleMatch=True)):
+            self.assertFalse(valid_pair('happy', a, dict(b, **change)))
+
+    def test_regional_speaker_requires_explicit_evidence(self):
+        from screen_speakers import rank
+        name = 'En-us-ne-dog.ogg'
+        meta = dict(self.info, author='Tharthan', url=self.info['url'].replace('En-us-book.ogg',name))
+        row = dict(term='dog', file=name, tagged=False, metadata=meta)
+        self.assertIsNone(rank(row))
+        meta['description'] = 'Pronounced in New England.'
+        self.assertEqual(rank(row), 3)
+        row['term'] = 'dogs'
+        self.assertIsNone(rank(row))
+
     def test_title(self):
         self.assertEqual(filename("en-us-a_book.ogg"), "En-us-a book.ogg")
         self.assertNotEqual(filename("En-US-book.ogg"), filename("En-us-book.ogg"))

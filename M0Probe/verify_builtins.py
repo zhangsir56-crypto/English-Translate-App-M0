@@ -28,12 +28,17 @@ def main():
     groups['readings']=collections.Counter(readings.values())
     require(len(readings)==833+2*len(PAIRS) and groups['readings']['bundled']==
             sum('reading' in info for info in catalog.values()),'reading audit')
+    speakers=read(OUT/'speakers-audit.json')
+    groups['speakers']=collections.Counter(speakers.values())
+    require(len(speakers)==278 and groups['speakers']['bundled']==
+            sum('speaker' in info for info in catalog.values()),'speaker audit')
     require(total==1475+sum(x['bundled'] for x in groups.values()),'audit mismatch')
     target=OUT/'builtin'
     target.mkdir(exist_ok=True)
     items=[]
     phrase_items=[]
     reading_items=[]
+    speaker_items=[]
     def add(word,info,label):
         dest=target/(word+'.wav')
         if info:
@@ -49,6 +54,8 @@ def main():
             family='by-sa' if 'SA' in lic else 'by'
             lic=f'<a href="https://creativecommons.org/licenses/{family}/{lic[-3:]}/">{lic}</a>'
         tags=html.escape(', '.join(info['embedded']))
+        if 'speaker' in info:
+            label = ('发音人 B' if word.endswith('@2') else '发音人 A') + (' · 新英格兰' if info.get('region') else '')
         if 'reading' in info:
             label = '真人 · '+html.escape(info['readingLabel'])
         items.append(f"""<section data-term="{word}"><div><small>{len(items)+1} · {label}</small> <b>{word.removesuffix('@2')}</b><br>
@@ -57,6 +64,8 @@ def main():
         <select data-word="{word}" aria-label="{word}"><option>待听</option><option>通过</option><option>读音待核</option><option>音质待核</option></select></section>""")
         if 'reading' in info:
             reading_items.append((word.removesuffix('@2') not in PAIRS, word, items[-1]))
+        elif 'speaker' in info:
+            speaker_items.append(items[-1])
         elif not word.isalpha():
             phrase_items.append(items[-1])
     for word,info in sorted(catalog.items(),key=lambda p:('originalFormat' not in p[1],p[0])):
@@ -68,9 +77,9 @@ def main():
       for(const s of document.querySelectorAll('section'))s.style.display=s.dataset.term.includes(e.target.value.trim().toLowerCase())?'':'none'
     };</script>""")
     reading_items = [row for _,_,row in sorted(reading_items)]
-    for name,label,rows in [('index','全内置',items),('phrases','短语与多词',phrase_items),('readings','多读音',reading_items)]:
+    for name,label,rows in [('index','全内置',items),('phrases','短语与多词',phrase_items),('readings','多读音',reading_items),('speakers','发音人对比',speaker_items)]:
         sheet=page.replace('100 词',f'{label} · {len(rows)} 条').replace(' / 100',f' / {len(rows)}')
-        sheet=sheet.replace('M38-listening.json','builtin-results.json' if name=='index' else 'phrase-results.json' if name=='phrases' else 'reading-results.json')
+        sheet=sheet.replace('M38-listening.json',('builtin' if name=='index' else name[:-1])+'-results.json')
         sheet=sheet.replace('<!--items-->','\n'.join(rows))
         require(sheet.count('<audio ')==len(rows),name)
         (target/(name+'.html')).write_text(sheet,encoding='utf8')

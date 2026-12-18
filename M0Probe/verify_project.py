@@ -4,6 +4,7 @@ import json
 import hashlib
 from urllib.parse import unquote
 import plistlib
+from screen_speakers import valid_pair
 from screen_readings import reading_label, PAIRS, SINGLES, HOLD
 import sqlite3
 import wave
@@ -47,7 +48,7 @@ audio_dir = root / 'App/USRecordings'
 catalog = json.loads((audio_dir / 'index.json').read_text(encoding='utf8'))
 manifest = json.loads((audio_dir / 'manifest.json').read_bytes())
 assert (audio_dir / 'extension.pub').stat().st_size == 32
-assert manifest['version'] >= 9 and 3572 <= manifest['count'] <= 4999
+assert manifest['version'] >= 10 and 3630 <= manifest['count'] <= 4999
 assert hashlib.sha256((audio_dir/'index.json').read_bytes().replace(b'\r\n',b'\n')).hexdigest() == manifest['sha256']
 assert len(catalog) == len({item['originalSHA1'] for item in catalog.values()}) == manifest['count']
 assert set(catalog).isdisjoint({'potassium', 'complimentary', 'lead', 'read'})
@@ -57,13 +58,17 @@ assert {"don't", "figure out", "good night", "part-time", "a world of"} <= catal
 assert catalog['ice cream']['articleMatch'] and catalog['phone number']['articleMatch']
 assert not catalog['figure out'].get('articleMatch')
 reading_heads = set()
+speaker_heads = set()
 for head in PAIRS:
     assert catalog[head]['sha256'] != catalog[head+'@2']['sha256']
     assert (catalog[head]['reading'], catalog[head+'@2']['reading']) == PAIRS[head]
 for word, item in catalog.items():
     head = word.removesuffix('@2')
     kind = item.get('reading')
-    if kind:
+    if 'speaker' in item:
+        assert valid_pair(head, catalog[head], catalog[head+'@2'])
+        speaker_heads.add(head)
+    elif kind:
         reading_heads.add(head)
         assert head.isascii() and head.isalpha() and head.islower() and 2 <= len(head) <= 20
         assert not item.get('articleMatch')
@@ -82,7 +87,11 @@ for word, item in catalog.items():
     title = unquote(item['source']).replace('_',' ')
     assert title.startswith('https://commons.wikimedia.org/wiki/File:')
     stem = title.split('File:',1)[1].rsplit('.',1)[0].lower()
-    if kind and kind != 'sample':
+    if 'speaker' in item:
+        assert stem in ('en-us-'+head,'en-us-'+head+'-2','en-us-ne-'+head) or (
+            stem.startswith('ll-q1860 (eng)-'+item['speaker'].lower()) and stem.endswith('-'+head))
+        assert item.get('region') == ('新英格兰' if stem=='en-us-ne-'+head else None)
+    elif kind and kind != 'sample':
         assert stem == 'en-us-'+head+'-'+kind
     else:
         assert stem=='en-us-'+word or (stem.startswith('ll-q1860 (eng)-') and stem.endswith('-'+word))
@@ -106,6 +115,7 @@ try:
     assert source == '81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22'
     words = variants = multiple = 0
     multi_heads = set()
+    single_heads = set()
     for key, values, raw in ipa_db.execute('SELECT word, ipa, phones FROM pronunciation'):
         ipa = json.loads(values)
         assert key and ipa and len(ipa) == len(set(ipa)) and all(value.strip() for value in ipa)
@@ -114,7 +124,10 @@ try:
         multiple += len(ipa) > 1
         if len(ipa) > 1:
             multi_heads.add(key)
+        else:
+            single_heads.add(key)
     assert reading_heads <= multi_heads
+    assert speaker_heads <= single_heads and len(speaker_heads) >= 29
     assert (words, variants, multiple) == (126052, 135166, 8445)
     print(f'CMUDICT words={words} variants={variants} multiple={multiple} sha256={hashlib.sha256(ipa_path.read_bytes()).hexdigest()}')
 finally:

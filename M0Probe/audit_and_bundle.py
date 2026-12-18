@@ -46,7 +46,7 @@ def voice_evidence(body, term):
     return not re.search(r'\b(synthetic|tts|synthesized|espeak|robot)\b', description)
 
 
-def provenance(r,page,data):
+def provenance(r,page,data,*,allow_recorder=False):
     m=r['metadata']
     title=filename(r['file'])
     info=page['imageinfo'][0]
@@ -61,8 +61,15 @@ def provenance(r,page,data):
     require(voice_evidence(body,r['term']),'voice review')
     if title.startswith('LL-Q1860'):
         speaker=author.removeprefix('Speaker: ').split(' Recorder: ')[0]
-        require(r['tagged'] and 'lingua libre record' in body and
-                title=='LL-Q1860 (eng)-'+speaker+'-'+r['term']+'.wav','speaker')
+        direct=title=='LL-Q1860 (eng)-'+speaker+'-'+r['term']+'.wav'
+        # Lingua Libre may include the recorder's account in parentheses.
+        recorder=author.partition(' Recorder: ')[2]
+        alias=(allow_recorder and recorder and info['user']==recorder
+               and title==f"LL-Q1860 (eng)-{speaker} ({recorder})-{r['term']}.wav"
+               and re.search(r'(?m)^[ \t]*\|\s*speaker\s*=\s*'+re.escape(speaker.lower())+r'\s*$',body)
+               and re.search(r'(?m)^[ \t]*\|\s*transcription\s*=\s*'+re.escape(r['term'].lower())+r'\s*$',body)
+               and '[[user:'+recorder.lower()+'|' in body)
+        require(r['tagged'] and 'lingua libre record' in body and (direct or alias),'speaker')
     else:
         require(author.lower() in body,'credit')
     evidence={'Public domain':'pd-self|pd-user','CC0':'cc-zero|cc0',

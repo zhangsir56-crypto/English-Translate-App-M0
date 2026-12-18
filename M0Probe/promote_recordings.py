@@ -22,13 +22,17 @@ def valid_key(word):
 
 def install(items, version):
     from screen_readings import PAIRS
+    from screen_speakers import WORDS, valid_pair
     current=read(BASE/'index.json')
     hashes={info['originalSHA1'] for info in current.values()}
     additions={}
     for word, info, audio in items:
         if word.endswith('@2'):
             head=word[:-2]
-            require(head in PAIRS and info.get('reading')==PAIRS[head][1],word)
+            if 'speaker' in info:
+                require(head in WORDS,word)
+            else:
+                require(head in PAIRS and info.get('reading')==PAIRS[head][1],word)
         else:
             require(valid_key(word),word)
         require(word not in ('potassium','complimentary'),word)
@@ -40,7 +44,11 @@ def install(items, version):
         hashes.add(info['originalSHA1'])
         additions[word]=(info,audio)
     for key in additions:
-        if key.endswith('@2'):
+        if 'speaker' in additions[key][0]:
+            head=key.removesuffix('@2')
+            require(head in additions and head+'@2' in additions and
+                    valid_pair(head, additions[head][0], additions[head+'@2'][0]),key)
+        elif key.endswith('@2'):
             head=key[:-2]
             primary=current.get(head) or additions.get(head,({},None))[0]
             require(primary.get('reading')==PAIRS[head][0],key)
