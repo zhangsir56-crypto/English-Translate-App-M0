@@ -163,5 +163,33 @@ def explicit_recorder(title, row, page, first, later=None):
     return dict(row, metadata=dict(meta, author=author)), grant
 
 
+
+def repair_titles():
+    # 114 is the historical total. 63 license/credit cases were already reviewed
+    # in M3-8.13. Include the additional technical defects exposed by that review.
+    prior = [t for t, (stage, reason) in snapshot().items()
+             if stage in ('held', 'remaining') and reason != 'unconfirmed author']
+    unexamined = sorted(set(prior) - set(credit_titles()))
+    if len(prior) != 114 or len(unexamined) != 51:
+        raise ValueError('Unexpected technical review snapshot')
+    technical = [t for t, v in load('rights-audit').items()
+                 if v in ('invalid wave', 'low level or possible clipping', 'incomplete ogg', 'duration')]
+    return unexamined, sorted(technical)
+
+
+def repair_inputs():
+    names, extra = repair_titles()
+    rows = source_rows(names)
+    save('repair-titles', sorted(r['term'] for r in rows.values()))
+    # Check both aliases against their actual canonical file names.
+    versions = {r['metadata']['source'].split('File:', 1)[1] for t, r in rows.items()
+                if snapshot()[t][1] in ('peak', 'truncated: shriek', 'file reference', 'format review')}
+    versions.update(t for t in extra if t.endswith('.ogg'))
+    save('versions-titles', sorted('File:' + t for t in versions))
+    save('repair-inspect', [r for r in rows.values() if not original(r).exists()
+                            and r['metadata']['size'] <= 500000])
+    print('technical', len(rows), 'from rights', len(extra), 'versions', len(versions))
+
+
 if __name__ == '__main__':
     credit_inputs()

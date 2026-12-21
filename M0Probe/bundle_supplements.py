@@ -26,6 +26,16 @@ def readings():
         db.close()
 
 
+def fix_pcm_header(data):
+    """Only the four-byte RIFF size may differ. Verify every PCM byte."""
+    import struct
+    require(len(data) > 44 and data[:4] == b'RIFF' and data[8:16] == b'WAVEfmt ' and
+            data[36:40] == b'data' and data[16:36] == struct.pack('<IHHIIHH', 16, 1, 1, 48000, 96000, 2, 16)
+            and int.from_bytes(data[40:44], 'little') == len(data) - 44 and len(data) % 2 == 0
+            and int.from_bytes(data[4:8], 'little') == len(data) - 12, 'unverified wave size')
+    return data[:4] + (len(data) - 8).to_bytes(4, 'little') + data[8:]
+
+
 def inspect_audio(data, phrase):
     """Decode a complete, bounded local file. Reject truncation before transcoding."""
     import av
@@ -62,6 +72,9 @@ def inspect_audio(data, phrase):
             values = frame.to_ndarray()
             scale = 1 if values.dtype.kind == 'f' else 2 ** (values.itemsize * 8 - 1)
             peak = max(peak, float(np.max(np.abs(values.astype(float)))) / scale)
+    if media == 'ogg':
+        require(seconds > 0 and abs(int.from_bytes(head[6:14], 'little') / frame.sample_rate - seconds) <= .05,
+                'inconsistent ogg duration')
     require(.30 <= seconds <= maximum, 'duration')
     require(.01 < peak < 1.0, 'low level or possible clipping')
     return seconds
@@ -105,7 +118,16 @@ def audit_entry(row, title, page, english, details, counts, first=None, later=No
         extra.update(firstRevision=details['first_revision'], grantRevision=grant)
     entry = provenance(row, page, data, allow_recorder=True, recording_history=history)
     entry.update(extra, wiktionaryRevision=details['english_revision'])
+    if details['previous'] == 'invalid wave':
+        require(title.startswith('LL-Q1860 ') and first, 'unverified origin')
+        data = fix_pcm_header(data)
+        src = OUT / ('fixed-' + meta['sha1'] + '.wav')
+        src.write_bytes(data)
+        extra_duration = (len(data) - 44) / 96000
+        entry['repair'] = 'RIFF size'
     seconds = inspect_audio(data, not word.isalpha())
+    if 'repair' in entry:
+        require(abs(seconds - extra_duration) < 0.00001, 'lost PCM frames')
     details['decoded_ms'] = round(1000 * seconds)
     return word, entry, seconds, src
 
@@ -128,6 +150,16 @@ def run(stage, apply):
     require(len(rows) == 288 and set(titles) == set(first) and len(grants) == 25, 'incomplete rights cache')
     require(set(rows) <= set(source) and all(r['term'] in english for r in rows.values()), 'missing pages')
     prior = snapshot()
+    if stage == 'repair':
+        from review_credits import repair_titles, load
+        names, extra = repair_titles()
+        rows = source_rows(names + extra)
+        english.update(pages('repair-source-*'))
+        rights = load('rights-audit')
+        for title in extra:
+            prior[title] = ('rights', rights[title])
+        require(len(pages('versions-source-*')) == 21, 'missing version records')
+        require(all(original(r).is_file() for r in rows.values()), 'incomplete technical cache')
     counts = readings()
     current = read(BASE / 'index.json')
     hashes = {entry['originalSHA1'] for entry in current.values()}
@@ -176,14 +208,14 @@ def run(stage, apply):
         require(prior_keys <= retained, 'changed evidence for existing audio')
         install(additions, read(BASE / 'manifest.json')['version'] + 1)
         save(stage + '-audit', decisions)
-        export_audit('M3_8_13_AUDIT', audit)
+        export_audit({'rights':'M3_8_13_AUDIT', 'repair':'M3_8_14_AUDIT'}[stage], audit)
     else:
         save(stage + '-preview', audit)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('--stage', choices=['rights'], required=True)
+    parser.add_argument('--stage', choices=['rights','repair'], required=True)
     parser.add_argument('--install', action='store_true')
     args = parser.parse_args()
     run(args.stage, args.install)

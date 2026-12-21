@@ -6667,6 +6667,24 @@
     "sha256": "cd4cc25a108b699c521acc25781642cd34219dc3ef4fcb09dd20b317216f4051",
     "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Flame,_not_lame-bluejeans.wav"
   },
+  "blurb": {
+    "author": "Speaker: Naomi Persephone Amethyst Recorder: NaomiAmethyst",
+    "codec": "aac",
+    "embedded": [],
+    "firstRevision": 1077948317,
+    "gainDB": 3.808,
+    "grantRevision": 1077948317,
+    "license": "CC BY-SA 4.0",
+    "originalFormat": "WAV",
+    "originalSHA1": "520712f7e739fb36180fd4cf4d17740b1c097dbd",
+    "repair": "RIFF size",
+    "revision": 1127230488,
+    "seconds": 1.1433,
+    "sha256": "4337b17c4b43c47d1114ce0cfff8de90fda9dd760a6fcebe1e15c4b24b85a55f",
+    "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Naomi_Persephone_Amethyst_(NaomiAmethyst)-blurb.wav",
+    "supplement": "repair",
+    "wiktionaryRevision": 95530034
+  },
   "board": {
     "author": "Dvortygirl",
     "codec": "aac",
@@ -6887,6 +6905,25 @@
     "sha256": "7583aeaa670fd1f6eceb45c6169126a7346bd7b4ddaa85bc167fbe90dce5dd10",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-Bosnia_and_Herzegovina.ogg"
   },
+  "boston marriage": {
+    "articleMatch": true,
+    "author": "Speaker: Naomi Persephone Amethyst Recorder: NaomiAmethyst",
+    "codec": "aac",
+    "embedded": [],
+    "firstRevision": 1245848924,
+    "gainDB": -0.392,
+    "grantRevision": 1245848924,
+    "license": "CC BY-SA 4.0",
+    "originalFormat": "WAV",
+    "originalSHA1": "ab9be68d3efcacd74c8fe3e59af5fe6b6982c79d",
+    "repair": "RIFF size",
+    "revision": 1254103457,
+    "seconds": 1.5254,
+    "sha256": "5fa4d4ed6090c8c92a5ca4efe081637aa6e97f2ebf6f1e2e110e811fd8f3a074",
+    "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Naomi_Persephone_Amethyst_(NaomiAmethyst)-Boston_marriage.wav",
+    "supplement": "repair",
+    "wiktionaryRevision": 93669504
+  },
   "bot": {
     "author": "DroEsperanto",
     "codec": "aac",
@@ -7061,6 +7098,25 @@
     "seconds": 1.6432,
     "sha256": "3b0454bd46d284391bcd564d0f0e0ee277a78d2f9b033864b1001df011468681",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-Brazil.ogg"
+  },
+  "brazilian aardvark": {
+    "articleMatch": true,
+    "author": "Speaker: Naomi Persephone Amethyst Recorder: NaomiAmethyst",
+    "codec": "aac",
+    "embedded": [],
+    "firstRevision": 1077948304,
+    "gainDB": 1.619,
+    "grantRevision": 1077948304,
+    "license": "CC BY-SA 4.0",
+    "originalFormat": "WAV",
+    "originalSHA1": "30d5d5f819568d8c41c774333daec38590210970",
+    "repair": "RIFF size",
+    "revision": 1120577418,
+    "seconds": 1.642,
+    "sha256": "9a885bb181d727bc0da5b05a9d1bc4d4cd173d9782bb0c04cd9a2700d0b93e75",
+    "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Naomi_Persephone_Amethyst_(NaomiAmethyst)-Brazilian_aardvark.wav",
+    "supplement": "repair",
+    "wiktionaryRevision": 96402834
   },
   "bread": {
     "author": "Dvortygirl",
@@ -8873,6 +8929,25 @@
     "sha256": "02a6790965fd6f95d48a3a43d5a3f4ac7a834e6d66f3b06302f95e3a8e8f4d95",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-chaos.ogg"
   },
+  "chaos theory": {
+    "articleMatch": true,
+    "author": "Speaker: Naomi Persephone Amethyst Recorder: NaomiAmethyst",
+    "codec": "aac",
+    "embedded": [],
+    "firstRevision": 1027612651,
+    "gainDB": -3.27,
+    "grantRevision": 1027612651,
+    "license": "CC BY-SA 4.0",
+    "originalFormat": "WAV",
+    "originalSHA1": "12e87b64374148227ac4f5ba6a65ad23115f6dac",
+    "repair": "RIFF size",
+    "revision": 1269022124,
+    "seconds": 1.5273,
+    "sha256": "b4bd4c3e45dc285e42fc04bcab5836c5f5b500bc0be1d9a351ccbaa6d0559c73",
+    "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Naomi_Persephone_Amethyst_(NaomiAmethyst)-chaos_theory.wav",
+    "supplement": "repair",
+    "wiktionaryRevision": 96336092
+  },
   "chaplain": {
     "author": "Neskaya",
     "codec": "aac",
@@ -9314,6 +9389,24 @@
     "seconds": 1.1672,
     "sha256": "b25d97e57044def7a8b852aaed55841a3c48649ee505221f447d5fa5a0fdc0bb",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-choir.ogg"
+  },
+  "chokehold": {
+    "author": "Speaker: Naomi Persephone Amethyst Recorder: NaomiAmethyst",
+    "codec": "aac",
+    "embedded": [],
+    "firstRevision": 1029067811,
+    "gainDB": 0.582,
+    "grantRevision": 1029067811,
+    "license": "CC BY-SA 4.0",
+    "originalFormat": "WAV",
+    "originalSHA1": "d1b7024b84705d8faa645a113a10c1920d09e188",
+    "repair": "RIFF size",
+    "revision": 1127986152,
+    "seconds": 1.2073,
+    "sha256": "c3ae30fb32f4dfa18b6efc5f7e215f93e897b7f77e5652a6295b17abfcd7a5ed",
+    "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Naomi_Persephone_Amethyst_(NaomiAmethyst)-chokehold.wav",
+    "supplement": "repair",
+    "wiktionaryRevision": 95637515
   },
   "cholera": {
     "author": "Dvortygirl \u00b7 Betsy Megas \u00a9 2007",
@@ -15145,6 +15238,24 @@
     "sha256": "b8efa18b8806b0f5249565b3f56e963236c2631a2e8dfb458fe3f91472a929eb",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-employed.ogg"
   },
+  "en femme": {
+    "author": "Speaker: Naomi Persephone Amethyst Recorder: NaomiAmethyst",
+    "codec": "aac",
+    "embedded": [],
+    "firstRevision": 1043387237,
+    "gainDB": 0.699,
+    "grantRevision": 1043387237,
+    "license": "CC BY-SA 4.0",
+    "originalFormat": "WAV",
+    "originalSHA1": "0a8ace3b9ee4b1176a807c42ab313544b043fae3",
+    "repair": "RIFF size",
+    "revision": 1145601980,
+    "seconds": 1.3567,
+    "sha256": "8d0f358cd082f6e51c687b1bfbc5399a9d18e6d9819e69b20c92a7dc24a0899e",
+    "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Naomi_Persephone_Amethyst_(NaomiAmethyst)-en_femme.wav",
+    "supplement": "repair",
+    "wiktionaryRevision": 95637613
+  },
   "enable": {
     "author": "Dvortygirl \u00b7 Betsy Megas \u00a9 2007",
     "codec": "aac",
@@ -19592,6 +19703,25 @@
     "sha256": "ae7730f2b560e83dd80e6c6c3006306e7022761a599202add7c9de8f092225a0",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-good_night.ogg"
   },
+  "good riddance": {
+    "articleMatch": true,
+    "author": "Speaker: Naomi Persephone Amethyst Recorder: NaomiAmethyst",
+    "codec": "aac",
+    "embedded": [],
+    "firstRevision": 1029068012,
+    "gainDB": 2.138,
+    "grantRevision": 1029068012,
+    "license": "CC BY-SA 4.0",
+    "originalFormat": "WAV",
+    "originalSHA1": "6cacd5468d95e3cdbb3a5e0b8ccc1f4cc5bb5b52",
+    "repair": "RIFF size",
+    "revision": 1127996240,
+    "seconds": 1.1513,
+    "sha256": "870b9afaa8e6c464045bdb6ee32935d9cfdb771b22ce3059103826149f9d4c4e",
+    "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Naomi_Persephone_Amethyst_(NaomiAmethyst)-good_riddance.wav",
+    "supplement": "repair",
+    "wiktionaryRevision": 94631398
+  },
   "good-looking": {
     "author": "Speaker: Persent101 Recorder: Persent101",
     "codec": "aac",
@@ -20448,6 +20578,21 @@
     "sha256": "d7fe1bbc27efe00fbf510f197737f73f8556d81a312a9a710e50cbd4cffb5452",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-hail.ogg"
   },
+  "hair": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -7.087,
+    "license": "CC BY-SA 3.0",
+    "originalFormat": "OGG",
+    "originalSHA1": "182810cda3e16233b62f56c3c73df2ebe6946ce3",
+    "revision": 1229136106,
+    "seconds": 0.8305,
+    "sha256": "c882b2ed353685069c0b3f6af07a99a77233f88807850acff7462ff70faacc3f",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-hair.ogg",
+    "supplement": "repair",
+    "wiktionaryRevision": 96381724
+  },
   "haiti": {
     "author": "EncycloPetey",
     "codec": "aac",
@@ -20914,6 +21059,21 @@
     "seconds": 1.4447,
     "sha256": "a1b8312503901d74659a70fe8e6108922b172529d044def573c91ab214efc12e",
     "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Flame,_not_lame-healthcare.wav"
+  },
+  "hear": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -1.573,
+    "license": "CC BY-SA 3.0",
+    "originalFormat": "OGG",
+    "originalSHA1": "141c3d254d1075c2e61dfde541cb92c5ceb1056a",
+    "revision": 1195912419,
+    "seconds": 0.8537,
+    "sha256": "91217fda2318c91f596ec86d34257c6c48641a67a3e7f816c5441e6e7a7fa88c",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-hear.ogg",
+    "supplement": "repair",
+    "wiktionaryRevision": 96443686
   },
   "heard": {
     "author": "Dvortygirl",
@@ -21503,6 +21663,21 @@
     "sha256": "b0e8fed39e86df00c0e384f2afb7b0e94e14dabaf6708244eb383fac34534d8e",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-Hitler.ogg"
   },
+  "hmm": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 2.352,
+    "license": "Public domain",
+    "originalFormat": "OGG",
+    "originalSHA1": "403c784311687b5081487fa19b20db13f815ddab",
+    "revision": 992665574,
+    "seconds": 0.5954,
+    "sha256": "721b8cdde8f1c92b5e883a27624358ce6fcbf171aaa0aaf262eecd3055967303",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-hmm.ogg",
+    "supplement": "repair",
+    "wiktionaryRevision": 92085981
+  },
   "hoarse": {
     "author": "Dvortygirl \u00b7 Betsy Megas",
     "codec": "aac",
@@ -21554,6 +21729,21 @@
     "seconds": 0.86,
     "sha256": "ede4d5e2bc124b35b4adca6c71246137e384fe16222a716e95f35a5ac3f747cd",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-hold_up.ogg"
+  },
+  "hole": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -7.774,
+    "license": "CC BY-SA 3.0",
+    "originalFormat": "OGG",
+    "originalSHA1": "91554caf5d8a4e70cdd10ccfce30221443f2a153",
+    "revision": 1229137295,
+    "seconds": 0.9234,
+    "sha256": "1d22c74eb1d306716b33c10d53fbc54cba6871ee8e6e1fb344f83c86844c4227",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-hole.ogg",
+    "supplement": "repair",
+    "wiktionaryRevision": 95937488
   },
   "hole-in-the-wall": {
     "author": "Speaker: Flame, not lame Recorder: Flame, not lame",
@@ -23978,6 +24168,24 @@
     "sha256": "5216ad6491b4d519776815ab767a3a58aa2f57a2707a1bcc3056a0482f54dce9",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-is.ogg"
   },
+  "is a bear catholic": {
+    "author": "Speaker: Naomi Persephone Amethyst Recorder: NaomiAmethyst",
+    "codec": "aac",
+    "embedded": [],
+    "firstRevision": 1077948337,
+    "gainDB": 6.362,
+    "grantRevision": 1077948337,
+    "license": "CC BY-SA 4.0",
+    "originalFormat": "WAV",
+    "originalSHA1": "582f3d58f0a765188de3892105f5a6737bcba865",
+    "repair": "RIFF size",
+    "revision": 1215538057,
+    "seconds": 1.6313,
+    "sha256": "3aaf0c2d2e4c784a6060f2b11559ede13bb5abc54553de829465b36cc8a098ff",
+    "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Naomi_Persephone_Amethyst_(NaomiAmethyst)-is_a_bear_Catholic.wav",
+    "supplement": "repair",
+    "wiktionaryRevision": 92688703
+  },
   "ism": {
     "author": "Steve Shives",
     "codec": "aac",
@@ -24775,6 +24983,21 @@
     "sha256": "be1fcb5bd0a01d2560bb84fe59b66ed012e525fc61ac31a36f51413f836c1553",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-klutz.ogg"
   },
+  "knee": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -4.204,
+    "license": "CC BY-SA 3.0",
+    "originalFormat": "OGG",
+    "originalSHA1": "626a2dd4fe4f9d33643dd2a7b050f14f833288bb",
+    "revision": 1209508995,
+    "seconds": 0.8421,
+    "sha256": "93b5abbc0210af4b1470371d634f63fd5fc8068f7769f0c4f42ba3223ecaf87e",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-knee.ogg",
+    "supplement": "repair",
+    "wiktionaryRevision": 96434889
+  },
   "kneeling": {
     "author": "Neskaya",
     "codec": "aac",
@@ -25288,6 +25511,24 @@
     "seconds": 1.6,
     "sha256": "32912ad5896cddbb21f3b94a87bcc607daa30c2271d3384458befff01bddaddc",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-lawless.ogg"
+  },
+  "lawrencium": {
+    "author": "Speaker: Naomi Persephone Amethyst Recorder: NaomiAmethyst",
+    "codec": "aac",
+    "embedded": [],
+    "firstRevision": 1031818107,
+    "gainDB": 1.635,
+    "grantRevision": 1031818107,
+    "license": "CC BY-SA 4.0",
+    "originalFormat": "WAV",
+    "originalSHA1": "2521dc3b5cf1415e753b2dedb67bce43710b155f",
+    "repair": "RIFF size",
+    "revision": 1217850376,
+    "seconds": 1.4607,
+    "sha256": "1a7e2f31fcf9358ce713db5dbf4146d30b8b7dd3aa43481c72e79c0514a5339a",
+    "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Naomi_Persephone_Amethyst_(NaomiAmethyst)-lawrencium.wav",
+    "supplement": "repair",
+    "wiktionaryRevision": 96348420
   },
   "layer": {
     "author": "Dvortygirl \u00b7 Betsy Megas \u00a9 2007",
@@ -26102,6 +26343,21 @@
     "sha256": "72530b39e54d1237b972093876ead2f4c0ece9ece43f9c080b6c1c8f08e18353",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-Lithuania.ogg"
   },
+  "little": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 2.736,
+    "license": "CC BY-SA 3.0",
+    "originalFormat": "OGG",
+    "originalSHA1": "61b5413a5daeb5b51c81831bf1275037616ecece",
+    "revision": 1229142836,
+    "seconds": 1.0163,
+    "sha256": "3f2bf96f809255f689af163c17b29c02640157d43c925bc8b0cf7cf440295ec0",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-little.ogg",
+    "supplement": "repair",
+    "wiktionaryRevision": 96336665
+  },
   "live": {
     "author": "Dvortygirl",
     "codec": "aac",
@@ -26336,6 +26592,21 @@
     "seconds": 1.4633,
     "sha256": "5fb9e8f7b7e1e229a5177eafb9e57f747795c24bb55e6b0b4b90825b2b90cfb1",
     "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Flame,_not_lame-lotus_seed.wav"
+  },
+  "loud": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -5.978,
+    "license": "CC BY-SA 3.0",
+    "originalFormat": "OGG",
+    "originalSHA1": "17b0297123bd901fbea51e1f7822d16f66f32926",
+    "revision": 1229143108,
+    "seconds": 0.9466,
+    "sha256": "9e9819119185723ba92a9892d4aba8f6c1c4571dd0f9ef8367ff8f8a5d6ba3f4",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-loud.ogg",
+    "supplement": "repair",
+    "wiktionaryRevision": 96447748
   },
   "loudly": {
     "author": "Dvortygirl",
@@ -27386,6 +27657,24 @@
     "seconds": 1.25,
     "sha256": "24b871de0b6885affb6ea20f0b006980f0dd8ebb127df8ef8b95244e1e152ec1",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-meadow.ogg"
+  },
+  "mean business": {
+    "author": "Speaker: Naomi Persephone Amethyst Recorder: NaomiAmethyst",
+    "codec": "aac",
+    "embedded": [],
+    "firstRevision": 1030913906,
+    "gainDB": -0.662,
+    "grantRevision": 1030913906,
+    "license": "CC BY-SA 4.0",
+    "originalFormat": "WAV",
+    "originalSHA1": "3e311f963e3b8f67c2872d7bfab2051da961f9e7",
+    "repair": "RIFF size",
+    "revision": 1127571361,
+    "seconds": 1.4447,
+    "sha256": "8755dee357f05404fdf49922fcf8f3f6378c73cf0bad2b522d44d38d61e705ec",
+    "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Naomi_Persephone_Amethyst_(NaomiAmethyst)-mean_business.wav",
+    "supplement": "repair",
+    "wiktionaryRevision": 96170537
   },
   "meaningless": {
     "author": "Steve Shives",
@@ -28655,6 +28944,24 @@
     "seconds": 0.8189,
     "sha256": "33e6ad21740cb97d49e8c5c7e9b9d933fd195ac26a288c4c6ce409fe4d11ef41",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-mower.ogg"
+  },
+  "mrs miggins": {
+    "author": "Speaker: Naomi Persephone Amethyst Recorder: NaomiAmethyst",
+    "codec": "aac",
+    "embedded": [],
+    "firstRevision": 1028216913,
+    "gainDB": 3.559,
+    "grantRevision": 1028216913,
+    "license": "CC BY-SA 4.0",
+    "originalFormat": "WAV",
+    "originalSHA1": "22ea30b21e4a4dd9d20470f4793f06fa31a3a8d2",
+    "repair": "RIFF size",
+    "revision": 1127868042,
+    "seconds": 1.45,
+    "sha256": "7d1f7fff8ff67c6f834465c214344573cd3b907ccedb8a1a3e7e2b55ed6c39b0",
+    "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Naomi_Persephone_Amethyst_(NaomiAmethyst)-Mrs_Miggins.wav",
+    "supplement": "repair",
+    "wiktionaryRevision": 90554174
   },
   "ms": {
     "author": "Speaker: Persent101 Recorder: Persent101",
@@ -30409,6 +30716,25 @@
     "sha256": "4484704fea6683e2df8a7ac7f11bf05fb8b7ade77cda634c43aa0bc91d0d0a8e",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-old.ogg"
   },
+  "old hat": {
+    "articleMatch": true,
+    "author": "Speaker: Naomi Persephone Amethyst Recorder: NaomiAmethyst",
+    "codec": "aac",
+    "embedded": [],
+    "firstRevision": 1029067886,
+    "gainDB": -1.195,
+    "grantRevision": 1029067886,
+    "license": "CC BY-SA 4.0",
+    "originalFormat": "WAV",
+    "originalSHA1": "3d4672ec5233afc90ce04f909d55f9ea7be9ef9d",
+    "repair": "RIFF size",
+    "revision": 1127973765,
+    "seconds": 1.25,
+    "sha256": "eb8ad8833679277c8e56c0044d43184f83aad56df0fba7870886721e33caf350",
+    "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Naomi_Persephone_Amethyst_(NaomiAmethyst)-old_hat.wav",
+    "supplement": "repair",
+    "wiktionaryRevision": 92166420
+  },
   "omnipotence": {
     "author": "Dvortygirl",
     "codec": "aac",
@@ -30899,6 +31225,24 @@
     "seconds": 1.45,
     "sha256": "918ad3ad43b38951ced5e9db8de26cbb1a853102c7498d8b91dc9e680ebb156c",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-overtake.ogg"
+  },
+  "overzealous": {
+    "author": "Speaker: Naomi Persephone Amethyst Recorder: NaomiAmethyst",
+    "codec": "aac",
+    "embedded": [],
+    "firstRevision": 1027591826,
+    "gainDB": 0.776,
+    "grantRevision": 1027591826,
+    "license": "CC BY-SA 4.0",
+    "originalFormat": "WAV",
+    "originalSHA1": "1cdda2775929ba87c2489a4844d56c932d480b08",
+    "repair": "RIFF size",
+    "revision": 1127974969,
+    "seconds": 1.506,
+    "sha256": "5a3f1b70270c736e79e29b8216c7ee0328620611d41d09dde38f509624e6cf74",
+    "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Naomi_Persephone_Amethyst_(NaomiAmethyst)-overzealous.wav",
+    "supplement": "repair",
+    "wiktionaryRevision": 95493001
   },
   "owed": {
     "author": "Dvortygirl \u00b7 Betsy Megas \u00a9 2007",
@@ -31416,6 +31760,24 @@
     "seconds": 0.9118,
     "sha256": "2902c6811a45b1ebbaee7975e54d9b1d0e00692e65910eab2d229e76951a9967",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-pariah.ogg"
+  },
+  "parish-pump": {
+    "author": "Speaker: Naomi Persephone Amethyst Recorder: NaomiAmethyst",
+    "codec": "aac",
+    "embedded": [],
+    "firstRevision": 1028212728,
+    "gainDB": -1.513,
+    "grantRevision": 1028212728,
+    "license": "CC BY-SA 4.0",
+    "originalFormat": "WAV",
+    "originalSHA1": "3b967f3398bfe0d870151f2544f1af2aca474498",
+    "repair": "RIFF size",
+    "revision": 1286476743,
+    "seconds": 1.2873,
+    "sha256": "d951c152f57a53740df93115493b42e23b9815d9887562ae59fa7d688b605201",
+    "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Naomi_Persephone_Amethyst_(NaomiAmethyst)-parish-pump.wav",
+    "supplement": "repair",
+    "wiktionaryRevision": 93666570
   },
   "park": {
     "author": "Dvortygirl \u00b7 Betsy Megas",
@@ -33603,6 +33965,24 @@
     "sha256": "778a4df0ba0088628e7127b66f4cb9967157bf5513d09212b646d1df53650596",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-portal.ogg"
   },
+  "portentous": {
+    "author": "Speaker: Naomi Persephone Amethyst Recorder: NaomiAmethyst",
+    "codec": "aac",
+    "embedded": [],
+    "firstRevision": 1025924376,
+    "gainDB": 0.12,
+    "grantRevision": 1025924376,
+    "license": "CC BY-SA 4.0",
+    "originalFormat": "WAV",
+    "originalSHA1": "3af835b54c0d284299e340ab9931fed5cfcd0468",
+    "repair": "RIFF size",
+    "revision": 1205207289,
+    "seconds": 1.434,
+    "sha256": "a4535fdf7ab520ddd0809caf03cf113e9f6ea90cbbb9034629021aaf973b5f2e",
+    "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Naomi_Persephone_Amethyst_(NaomiAmethyst)-portentous.wav",
+    "supplement": "repair",
+    "wiktionaryRevision": 92552187
+  },
   "portion": {
     "author": "Dvortygirl",
     "codec": "aac",
@@ -35315,6 +35695,21 @@
     "sha256": "b9e9e51e600a73c793dad931ce24b78f70989d9a1a5a6c0f971dffbf6ddb6102",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-quill.ogg"
   },
+  "quit": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": -5.79,
+    "license": "CC BY-SA 3.0",
+    "originalFormat": "OGG",
+    "originalSHA1": "8af863d7dc72faaa6df5ab1d777080f867c2aaf7",
+    "revision": 1197178803,
+    "seconds": 0.726,
+    "sha256": "2a1e51d935fe7575376518247375c4a206de5adaebe2f954f67bb911a363c543",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-quit.ogg",
+    "supplement": "repair",
+    "wiktionaryRevision": 95986365
+  },
   "quixotic": {
     "author": "Dvortygirl",
     "codec": "aac",
@@ -35326,6 +35721,24 @@
     "seconds": 1.1324,
     "sha256": "c79aef26fcebb7710ab34804c0b8cfcc3518f1322d8aa686cfbf6057be621993",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-quixotic.ogg"
+  },
+  "quizzical": {
+    "author": "Speaker: Naomi Persephone Amethyst Recorder: NaomiAmethyst",
+    "codec": "aac",
+    "embedded": [],
+    "firstRevision": 1027607036,
+    "gainDB": 0.795,
+    "grantRevision": 1027607036,
+    "license": "CC BY-SA 4.0",
+    "originalFormat": "WAV",
+    "originalSHA1": "e6906c1b61413c6f10c26e6815c0498f2fbfe1c2",
+    "repair": "RIFF size",
+    "revision": 1127981756,
+    "seconds": 1.1673,
+    "sha256": "64e6e6b78220abc1220d72a46cd04865982cf7b5b461db87a3d6daefe4dba515",
+    "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Naomi_Persephone_Amethyst_(NaomiAmethyst)-quizzical.wav",
+    "supplement": "repair",
+    "wiktionaryRevision": 95637455
   },
   "rabbit": {
     "author": "Dvortygirl \u00b7 Betsy Megas",
@@ -39280,6 +39693,21 @@
     "seconds": 1.25,
     "sha256": "22a6ce443081119fe62a29224e5909c8f659b8cd5dfe957180eb077de4bac966",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-shape.ogg"
+  },
+  "she": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 3.883,
+    "license": "CC BY-SA 3.0",
+    "originalFormat": "OGG",
+    "originalSHA1": "d7f8be38058795f0eb96fe2d4512817a63b26ebc",
+    "revision": 1084714011,
+    "seconds": 0.8885,
+    "sha256": "9295ff45a25c94d3bde82d1e58374228dfa32f979564174485da7efa61bfbf93",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-she.ogg",
+    "supplement": "repair",
+    "wiktionaryRevision": 96322379
   },
   "she-wolf": {
     "author": "Dvortygirl \u00b7 Betsy Megas",
@@ -43531,6 +43959,24 @@
     "sha256": "b2eb54e6f6f4f65f5dccca22361bcbee5243f68ecbb5469a1a0526e66a20fdb4",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-superior.ogg"
   },
+  "supernova": {
+    "author": "Speaker: Naomi Persephone Amethyst Recorder: NaomiAmethyst",
+    "codec": "aac",
+    "embedded": [],
+    "firstRevision": 1077948347,
+    "gainDB": 2.93,
+    "grantRevision": 1077948347,
+    "license": "CC BY-SA 4.0",
+    "originalFormat": "WAV",
+    "originalSHA1": "7b76a6b2ba446f65b3f6f7246bf20755a58b864c",
+    "repair": "RIFF size",
+    "revision": 1077954314,
+    "seconds": 1.2793,
+    "sha256": "26a32a7710cbc4824546dd38f3987e5933520974958a0495b0d93ade42b80c47",
+    "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Naomi_Persephone_Amethyst_(NaomiAmethyst)-supernova.wav",
+    "supplement": "repair",
+    "wiktionaryRevision": 96371715
+  },
   "supersede": {
     "author": "Paul2520",
     "codec": "aac",
@@ -45443,6 +45889,21 @@
     "seconds": 1.2,
     "sha256": "a9b7daa030b5ce96070ceb41a9932b67b1bb59d774d72f5f12054e3105be93a6",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-threat.ogg"
+  },
+  "three": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 2.637,
+    "license": "CC BY-SA 3.0",
+    "originalFormat": "OGG",
+    "originalSHA1": "e934a3edca8efff5daaef8db7b3ee056960da830",
+    "revision": 1229167849,
+    "seconds": 0.8885,
+    "sha256": "df8579354132d5257c2759e87d0d9c594b0432280dea6f9bfb35dd69e568ed89",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-three.ogg",
+    "supplement": "repair",
+    "wiktionaryRevision": 96372021
   },
   "thrice": {
     "author": "Baymiwuk",
@@ -49053,6 +49514,21 @@
     "sha256": "81e1ca234290d7f73dd0eb4bd21f4a4f8c5cd8679e285e63d14fb8a19e699b03",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-welcome.ogg"
   },
+  "well": {
+    "author": "Dvortygirl",
+    "codec": "aac",
+    "embedded": [],
+    "gainDB": 0.635,
+    "license": "CC BY-SA 3.0",
+    "originalFormat": "OGG",
+    "originalSHA1": "9dfc2d7a06865b61bc3dc3a9d584035eb3b7fcb3",
+    "revision": 1229172411,
+    "seconds": 0.8885,
+    "sha256": "5533a387eebdd969b59f76a24eb6cf9e0a70795a91ce8a327a1e679f0a293656",
+    "source": "https://commons.wikimedia.org/wiki/File:En-us-well.ogg",
+    "supplement": "repair",
+    "wiktionaryRevision": 96125412
+  },
   "wept": {
     "author": "Dvortygirl \u00b7 Betsy Megas \u00a9 2007",
     "codec": "aac",
@@ -49799,6 +50275,25 @@
     "sha256": "425a716cf33b491e0394711455bfbe36dc45e2d21de61d98a89ae4f4bab95aa8",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-woozy.ogg"
   },
+  "word salad": {
+    "articleMatch": true,
+    "author": "Speaker: Naomi Persephone Amethyst Recorder: NaomiAmethyst",
+    "codec": "aac",
+    "embedded": [],
+    "firstRevision": 1025942480,
+    "gainDB": 0.592,
+    "grantRevision": 1025942480,
+    "license": "CC BY-SA 4.0",
+    "originalFormat": "WAV",
+    "originalSHA1": "335abb39ab7e49bf743f47c147ccb1fb8de5ceaa",
+    "repair": "RIFF size",
+    "revision": 1030423856,
+    "seconds": 1.458,
+    "sha256": "7cfda91293c3e5150410ae7cde27d6b6a624a646dd2a079c394e55d081a03120",
+    "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Naomi_Persephone_Amethyst_(NaomiAmethyst)-word_salad.wav",
+    "supplement": "repair",
+    "wiktionaryRevision": 93617895
+  },
   "work": {
     "author": "Dvortygirl",
     "codec": "aac",
@@ -50255,6 +50750,24 @@
     "seconds": 1.2,
     "sha256": "ef9c8b810570b3126a139ae8aa273af9825ed84cdac3145137a8e781bf71fdb2",
     "source": "https://commons.wikimedia.org/wiki/File:En-us-yummy.ogg"
+  },
+  "yuri": {
+    "author": "Speaker: Naomi Persephone Amethyst Recorder: NaomiAmethyst",
+    "codec": "aac",
+    "embedded": [],
+    "firstRevision": 1020670671,
+    "gainDB": 0.294,
+    "grantRevision": 1020670671,
+    "license": "CC BY-SA 4.0",
+    "originalFormat": "WAV",
+    "originalSHA1": "1a16abd7ecd5000921f7e080325035619d56e33a",
+    "repair": "RIFF size",
+    "revision": 1021719693,
+    "seconds": 1.1807,
+    "sha256": "cf21de7ddc66d7d272f8cdd9be5a26c96d6af92bd6f42af9ec8759346cb08e5c",
+    "source": "https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Naomi_Persephone_Amethyst_(NaomiAmethyst)-yuri.wav",
+    "supplement": "repair",
+    "wiktionaryRevision": 96404785
   },
   "zap": {
     "author": "Dvortygirl \u00b7 Betsy Megas",

@@ -56,3 +56,15 @@ class SourceReviewTests(unittest.TestCase):
                 check_word(dict(self.row, term=name), 'En-us-' + name + '.ogg', {name: 1})
         with self.assertRaises(ValueError):
             check_word(self.row, 'En-us-look.ogg', {'book': 1})
+
+    def test_riff_fix_never_trims_or_invents_pcm(self):
+        import struct
+        from bundle_supplements import fix_pcm_header
+        data = b'RIFF' + (36).to_bytes(4,'little') + b'WAVEfmt ' + struct.pack(
+            '<IHHIIHH',16,1,1,48000,96000,2,16) + b'data\x04\x00\x00\x00ABCD'
+        fixed = fix_pcm_header(data)
+        self.assertEqual(fixed[8:], data[8:])
+        self.assertEqual(int.from_bytes(fixed[4:8], 'little'), len(data)-8)
+        for bad in [fixed, data[:-2], data + b'AB', data.replace(b'data', b'junk')]:
+            with self.assertRaises(ValueError):
+                fix_pcm_header(bad)

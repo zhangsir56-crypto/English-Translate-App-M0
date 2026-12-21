@@ -29,6 +29,7 @@ final class QueryAudio {
         let embedded: [String]
         let codec: String
         var originalFormat: String? = nil
+        var repair: String? = nil
         var articleMatch: Bool? = nil
         var readingLabel: String? = nil
         var reading: String? = nil
@@ -298,6 +299,9 @@ struct RecordingAttribution: View {
         if credit.embedded.contains("Creative Commons BY-CA") {
             Text("原件另标 Creative Commons BY-CA，采用文件页列明的许可。")
                 .font(.caption).foregroundStyle(.secondary)
+        }
+        if credit.repair == "RIFF size" {
+            Text("转码前已校正 WAV 文件头长度，保留原始音频采样。").font(.caption).foregroundStyle(.secondary)
         }
         Text("\(label)\(note) · \(conversion)")
             .font(.caption).foregroundStyle(.secondary)
