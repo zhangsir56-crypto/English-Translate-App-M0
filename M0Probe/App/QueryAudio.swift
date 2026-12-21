@@ -30,6 +30,7 @@ final class QueryAudio {
         let codec: String
         var originalFormat: String? = nil
         var repair: String? = nil
+        var asset: String? = nil
         var articleMatch: Bool? = nil
         var readingLabel: String? = nil
         var reading: String? = nil
@@ -91,7 +92,7 @@ final class QueryAudio {
     }
 
     private static func bundledMatch(_ word: String, credit: Credit, related: Bool) -> Match? {
-        guard let url = Bundle.main.url(forResource: word, withExtension: "m4a", subdirectory: "USRecordings")
+        guard let url = Bundle.main.url(forResource: credit.asset ?? word, withExtension: "m4a", subdirectory: "USRecordings")
         else { return nil }
         return Match(word: word, related: related, credit: credit, url: url)
     }
@@ -101,7 +102,7 @@ final class QueryAudio {
         guard !primary.related, primary.credit.readingLabel != nil,
               let credit = catalog[primary.word + "@2"], let label = credit.readingLabel,
               label != primary.credit.readingLabel,
-              let url = Bundle.main.url(forResource: primary.word + "@2", withExtension: "m4a",
+              let url = Bundle.main.url(forResource: credit.asset ?? (primary.word + "@2"), withExtension: "m4a",
                                         subdirectory: "USRecordings") else { return nil }
         return Match(word: primary.word, related: false, credit: credit, url: url)
     }

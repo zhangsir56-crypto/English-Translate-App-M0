@@ -28,6 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 verify_project.py
+          python3 compact_recordings.py prepare
           xcodebuild -version
           sdk=$(xcrun --sdk iphoneos --show-sdk-version)
           [[ ${sdk%%.*} -ge 26 ]]

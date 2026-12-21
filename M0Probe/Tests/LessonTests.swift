@@ -155,10 +155,18 @@ final class LessonTests: XCTestCase {
             let primary = try XCTUnwrap(QueryAudio.match(head))
             let resolved = alternate ? QueryAudio.alternate(for: primary) : primary
             let match = try XCTUnwrap(resolved)
-            XCTAssertEqual(match.url?.lastPathComponent, word + ".m4a")
+            XCTAssertEqual(match.url?.lastPathComponent, (index[word]?.asset ?? word) + ".m4a")
             XCTAssertEqual(match.credit.source, index[word]?.source)
             XCTAssertEqual(match.credit.source.host, "commons.wikimedia.org")
             XCTAssertTrue(match.credit.source.path.hasPrefix("/wiki/File:"))
+        }
+        if fields["assets"] != nil {
+            for (first, second) in [("mail", "male"), ("sail", "sale")] {
+                let a = try XCTUnwrap(QueryAudio.match(first))
+                let b = try XCTUnwrap(QueryAudio.match(second))
+                XCTAssertEqual(a.url, b.url)
+                XCTAssertNotEqual(a.credit.source, b.credit.source)
+            }
         }
         let work = try XCTUnwrap(QueryAudio.recording(" WORK\n"))
         XCTAssertEqual(work.lastPathComponent, "work.m4a")

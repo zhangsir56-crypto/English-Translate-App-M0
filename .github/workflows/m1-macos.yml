@@ -25,7 +25,9 @@ jobs:
           xcodebuild -version
           swift --version
       - name: Check project references
-        run: python3 verify_project.py
+        run: |
+          python3 verify_project.py
+          python3 compact_recordings.py prepare
       - name: Check XLSX validators
         run: |
           python3 verify_xlsx.py --self-test
@@ -90,6 +92,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          python3 compact_recordings.py restore
           python3 verify_project.py
           python3 verify_xlsx.py build/xlsx-probe/probe.xlsx build/xlsx-probe/expected.json | tee build/xlsx-probe/report.json
       - name: Retain synthetic XLSX evidence for one day
