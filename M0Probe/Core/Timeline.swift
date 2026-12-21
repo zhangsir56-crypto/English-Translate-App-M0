@@ -26,7 +26,7 @@ struct Caption: Equatable, Sendable {
             let right = Double(pair[1]) / 1000
             let trimmed = token.trimmingCharacters(in: edges)
             guard previous <= left, left < right, right <= end,
-                  trimmed.range(of: #"^[a-zA-Z0-9]+(?:['’-][a-zA-Z0-9]+)*\z"#, options: .regularExpression) != nil,
+                  trimmed.range(of: #"^(?:[a-zA-Z0-9]+(?:['’-][a-zA-Z0-9]+)*|(?:[a-zA-Z]\.)+[a-zA-Z]|\$[0-9]+(?:\.[0-9]{1,2})?)\z"#, options: .regularExpression) != nil,
                   let range = token.range(of: trimmed) else { return [] }
             result.append(TimedWord(range: NSRange(range, in: text), start: left, end: right))
             previous = right

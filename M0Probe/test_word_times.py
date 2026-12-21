@@ -26,6 +26,24 @@ class WordTimeTests(unittest.TestCase):
                         azure("Pay $20.", ("pay","twenty","dollars"))):
             self.assertNotIn("wordTimes",json.loads(payload)["captions"][0])
 
+    def test_unambiguous_display_forms(self):
+        data = azure("Mr. Brown 2.", ("mister","brown","two"))
+        self.assertEqual(len(json.loads(data)["captions"][0]["wordTimes"]), 3)
+        for text in ["Mr. Brown 3.", "Mr. Brown A2."]:
+            result = azure(text, ("mister","brown","two"))
+            self.assertNotIn("wordTimes", json.loads(result)["captions"][0])
+
+    def test_merge_only_fully_explained_spoken_tokens(self):
+        for display, spoken in [("MP3 now.", ("mp","three","now")),
+                                ("Employee’s pay.", ("employee","'s","pay")),
+                                ("A2 now.", ("a","two","now"))]:
+            self.assertEqual(json.loads(azure(display, spoken))["captions"][0]["wordTimes"],
+                             [[0,550],[700,900]])
+        for data in (azure("MP3 now.", ("mp","four","now")),
+                     azure("MP3 now.", ("mp","three","now"), (0,100,700)),
+                     azure("take away now.", ("takeaway","now"), (0,350))):
+            self.assertNotIn("wordTimes", json.loads(data)["captions"][0])
+
     def test_sentences_keep_absolute_times(self):
         cues = json.loads(azure("Go. Go now."))["captions"]
         self.assertEqual([c["wordTimes"] for c in cues], [[[0,200]],[[350,550],[700,900]]])

@@ -14,25 +14,59 @@ def normalized(token):
 def token_key(text):
     # Strip punctuation at edges only. Don't pair e.g. "I'll" with "ill".
     text = text.lower().replace("’", "'").strip('.,!?:;()[]"“”')
-    return text if re.fullmatch(r"[a-z0-9]+(?:['-][a-z0-9]+)*", text) else None
+    return text if re.fullmatch(r"(?:[a-z0-9]+(?:['-][a-z0-9]+)*|(?:[a-z]\.)+[a-z]|\$[0-9]+(?:\.[0-9]{1,2})?)", text) else None
+
+
+DIGITS = "zero one two three four five six seven eight nine".split()
+
+
+def same_spoken_token(token, spoken):
+    key, actual = token_key(token), token_key(spoken)
+    if not key or not actual:
+        return False
+    if key == actual:
+        return True
+    if key.isdigit() and len(key) == 1:
+        return actual == DIGITS[int(key)]
+    return token.rstrip(",!?").lower() == "mr." and actual == "mister"
+
+
+def joined_token(token, first, second):
+    # Combine two complete intervals only when both pieces are accounted for.
+    # Never divide a spoken interval between two display words.
+    key = token_key(token)
+    left = token_key(first)
+    if not key or not left:
+        return False
+    if key == left + "'s" and second.replace("’", "'").lower().strip(".,!?:;") == "'s":
+        return True
+    if re.fullmatch("[a-z]+[0-9]", key) and key[:-1] == left:
+        return same_spoken_token(key[-1], second)
+    return False
 
 
 def aligned_times(tokens, words):
-    if len(tokens) != len(words):
-        return None
     result = []
-    previous = 0
-    for token, word in zip(tokens, words):
-        key = token_key(token)
-        if not key or key != token_key(word["Word"]):
+    previous = position = 0
+    for token in tokens:
+        if position >= len(words):
             return None
-        start = word["Offset"] // 10000
-        end = (word["Offset"] + word["Duration"]) // 10000
+        first = words[position]
+        position += 1
+        if not same_spoken_token(token, first["Word"]):
+            if (position >= len(words) or
+                    not joined_token(token, first["Word"], words[position]["Word"]) or
+                    first["Offset"] + first["Duration"] > words[position]["Offset"]):
+                return None
+            position += 1
+        last = words[position - 1]
+        start = first["Offset"] // 10000
+        end = (last["Offset"] + last["Duration"]) // 10000
         if start < previous or end <= start:
             return None
         result.append([start, end])
         previous = end
-    return result
+    return result if position == len(words) else None
 
 
 def export_payload(payload):

@@ -68,6 +68,14 @@ final class QuerySelectionTests: XCTestCase {
         XCTAssertFalse(try clip(NSRange(location: 5, length: 1)).usesWordTimes)
     }
 
+    func testSpokenGroupsAndLiteralCurrency() {
+        let caption = Caption(start: 0, end: 1, text: "MP3 e.g., $5.",
+                              wordTimes: [[0,400],[430,610],[640,1000]])
+        XCTAssertEqual(caption.words.map { $0.range }, [NSRange(location: 0, length: 3),
+            NSRange(location: 4, length: 3), NSRange(location: 10, length: 2)])
+        XCTAssertNil(caption.wordSpan(covering: NSRange(location: 1, length: 2)))
+    }
+
     func testOptionalWordTimesCannotBreakOldCaptions() throws {
         for extra in ["", ",\"wordTimes\":\"invalid\"", ",\"wordTimes\":[[0,250],[200,400]]",
                       ",\"wordTimes\":[[0,400]]", ",\"wordTimes\":[[0,100],[150,500]]"] {
