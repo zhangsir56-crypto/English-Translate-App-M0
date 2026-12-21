@@ -16,6 +16,7 @@ PAIRS = {
     'suspect': ('noun-adj', 'verb'), 'the': ('unstressed', 'stressed')
 }
 SINGLES = {'frequent':'adj', 'imprint':'noun', 'live':'verb', 'record':'noun', 'sow':'noun'}
+BUNDLED_PAIRS = PAIRS | {'record': ('noun', 'verb'), 'live': ('verb', 'adj')}
 LABELS = {'adj':'形容词', 'noun':'名词', 'verb':'动词', 'noun-adj':'名词或形容词',
           'air':'名词 · 风', 'turn':'动词 · 缠绕', 'stressed':'重读', 'unstressed':'弱读'}
 # Brief usage cues for the picker, not additional dictionary senses.
@@ -30,6 +31,12 @@ CUES = {
 
 
 def reading_label(word, kind):
+    if (word, kind) == ('record', 'verb'):
+        return '动词 · 录制'
+    if (word, kind) == ('live', 'adj'):
+        return '现场的 · 直播'
+    if (word, kind) == ('read', 'present'):
+        return '现在时 · 阅读'
     if kind == 'sample':
         return '多读音示例'
     if word in CUES:

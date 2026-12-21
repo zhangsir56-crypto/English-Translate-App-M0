@@ -68,3 +68,16 @@ class SourceReviewTests(unittest.TestCase):
         for bad in [fixed, data[:-2], data + b'AB', data.replace(b'data', b'junk')]:
             with self.assertRaises(ValueError):
                 fix_pcm_header(bad)
+
+    def test_explicit_alternates_preserve_primary(self):
+        from bundle_supplements import SPECIAL
+        from screen_readings import BUNDLED_PAIRS, reading_label
+        for file, (key, kind, label, marker) in SPECIAL.items():
+            word = key.removesuffix('@2')
+            self.assertEqual(reading_label(word, kind), label)
+            self.assertIn(word, marker)
+            if key.endswith('@2'):
+                self.assertEqual(BUNDLED_PAIRS[word][1], kind)
+                self.assertTrue(file.endswith('-' + kind + '.ogg'))
+            else:
+                self.assertEqual((word, kind), ('read', 'present'))

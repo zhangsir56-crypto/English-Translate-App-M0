@@ -18,6 +18,13 @@ from review_credits import (ROOT, OUT, credit_titles, english_audio, explicit_re
 from screen_readings import HOLD, PAIRS, SINGLES, reading_label
 
 
+SPECIAL = {
+    'En-us-record-verb.ogg': ('record@2', 'verb', '动词 · 录制', 'record (verb)'),
+    'En-us-live-adj.ogg': ('live@2', 'adj', '现场的 · 直播', 'live (adjective)'),
+    'En-us-read.ogg': ('read', 'present', '现在时 · 阅读', 'read (present)'),
+}
+
+
 def readings():
     db = sqlite3.connect((ROOT / 'Core/CMUdict.sqlite').as_uri() + '?mode=ro', uri=True)
     try:
@@ -108,7 +115,19 @@ def audit_entry(row, title, page, english, details, counts, first=None, later=No
     evidence = english_audio(english)
     require(title in evidence, 'no exact US or GA audio reference')
     details['accent'] = evidence[title]
-    word, extra = check_word(row, title, counts)
+    if details['previous'] == 'English Wiktionary':
+        from review_credits import body
+        content = body(page).lower()
+        require(row['term'].lower() not in {'address', 'discount', 'use'}, 'unresolved reading')
+        if title in SPECIAL:
+            word, kind, label, marker = SPECIAL[title]
+            require(row['term'].lower() == word.removesuffix('@2') and marker in content,
+                    'missing sense evidence')
+            extra = dict(reading=kind, readingLabel=label)
+        else:
+            word, extra = check_word(row, title, counts)
+    else:
+        word, extra = check_word(row, title, counts)
     require(unquote(meta['url'].split('/')[-1]).replace('_', ' ') == title, 'file redirect')
     history = None
     if first:
@@ -118,8 +137,13 @@ def audit_entry(row, title, page, english, details, counts, first=None, later=No
         extra.update(firstRevision=details['first_revision'], grantRevision=grant)
     entry = provenance(row, page, data, allow_recorder=True, recording_history=history)
     entry.update(extra, wiktionaryRevision=details['english_revision'])
-    if details['previous'] == 'invalid wave':
-        require(title.startswith('LL-Q1860 ') and first, 'unverified origin')
+    external = details['previous'] == 'English Wiktionary'
+    if external:
+        require(not entry['embedded'] or entry['embedded'] == ['Creative Commons BY']
+                or entry['license'] == 'CC0', 'additional embedded license review')
+    if details['previous'] == 'invalid wave' or (external and data.startswith(b'RIFF') and
+            int.from_bytes(data[4:8], 'little') == len(data) - 12):
+        require(title.startswith('LL-Q1860 ') and (first or external), 'unverified origin')
         data = fix_pcm_header(data)
         src = OUT / ('fixed-' + meta['sha1'] + '.wav')
         src.write_bytes(data)
@@ -160,6 +184,17 @@ def run(stage, apply):
             prior[title] = ('rights', rights[title])
         require(len(pages('versions-source-*')) == 21, 'missing version records')
         require(all(original(r).is_file() for r in rows.values()), 'incomplete technical cache')
+    if stage == 'external':
+        from review_credits import load, filename
+        from discover_english_audio import discover
+        candidates, discovery = discover()
+        rows = {filename(r['file']): r for r in load('external-inspect')}
+        require(candidates == {t:r['term'] for t,r in rows.items()}, 'unexpected external source')
+        require(all(original(r).is_file() for r in rows.values()), 'missing original files')
+        english = pages('new-source-*')
+        source = pages('files-source-*')
+        first = {}
+        prior = {t: ('external', 'English Wiktionary') for t in rows}
     counts = readings()
     current = read(BASE / 'index.json')
     hashes = {entry['originalSHA1'] for entry in current.values()}
@@ -204,18 +239,21 @@ def run(stage, apply):
     print(stage, len(audit), Counter(decisions.values()), flush=True)
     if apply:
         prior_keys = {k for k, info in current.items() if info.get('supplement') == stage}
-        retained = {d['term'].lower() for d in audit if d['decision'] == 'bundled'}
+        retained = {SPECIAL[d['commons_file']][0] if d['commons_file'] in SPECIAL else d['term'].lower()
+                    for d in audit if d['decision'] == 'bundled'}
         require(prior_keys <= retained, 'changed evidence for existing audio')
         install(additions, read(BASE / 'manifest.json')['version'] + 1)
         save(stage + '-audit', decisions)
-        export_audit({'rights':'M3_8_13_AUDIT', 'repair':'M3_8_14_AUDIT'}[stage], audit)
+        if stage == 'external':
+            export_audit('M3_8_15_DISCOVERY', discovery)
+        export_audit({'rights':'M3_8_13_AUDIT', 'repair':'M3_8_14_AUDIT', 'external':'M3_8_15_AUDIT'}[stage], audit)
     else:
         save(stage + '-preview', audit)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('--stage', choices=['rights','repair'], required=True)
+    parser.add_argument('--stage', choices=['rights','repair','external'], required=True)
     parser.add_argument('--install', action='store_true')
     args = parser.parse_args()
     run(args.stage, args.install)

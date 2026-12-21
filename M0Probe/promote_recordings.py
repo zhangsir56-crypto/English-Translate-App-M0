@@ -21,7 +21,7 @@ def valid_key(word):
 
 
 def install(items, version):
-    from screen_readings import PAIRS
+    from screen_readings import BUNDLED_PAIRS as PAIRS
     current=read(BASE/'index.json')
     hashes={info['originalSHA1'] for info in current.values()}
     additions={}

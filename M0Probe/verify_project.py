@@ -5,7 +5,7 @@ import hashlib
 from urllib.parse import unquote
 import plistlib
 from screen_speakers import WORDS
-from screen_readings import reading_label, PAIRS, SINGLES, HOLD
+from screen_readings import reading_label, BUNDLED_PAIRS as PAIRS, SINGLES, HOLD
 import sqlite3
 import wave
 import re
@@ -51,7 +51,7 @@ assert (audio_dir / 'extension.pub').stat().st_size == 32
 assert manifest['version'] >= 11 and 3601 <= manifest['count'] <= 4999
 assert hashlib.sha256((audio_dir/'index.json').read_bytes().replace(b'\r\n',b'\n')).hexdigest() == manifest['sha256']
 assert len(catalog) == len({item['originalSHA1'] for item in catalog.values()}) == manifest['count']
-assert set(catalog).isdisjoint({'potassium', 'complimentary', 'lead', 'read'})
+assert set(catalog).isdisjoint({'potassium', 'complimentary', 'lead'})
 assert {'work', 'algorithm', 'magazine', 'thumb', 'subtle', 'interruption'} <= set(catalog)
 assert {p.name for p in audio_dir.iterdir() if not p.name.startswith('.')} == {'index.json','extension.pub','manifest.json'} | {w+'.m4a' for w in catalog}
 assert {"don't", "figure out", "good night", "part-time", "a world of"} <= catalog.keys()
@@ -75,6 +75,8 @@ for word, item in catalog.items():
         assert not item.get('articleMatch')
         if head in PAIRS:
             assert kind == PAIRS[head][int(word != head)]
+        elif head == 'read':
+            assert word == head and kind == 'present' and item['supplement'] == 'external'
         else:
             assert word == head and kind == SINGLES.get(head,'sample')
             assert head not in HOLD or head in SINGLES
@@ -96,6 +98,8 @@ for word, item in catalog.items():
         assert stem in ('en-us-'+head,'en-us-'+head+'-2','en-us-ne-'+head) or (
             stem.startswith('ll-q1860 (eng)-'+item['speaker'].lower()) and stem.endswith('-'+head))
         assert item.get('region') == ('新英格兰' if stem=='en-us-ne-'+head else None)
+    elif word == 'read':
+        assert stem == 'en-us-read' and kind == 'present'
     elif kind and kind != 'sample':
         assert stem == 'en-us-'+head+'-'+kind
     else:
@@ -104,6 +108,35 @@ for word, item in catalog.items():
     assert item['codec'] in ('aac', 'alac') and 0.25 < item['seconds'] < 5.25
     data = (audio_dir / (word + '.m4a')).read_bytes()
     assert data[4:8] == b'ftyp' and hashlib.sha256(data).hexdigest() == item['sha256'], word
+def verify_supplement_audits():
+    import csv
+    docs = root.parent / 'docs'
+    reviewed = set()
+    for stage, number, count in [('rights', 13, 288), ('repair', 14, 73), ('external', 15, 185)]:
+        with (docs / f'M3_8_{number}_AUDIT.csv').open(encoding='utf-8-sig', newline='') as f:
+            rows = list(csv.DictReader(f))
+        assert len({r['commons_file'] for r in rows}) == len(rows) == count
+        evidence = {r['original_sha1']:r for r in rows if r['decision'] == 'bundled'}
+        assert len(evidence) == sum(r['decision'] == 'bundled' for r in rows)
+        installed = {x['originalSHA1']: x for x in catalog.values() if x.get('supplement') == stage}
+        assert evidence.keys() == installed.keys()
+        for digest, item in installed.items():
+            row = evidence[digest]
+            assert item['revision'] == int(row['commons_revision'])
+            assert item['wiktionaryRevision'] == int(row['english_revision'])
+            assert unquote(item['source'].split('File:',1)[1]).replace('_',' ') == row['commons_file']
+            assert abs(item['seconds'] - .25 - int(row['decoded_ms']) / 1000) < .002
+            assert digest not in reviewed
+            reviewed.add(digest)
+    with (docs / 'M3_8_15_DISCOVERY.csv').open(encoding='utf-8-sig', newline='') as f:
+        discovery = list(csv.DictReader(f))
+    assert len({r['term'] for r in discovery}) == len(discovery) == 578
+    assert {(r['term'], r['file']) for r in discovery if r['decision'] == 'inspect'} == {
+        (row['term'], row['commons_file']) for row in rows}
+    print('AUDIO AUDIT', len(reviewed), 'supplements verified against source records')
+
+
+verify_supplement_audits()
 print('COMMONS', len(catalog), 'M4A files, credits and hashes verified')
 recording = root / 'App/En-us-complimentary.wav'
 assert hashlib.sha256(recording.read_bytes()).hexdigest() == 'b8c0515b248311fb86dde1bb6df20e9a5dff4b7610e670ae0024f66edaed387c'

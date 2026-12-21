@@ -96,7 +96,11 @@ final class LessonTests: XCTestCase {
                               ("coffee", "多读音示例")] {
             let match = try XCTUnwrap(QueryAudio.match(word))
             XCTAssertEqual(match.credit.readingLabel, label)
-            XCTAssertNil(QueryAudio.alternate(for: match))
+            if word == "record" || word == "live" {
+                XCTAssertEqual(QueryAudio.alternate(for: match)?.credit.reading, word == "record" ? "verb" : "adj")
+            } else {
+                XCTAssertNil(QueryAudio.alternate(for: match))
+            }
         }
         for text in ["work", "complimentary", "the ice cream"] {
             let match = try XCTUnwrap(QueryAudio.match(text))
@@ -111,7 +115,12 @@ final class LessonTests: XCTestCase {
         let noun = try XCTUnwrap(QueryAudio.match("record"))
         let guide = try XCTUnwrap(ReadingGuide.recommendation(word: "record", before: "will", after: "the show"))
         XCTAssertNotEqual(noun.credit.reading, guide.kind)
-        XCTAssertNil(QueryAudio.alternate(for: noun))
+        XCTAssertEqual(QueryAudio.alternate(for: noun)?.credit.reading, guide.kind)
+        let present = try XCTUnwrap(QueryAudio.match("read"))
+        XCTAssertEqual(present.credit.reading, "present")
+        XCTAssertNil(QueryAudio.alternate(for: present))
+        let past = try XCTUnwrap(ReadingGuide.recommendation(word: "read", before: "I", after: "it yesterday."))
+        XCTAssertNotEqual(present.credit.reading, past.kind)
         let wind = try XCTUnwrap(QueryAudio.match("wind"))
         XCTAssertEqual(QueryAudio.alternate(for: wind)?.credit.reading, "turn")
     }
@@ -156,7 +165,7 @@ final class LessonTests: XCTestCase {
         XCTAssertEqual(QueryAudio.credit("work")?.author, "Dvortygirl")
         XCTAssertEqual(QueryAudio.credit("algorithm")?.license, "CC0")
         XCTAssertEqual(QueryAudio.credit("magazine")?.embedded, ["Creative Commons BY"])
-        for word in ["", "a work", "works", "../work", "potassium", "read", "lead", "resume"] {
+        for word in ["", "a work", "works", "../work", "potassium", "lead", "resume"] {
             XCTAssertNil(QueryAudio.recording(word))
             XCTAssertNil(QueryAudio.credit(word))
         }
