@@ -82,6 +82,10 @@ for word, item in catalog.items():
     else:
         assert head == word and 'readingLabel' not in item
     assert len(head)<=64 and re.fullmatch(r"[a-z]{2,20}|[a-z]+(?:[ '-][a-z]+)+", head)
+    if 'supplement' in item:
+        assert item['supplement'] in ('rights', 'repair', 'external') and item['wiktionaryRevision'] > 0
+        if item['supplement'] == 'rights':
+            assert item['firstRevision'] > 0 and item['grantRevision'] > 0
     if item.get('articleMatch'):
         assert ' ' in word and item['articleMatch'] is True
     assert item['author'] and 'assumed' not in item['author'].lower()

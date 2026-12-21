@@ -1,7 +1,7 @@
-param([int]$Limit=2168,[switch]$Phrases,[switch]$Readings,[switch]$Speakers)
+param([int]$Limit=2168,[switch]$Phrases,[switch]$Readings,[switch]$Speakers,[ValidateSet("rights","repair","external")][string]$Batch)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
-$inputList=if($Speakers){'build/m38/speaker-inspect.json'}elseif($Readings){'build/m38/reading-inspect.json'}elseif($Phrases){'build/m38/phrase-inspect.json'}else{'build/m38/inspect.json'}
+$inputList=if($Batch){"build/m38/$Batch-inspect.json"}elseif($Speakers){'build/m38/speaker-inspect.json'}elseif($Readings){'build/m38/reading-inspect.json'}elseif($Phrases){'build/m38/phrase-inspect.json'}else{'build/m38/inspect.json'}
 $rows=@(Get-Content $inputList -Raw -Encoding utf8 | ConvertFrom-Json)
 $dir=New-Item -ItemType Directory -Force -Path 'build/m38/originals'
 $client=[Net.Http.HttpClient]::new()

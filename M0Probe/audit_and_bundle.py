@@ -46,7 +46,7 @@ def voice_evidence(body, term):
     return not re.search(r'\b(synthetic|tts|synthesized|espeak|robot)\b', description)
 
 
-def provenance(r,page,data,*,allow_recorder=False):
+def provenance(r,page,data,*,allow_recorder=False,recording_history=None):
     m=r['metadata']
     title=filename(r['file'])
     info=page['imageinfo'][0]
@@ -57,7 +57,14 @@ def provenance(r,page,data,*,allow_recorder=False):
             'https://commons.wikimedia.org/wiki/File:'+title,'source link')
     author=m['author'].removeprefix('recorded by ').rstrip('.')
     lic=m['license']
-    require(not m['restrictions'] and author and 'assumed' not in body and 'assumed' not in author.lower(),'author review')
+    checked_grant = None
+    if recording_history is not None:
+        from review_credits import explicit_recorder
+        original, initial, later = recording_history
+        checked, checked_grant = explicit_recorder(title, original, page, initial, later)
+        require(checked == r, 'recording credit changed')
+    require(not m['restrictions'] and author and ('assumed' not in body or checked_grant)
+            and 'assumed' not in author.lower(),'author review')
     require(voice_evidence(body,r['term']),'voice review')
     if title.startswith('LL-Q1860'):
         speaker=author.removeprefix('Speaker: ').split(' Recorder: ')[0]
