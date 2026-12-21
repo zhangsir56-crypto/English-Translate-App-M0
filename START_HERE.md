@@ -1,5 +1,8 @@
 ﻿# 个人iOS英语学习App：开发入口
 
+当前请先读 [M3 深化进度](docs/M3_AUDIO_PROGRESS.md) 和[开发方案](docs/M3_AUDIO_SPEC.md)。开发分支 codex/m3-integrated，已完成 M3-8.15 本地开发，M3-9 集中云验证待确认。
+
+
 2026-12-18 · 当前开发在 codex/m3-integrated。按[真人美式发音深化方案](docs/M3_AUDIO_SPEC.md)和[执行顺序](docs/IMPLEMENTATION_PLAN.md)推进，优先 M3-8.12.1。0.1（18）为首轮验收，后续 M3 尚未结项。旧记录与新方案冲突时按新方案执行。
 
 ## 既有基线与历史记录
