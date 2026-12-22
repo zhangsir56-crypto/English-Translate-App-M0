@@ -55,6 +55,8 @@ struct CaptionReader: UIViewRepresentable {
         view.adjustsFontForContentSizeCategory = true
         view.delegate = context.coordinator
         view.font = .preferredFont(forTextStyle: .body)
+        view.backgroundColor = .clear
+        view.textContainerInset = UIEdgeInsets(top: 12, left: 14, bottom: 24, right: 14)
         view.accessibilityLabel = "字幕，可长按选文或点句定位"
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap(_:)))
         tap.cancelsTouchesInView = false
@@ -115,7 +117,27 @@ struct CaptionReader: UIViewRepresentable {
                 renderedVersion = parent.captionVersion
                 highlighted = nil
                 display = CaptionText(renderedCaptions)
-                view.text = display.text
+                let paragraph = NSMutableParagraphStyle()
+                paragraph.lineSpacing = 4
+                paragraph.paragraphSpacing = 4
+                let attributed = NSMutableAttributedString(string: display.text, attributes: [
+                    .font: UIFont.preferredFont(forTextStyle: .body),
+                    .foregroundColor: AppTheme.captionTextUIColor,
+                    .paragraphStyle: paragraph
+                ])
+                let translationFont = UIFont.preferredFont(forTextStyle: .subheadline)
+                for (index, caption) in renderedCaptions.enumerated() {
+                    guard let translation = caption.translation else { continue }
+                    let start = ranges[index].location + caption.text.utf16.count + 1
+                    let length = translation.utf16.count
+                    if start >= 0, start + length <= attributed.length {
+                        attributed.addAttributes([
+                            .font: translationFont,
+                            .foregroundColor: AppTheme.captionSecondaryUIColor
+                        ], range: NSRange(location: start, length: length))
+                    }
+                }
+                view.attributedText = attributed
             }
             let changed = highlighted != parent.active
             if changed {
@@ -128,7 +150,7 @@ struct CaptionReader: UIViewRepresentable {
                 }
                 if let highlighted {
                     view.textStorage.addAttributes([
-                        .backgroundColor: UIColor.systemYellow.withAlphaComponent(0.4),
+                        .backgroundColor: AppTheme.highlightUIColor,
                         .underlineStyle: NSUnderlineStyle.single.rawValue
                     ], range: ranges[highlighted])
                 }

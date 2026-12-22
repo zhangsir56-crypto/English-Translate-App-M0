@@ -142,9 +142,9 @@ struct LearningView: View {
                         .accessibilityLabel("盲听")
                         .accessibilityValue(blind ? "已开启" : "已关闭")
                         .accessibilityAddTraits(blind ? .isSelected : [])
-                        .tint(blind ? .accentColor : .primary)
+                        .tint(blind ? AppTheme.primary : AppTheme.textPrimary)
                     }
-                    Menu("关联文件") {
+                    Menu {
                         if lesson.mediaPath == nil {
                             Button("关联 MP3 / MP4") { attachment = .media; importing = true }
                         } else {
@@ -179,7 +179,16 @@ struct LearningView: View {
                             #endif
                         }
                         Button(lesson.pdfPath == nil ? "关联 PDF" : "替换 PDF") { triggerPDFImport() }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(AppTheme.primary)
+                            .frame(width: 32, height: 32)
+                            .background(AppTheme.pillBackground, in: Circle())
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
+                    .accessibilityLabel("关联文件")
                     .disabled(busy)
                 }
             }
@@ -242,15 +251,16 @@ struct LearningView: View {
             .pickerStyle(.segmented)
 
             Button { openQuery() } label: {
-                Label("查询", systemImage: "magnifyingglass")
-                    .font(.subheadline.weight(.semibold))
-                    .fixedSize()
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(Color.accentColor.opacity(0.12), in: Capsule())
-                    .frame(minHeight: 44)
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Color.white)
+                    .frame(width: 34, height: 34)
+                    .background(AppTheme.primaryGradient, in: Circle())
+                    .shadow(color: AppTheme.primaryShadow, radius: 6, y: 2)
+                    .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
+            .accessibilityLabel("查询")
             .accessibilityIdentifier("lessonQuery")
             .accessibilityHint("长按选择英文后查询，未选文时可手动输入")
         }
@@ -312,7 +322,7 @@ struct LearningView: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color(uiColor: .separator).opacity(0.35), lineWidth: 0.5)
+                .strokeBorder(AppTheme.border, lineWidth: 0.75)
         )
         .shadow(color: .black.opacity(0.1), radius: 6, y: 2)
     }
@@ -414,6 +424,7 @@ struct LearningView: View {
                     .padding(.bottom, 12)
             }
         }
+        .background(AppTheme.canvas)
         .overlay {
             if busy {
                 ProgressView("正在导入文件…")
@@ -611,16 +622,16 @@ struct LearningView: View {
                         if let previewPosition {
                             Text("拖动到 \(LessonProgressSlider.clockTime(previewPosition))")
                                 .fontWeight(.medium)
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(AppTheme.primary)
                                 .accessibilityHidden(true)
                         } else {
                             Text(LessonProgressSlider.clockTime(playback.position))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(AppTheme.textSecondary)
                                 .accessibilityHidden(true)
                         }
                         Spacer()
                         Text(LessonProgressSlider.clockTime(lesson.duration))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(AppTheme.textSecondary)
                             .accessibilityHidden(true)
                     }
                     .font(.caption)
@@ -636,37 +647,40 @@ struct LearningView: View {
                 .equatable()
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                HStack(spacing: 16) {
+                HStack(spacing: 18) {
                     Button {
                         playback.seek(to: playback.position - 15)
                     } label: {
                         Image(systemName: "gobackward.15")
-                            .font(.title2)
+                            .font(.system(size: 22, weight: .regular))
                             .frame(minWidth: 44, minHeight: 44)
                     }
                     .accessibilityLabel("后退15秒")
-                    .tint(.primary)
+                    .tint(AppTheme.textPrimary)
 
                     Button {
                         playback.toggle()
                     } label: {
-                        Image(systemName: playback.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                            .font(.system(size: 46))
+                        Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
+                            .font(.system(size: 18, weight: .bold))
                             .contentTransition(.symbolEffect(.replace))
+                            .foregroundStyle(Color.white)
+                            .frame(width: 46, height: 46)
+                            .background(AppTheme.primaryGradient, in: Circle())
+                            .shadow(color: AppTheme.primaryShadow, radius: 10, y: 4)
                             .frame(minWidth: 48, minHeight: 48)
                     }
                     .accessibilityLabel(playback.isPlaying ? "暂停" : "播放")
-                    .tint(.accentColor)
 
                     Button {
                         playback.seek(to: playback.position + 15)
                     } label: {
                         Image(systemName: "goforward.15")
-                            .font(.title2)
+                            .font(.system(size: 22, weight: .regular))
                             .frame(minWidth: 44, minHeight: 44)
                     }
                     .accessibilityLabel("前进15秒")
-                    .tint(.primary)
+                    .tint(AppTheme.textPrimary)
                 }
                 .fixedSize()
 
@@ -676,11 +690,12 @@ struct LearningView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(AppTheme.card, in: RoundedRectangle(cornerRadius: AppTheme.Radius.largeCard, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(Color(uiColor: .separator).opacity(0.35), lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: AppTheme.Radius.largeCard, style: .continuous)
+                .strokeBorder(AppTheme.border, lineWidth: 0.75)
         )
+        .shadow(color: AppTheme.primaryShadow.opacity(0.35), radius: 12, y: 5)
     }
 
     @ViewBuilder
@@ -1258,10 +1273,10 @@ struct PlaybackRateMenu: View, Equatable {
             .monospacedDigit()
             .lineLimit(1)
             .minimumScaleFactor(0.85)
-            .foregroundStyle(.primary)
+            .foregroundStyle(AppTheme.textPrimary)
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
-            .background(.quaternary, in: Capsule())
+            .background(AppTheme.pillBackground, in: Capsule())
             .frame(minWidth: 44, minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
         }

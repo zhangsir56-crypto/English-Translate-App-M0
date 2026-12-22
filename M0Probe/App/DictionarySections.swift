@@ -18,6 +18,7 @@ struct DictionarySections: View {
                     PronunciationContent(text: text)
                         .id(text)
                 }
+                .listRowBackground(AppTheme.card)
             }
             azureSection
         }
@@ -29,17 +30,20 @@ struct DictionarySections: View {
                 Button(action: lookup) {
                     Label("查词典", systemImage: "character.book.closed")
                         .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.white)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 4)
+                        .padding(.vertical, 10)
+                        .background(AppTheme.primaryGradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .shadow(color: AppTheme.primaryShadow, radius: 6, y: 2)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.borderless)
                 .accessibilityIdentifier("lookupDictionary")
             } else if localLoading {
                 HStack(spacing: 10) {
                     ProgressView()
                     Text("正在查找离线词条…")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textSecondary)
                 }
                 .padding(.vertical, 4)
             } else if let entry = localEntry {
@@ -48,30 +52,34 @@ struct DictionarySections: View {
                     HStack(alignment: .top, spacing: 8) {
                         Image(systemName: "exclamationmark.circle.fill")
                             .font(.subheadline)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(AppTheme.warning)
                             .accessibilityHidden(true)
                         Text("注意，saw 也可以独立表示“锯子”或“用锯切割”。")
                             .font(.footnote)
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(AppTheme.textPrimary)
                     }
-                    .padding(.vertical, 2)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(AppTheme.warningSoft, in: RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous))
                 }
             } else if localUnavailable {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.subheadline)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(AppTheme.warning)
                         .accessibilityHidden(true)
                     Text("离线词包无法读取")
                         .font(.subheadline)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(AppTheme.textPrimary)
                 }
-                .padding(.vertical, 2)
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(AppTheme.warningSoft, in: RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous))
             } else {
                 Label(text.utf16.count > 256 ? "选文过长，请缩小选区。" : "离线词包未找到匹配项",
                       systemImage: "magnifyingglass")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppTheme.textSecondary)
             }
         } header: {
             Text(started ? "Wiktionary · 离线节选" : "词典")
@@ -80,6 +88,7 @@ struct DictionarySections: View {
                 Text("同时查询离线词包和 Azure。仅向 Azure 发送选文，可能消耗额度。")
             }
         }
+        .listRowBackground(AppTheme.card)
     }
 
     private var azureSection: some View {
@@ -101,11 +110,11 @@ struct DictionarySections: View {
                         HStack(alignment: .top, spacing: 8) {
                             Image(systemName: "arrow.down.circle.fill")
                                 .font(.subheadline)
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(AppTheme.primary)
                                 .accessibilityHidden(true)
                             Text("两个来源均未找到匹配项，可在下方翻译完整选区。")
                                 .font(.footnote)
-                                .foregroundStyle(.primary)
+                                .foregroundStyle(AppTheme.textPrimary)
                         }
                         .padding(.vertical, 2)
                     }
@@ -115,23 +124,26 @@ struct DictionarySections: View {
                     }
                     Label("美式 IPA · 暂未提供", systemImage: "waveform")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textSecondary)
                 }
             } else if let failure {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.subheadline)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(AppTheme.warning)
                         .accessibilityHidden(true)
                     Text(failure)
                         .font(.subheadline)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(AppTheme.textPrimary)
                 }
-                .padding(.vertical, 2)
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(AppTheme.warningSoft, in: RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous))
                 if text.utf16.count <= 100 {
                     Button(action: lookup) {
                         Label("重试 Azure 查词", systemImage: "arrow.clockwise")
                             .font(.subheadline.weight(.medium))
+                            .foregroundStyle(AppTheme.primary)
                     }
                     .buttonStyle(.bordered)
                 }
@@ -141,6 +153,7 @@ struct DictionarySections: View {
         } footer: {
             Text("点按查看例句才会将对应词形和译义发送至 Azure，可能消耗额度。")
         }
+        .listRowBackground(AppTheme.card)
     }
 
     private func lookup() {
@@ -197,15 +210,10 @@ private struct PronunciationContent: View {
                 } else {
                     Text(text)
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textSecondary)
                     VStack(alignment: .leading, spacing: 6) {
                         ForEach(result.readings, id: \.self) { reading in
-                            Text("/\(reading)/")
-                                .font(.callout.weight(.medium))
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                .textSelection(.enabled)
+                            AppTheme.ipaBadge("/\(reading)/", local: true)
                         }
                     }
                     if result.readings.count > 1 {
@@ -268,32 +276,32 @@ private struct OfflineEntryView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Label("相关词条 · " + entry.headword, systemImage: "arrow.triangle.branch")
                         .font(.headline)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(AppTheme.warning)
                         .accessibilityIdentifier("relatedDictionaryEntry")
                     Text(explanation)
                         .font(.footnote)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(AppTheme.textPrimary)
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(AppTheme.warningSoft, in: RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous))
             } else {
                 Text(entry.headword)
                     .font(.headline)
+                    .fontDesign(.rounded)
+                    .foregroundStyle(AppTheme.textPrimary)
             }
 
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
                 Text("词条美式 IPA")
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppTheme.textSecondary)
                 if let ipa = entry.usIPA {
-                    Text(ipa)
-                        .font(.subheadline.weight(.medium))
-                        .textSelection(.enabled)
+                    AppTheme.ipaBadge(ipa, local: false)
                 } else {
                     Text("暂未提供")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textSecondary)
                 }
             }
 
@@ -361,10 +369,10 @@ private struct OfflineSenseRow: View {
                     let missing = pos == "词性暂未提供"
                     Text(pos)
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(missing ? Color.secondary : Color.accentColor)
+                        .foregroundStyle(missing ? AppTheme.textSecondary : AppTheme.primary)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
-                        .background(missing ? Color(uiColor: .tertiarySystemFill) : Color.accentColor.opacity(0.12), in: Capsule())
+                        .background(missing ? AppTheme.pillBackground : AppTheme.primarySoft, in: Capsule())
                 }
                 Text(sense.body)
                     .font(.subheadline)
@@ -389,10 +397,10 @@ private struct AzureSenseRow: View {
                 Text(sense.pos ?? "词性暂未提供")
                     .font(.caption.weight(.medium))
                     .fixedSize()
-                    .foregroundStyle(sense.pos == nil ? Color.secondary : Color.accentColor)
+                    .foregroundStyle(sense.pos == nil ? AppTheme.textSecondary : AppTheme.primary)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .background(sense.pos == nil ? Color(uiColor: .tertiarySystemFill) : Color.accentColor.opacity(0.12), in: Capsule())
+                    .background(sense.pos == nil ? AppTheme.pillBackground : AppTheme.primarySoft, in: Capsule())
             }
             if let target = sense.target {
                 DictionaryExamples(source: source, target: target)
@@ -434,7 +442,7 @@ private struct DictionaryExamples: View {
                         .padding(.leading, 10)
                         .overlay(alignment: .leading) {
                             Capsule()
-                                .fill(Color.accentColor.opacity(0.45))
+                                .fill(AppTheme.primary.opacity(0.45))
                                 .frame(width: 2)
                         }
                     }

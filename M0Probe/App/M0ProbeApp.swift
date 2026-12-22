@@ -29,21 +29,73 @@ struct M0ProbeApp: App {
 @MainActor
 private struct MainTabView: View {
     @State private var selectedTab = 0
+    @State private var hidesTabBar = false
 
     var body: some View {
-        TabView(selection: $selectedTab) {
-            LibraryView(onOpenNotification: { selectedTab = 0 })
-                .tabItem { Label("课程库", systemImage: "books.vertical") }
-                .tag(0)
+        ZStack {
+            LibraryView(
+                onOpenNotification: { selectedTab = 0 },
+                isShowingLesson: $hidesTabBar
+            )
+            .opacity(selectedTab == 0 ? 1 : 0)
+            .allowsHitTesting(selectedTab == 0)
+            .accessibilityHidden(selectedTab != 0)
 
             VocabularyPlaceholderView()
-                .tabItem { Label("生词本", systemImage: "bookmark") }
-                .tag(1)
+                .opacity(selectedTab == 1 ? 1 : 0)
+                .allowsHitTesting(selectedTab == 1)
+                .accessibilityHidden(selectedTab != 1)
 
             SettingsView()
-                .tabItem { Label("设置", systemImage: "gearshape") }
-                .tag(2)
+                .opacity(selectedTab == 2 ? 1 : 0)
+                .allowsHitTesting(selectedTab == 2)
+                .accessibilityHidden(selectedTab != 2)
         }
+        .background(AppTheme.canvas.ignoresSafeArea())
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !hidesTabBar {
+                floatingTabBar
+            }
+        }
+        .tint(AppTheme.primary)
+    }
+
+    private var floatingTabBar: some View {
+        HStack(spacing: 6) {
+            tabButton(tag: 0, label: "课程库", icon: "books.vertical", selectedIcon: "books.vertical.fill")
+            tabButton(tag: 1, label: "生词本", icon: "bookmark", selectedIcon: "bookmark.fill")
+            tabButton(tag: 2, label: "设置", icon: "gearshape", selectedIcon: "gearshape.fill")
+        }
+        .padding(6)
+        .background(.ultraThinMaterial, in: Capsule())
+        .background(AppTheme.elevated.opacity(0.75), in: Capsule())
+        .overlay(
+            Capsule()
+                .strokeBorder(AppTheme.border, lineWidth: 0.75)
+        )
+        .shadow(color: Color.black.opacity(0.14), radius: 14, y: 6)
+        .padding(.horizontal, 28)
+        .padding(.top, 6)
+        .padding(.bottom, 10)
+    }
+
+    private func tabButton(tag: Int, label: String, icon: String, selectedIcon: String) -> some View {
+        let active = selectedTab == tag
+        return Button {
+            withAnimation(.snappy(duration: 0.2)) {
+                selectedTab = tag
+            }
+        } label: {
+            Image(systemName: active ? selectedIcon : icon)
+                .font(.system(size: 19, weight: active ? .semibold : .regular))
+                .foregroundStyle(active ? AppTheme.primary : AppTheme.textSecondary)
+                .frame(maxWidth: .infinity, minHeight: 40)
+                .background(active ? AppTheme.primarySoft : Color.clear, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 }
 
@@ -55,6 +107,8 @@ private struct VocabularyPlaceholderView: View {
             } description: {
                 Text("将在后续阶段支持长按查词收藏、语境回溯与多格式导出。")
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(AppTheme.canvas)
             .navigationTitle("生词本")
         }
     }

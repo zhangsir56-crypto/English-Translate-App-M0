@@ -70,7 +70,7 @@ struct SettingsView: View {
                             isBound ? "已保存凭据" : "未绑定",
                             systemImage: isBound ? "checkmark.circle.fill" : "exclamationmark.circle"
                         )
-                        .foregroundStyle(isBound ? .green : .secondary)
+                        .foregroundStyle(isBound ? AppTheme.secondary : AppTheme.textSecondary)
                     }
                     LabeledContent("待完成转写", value: "\(activeCloudCount) 项")
                     if isBound {
@@ -81,6 +81,7 @@ struct SettingsView: View {
                             .disabled(bindingBusy)
                     }
                 }
+                .listRowBackground(AppTheme.card)
 
                 Section("通知提醒") {
                     LabeledContent("系统通知权限", value: notificationLabel)
@@ -96,12 +97,14 @@ struct SettingsView: View {
                         }
                     }
                 }
+                .listRowBackground(AppTheme.card)
 
                 Section("本地存储") {
                     LabeledContent("课程总数", value: "\(lessons.count) 门")
                     LabeledContent("音视频 / PDF / 字幕", value: "\(mediaCount) / \(pdfCount) / \(transcriptCount)")
                     LabeledContent("音视频与 PDF 占用", value: formattedStorage)
                 }
+                .listRowBackground(AppTheme.card)
 
                 RecordingPackSettings()
 
@@ -109,9 +112,13 @@ struct SettingsView: View {
                     LabeledContent("应用版本", value: appVersionLabel)
                     Text("本地播放、PDF 阅读与已保存字幕支持完全离线使用。")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.textSecondary)
                 }
+                .listRowBackground(AppTheme.card)
             }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(AppTheme.canvas)
             .navigationTitle("设置")
             .onAppear { Task { await refreshState() } }
             .onChange(of: scenePhase) { _, phase in
@@ -207,9 +214,26 @@ private struct RecordingPackSettings: View {
                     Button("移除扩展包", role: .destructive) { confirming = true }
                 }
             }
-            Text(pickerError ?? library.message ?? "当前录音已内置，可离线使用。后续如有新扩展包，可在此导入。")
-                .font(.footnote).foregroundStyle(.secondary)
+            if let pickerError {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(AppTheme.warning)
+                        .accessibilityHidden(true)
+                    Text(pickerError)
+                        .font(.footnote)
+                        .foregroundStyle(AppTheme.textPrimary)
+                }
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(AppTheme.warningSoft, in: RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous))
+            } else {
+                Text(library.message ?? "当前录音已内置，可离线使用。后续如有新扩展包，可在此导入。")
+                    .font(.footnote)
+                    .foregroundStyle(AppTheme.textSecondary)
+            }
         }
+        .listRowBackground(AppTheme.card)
         .fileImporter(isPresented: $picking, allowedContentTypes: [.data]) { result in
             switch result {
             case .success(let url):

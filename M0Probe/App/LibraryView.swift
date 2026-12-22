@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 @MainActor
 struct LibraryView: View {
     var onOpenNotification: (() -> Void)? = nil
+    var isShowingLesson: Binding<Bool>? = nil
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
     @Query(sort: \Lesson.createdAt, order: .reverse) private var lessons: [Lesson]
@@ -30,25 +31,52 @@ struct LibraryView: View {
         lessons.filter { search.isEmpty || $0.title.localizedStandardContains(search) }
     }
 
+    private var continueLesson: Lesson? {
+        lessons.first { $0.position > 0 } ?? lessons.first
+    }
+
     var body: some View {
         NavigationStack {
             Group {
                 if lessons.isEmpty {
                     emptyLibraryState
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(AppTheme.canvas)
                 } else if filteredLessons.isEmpty {
                     ContentUnavailableView.search(text: search)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(AppTheme.canvas)
                 } else {
                     List {
-                        ForEach(filteredLessons) { lesson in
-                            courseRow(lesson)
+                        if search.isEmpty, let recent = continueLesson {
+                            Section {
+                                continueCard(recent)
+                                    .listRowInsets(EdgeInsets())
+                                    .listRowBackground(Color.clear)
+                                    .listRowSeparator(.hidden)
+                            }
+                        }
+                        Section {
+                            ForEach(filteredLessons) { lesson in
+                                courseRow(lesson)
+                                    .listRowBackground(AppTheme.card)
+                            }
+                        } header: {
+                            Text("全部课程（\(filteredLessons.count)）")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(AppTheme.textSecondary)
                         }
                     }
                     .listStyle(.insetGrouped)
+                    .scrollContentBackground(.hidden)
+                    .background(AppTheme.canvas)
                 }
             }
             .searchableWhen(!lessons.isEmpty, text: $search, prompt: "搜索课程标题")
             .navigationTitle("课程库")
-            .toolbar(.visible, for: .tabBar)
+            .onChange(of: selected, initial: true) { _, newValue in
+                isShowingLesson?.wrappedValue = (newValue != nil)
+            }
             .overlay {
                 if busy {
                     ProgressView("正在导入文件…")
@@ -76,10 +104,21 @@ struct LibraryView: View {
                 if empty { search = "" }
             }
             .toolbar {
-                Menu("导入") {
+                Menu {
                     Button("MP3 / MP4") { media = true; importing = true }
                     Button("PDF") { media = false; importing = true }
-                }.disabled(busy)
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Color.white)
+                        .frame(width: 32, height: 32)
+                        .background(AppTheme.primaryGradient, in: Circle())
+                        .shadow(color: AppTheme.primaryShadow, radius: 6, y: 2)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("导入")
+                .disabled(busy)
             }
             .navigationDestination(item: $selected) { lesson in LearningView(lesson: lesson).id(lesson.id) }
             .fileImporter(isPresented: $importing, allowedContentTypes: media ? [.mp3, .mpeg4Movie] : [.pdf]) { result in
@@ -179,6 +218,78 @@ struct LibraryView: View {
         }
     }
 
+    private func continueCard(_ lesson: Lesson) -> some View {
+        let progress = (lesson.duration.isFinite && lesson.duration > 0)
+            ? min(max(lesson.position / lesson.duration, 0), 1)
+            : 0
+        let subtitle: String = {
+            if lesson.mediaPath != nil {
+                var parts: [String] = []
+                if lesson.transcriptData != nil { parts.append("字幕已就绪") }
+                if lesson.pdfPath != nil { parts.append("PDF 第 \(lesson.pdfPage + 1) 页") }
+                return parts.isEmpty ? "离线音视频课程" : parts.joined(separator: " · ")
+            }
+            return "PDF 教材 · 第 \(lesson.pdfPage + 1) 页"
+        }()
+
+        return Button {
+            selected = lesson
+        } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("继续上次学习")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.white.opacity(0.92))
+                    Spacer(minLength: 8)
+                    if lesson.mediaPath != nil {
+                        Text("\(LessonProgressSlider.clockTime(lesson.position)) / \(LessonProgressSlider.clockTime(lesson.duration))")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(Color.white.opacity(0.9))
+                    }
+                }
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(lesson.title)
+                            .font(.headline.weight(.bold))
+                            .fontDesign(.rounded)
+                            .foregroundStyle(Color.white)
+                            .lineLimit(1)
+                        Text(subtitle)
+                            .font(.caption)
+                            .foregroundStyle(Color.white.opacity(0.85))
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(Color.white)
+                        .frame(width: 36, height: 36)
+                        .background(Color.white.opacity(0.22), in: Circle())
+                }
+                if lesson.mediaPath != nil {
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule()
+                                .fill(Color.white.opacity(0.25))
+                            Capsule()
+                                .fill(Color.white)
+                                .frame(width: max(0, geo.size.width * progress))
+                        }
+                    }
+                    .frame(height: 4)
+                    .accessibilityHidden(true)
+                }
+            }
+            .padding(14)
+            .background(AppTheme.heroGradient, in: RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous))
+            .shadow(color: AppTheme.heroShadow, radius: 12, y: 6)
+        }
+        .buttonStyle(.plain)
+        .disabled(busy)
+        .accessibilityLabel("继续上次学习：\(lesson.title)")
+        .accessibilityIdentifier("continueLearningCard")
+    }
+
     private func courseRow(_ lesson: Lesson) -> some View {
         Button { selected = lesson } label: {
             LessonRowContent(
@@ -252,63 +363,96 @@ private struct LessonRowContent: View {
         return min(max(lesson.position / lesson.duration, 0), 1)
     }
 
+    private var tileIcon: String {
+        if lesson.mediaPath != nil {
+            return lesson.hasVideo ? "play.rectangle" : "waveform"
+        }
+        return "doc.text"
+    }
+
+    private var tileColor: Color {
+        if lesson.mediaPath != nil {
+            return lesson.hasVideo ? AppTheme.secondary : AppTheme.primary
+        }
+        return AppTheme.textSecondary
+    }
+
+    private var tileBackground: Color {
+        if lesson.mediaPath != nil {
+            return lesson.hasVideo ? AppTheme.secondarySoft : AppTheme.primarySoft
+        }
+        return AppTheme.pillBackground
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(lesson.title)
-                .font(.headline)
-                .foregroundStyle(.primary)
-                .lineLimit(2)
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: tileIcon)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(tileColor)
+                .frame(width: 44, height: 44)
+                .background(tileBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .accessibilityHidden(true)
 
-            if lesson.mediaPath != nil {
-                VStack(alignment: .leading, spacing: 4) {
-                    ProgressView(value: progress)
-                        .tint(.accentColor)
-                        .accessibilityHidden(true)
-                    HStack {
-                        Text(LessonProgressSlider.clockTime(lesson.position))
-                        Spacer()
-                        Text(LessonProgressSlider.clockTime(lesson.duration))
-                    }
-                    .font(.caption)
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                }
-            }
+            VStack(alignment: .leading, spacing: 7) {
+                Text(lesson.title)
+                    .font(.headline)
+                    .fontDesign(.rounded)
+                    .foregroundStyle(AppTheme.textPrimary)
+                    .lineLimit(2)
 
-            HStack(spacing: 6) {
                 if lesson.mediaPath != nil {
-                    badge(lesson.hasVideo ? "视频" : "音频", systemImage: lesson.hasVideo ? "video.fill" : "waveform")
-                }
-                if lesson.pdfPath != nil {
-                    badge("PDF · 第 \(lesson.pdfPage + 1) 页", systemImage: "doc.text")
-                }
-                if lesson.transcriptData != nil {
-                    badge("字幕", systemImage: "captions.bubble")
-                }
-            }
-
-            if let cloudMessage {
-                HStack(spacing: 6) {
-                    Image(systemName: needsAction ? "exclamationmark.triangle.fill" : "icloud.and.arrow.up")
-                        .font(.caption2)
-                        .foregroundStyle(needsAction ? .orange : .secondary)
-                    Text(cloudMessage)
+                    VStack(alignment: .leading, spacing: 4) {
+                        ProgressView(value: progress)
+                            .tint(AppTheme.primary)
+                            .accessibilityHidden(true)
+                        HStack {
+                            Text("\(LessonProgressSlider.clockTime(lesson.position)) / \(LessonProgressSlider.clockTime(lesson.duration))")
+                            Spacer()
+                            Text("\(Int((progress * 100).rounded()))%")
+                                .fontWeight(.semibold)
+                                .foregroundStyle(AppTheme.primary)
+                        }
                         .font(.caption)
-                        .foregroundStyle(needsAction ? .orange : .secondary)
-                        .lineLimit(2)
+                        .monospacedDigit()
+                        .foregroundStyle(AppTheme.textSecondary)
+                    }
+                }
+
+                HStack(spacing: 6) {
+                    if lesson.mediaPath != nil {
+                        badge(lesson.hasVideo ? "MP4" : "MP3", foreground: AppTheme.textSecondary, background: AppTheme.pillBackground)
+                    }
+                    if lesson.pdfPath != nil {
+                        badge("PDF · P\(lesson.pdfPage + 1)", foreground: AppTheme.textSecondary, background: AppTheme.pillBackground)
+                    }
+                    if lesson.transcriptData != nil {
+                        badge("字幕已就绪", foreground: AppTheme.secondary, background: AppTheme.secondarySoft)
+                    }
+                }
+
+                if let cloudMessage {
+                    HStack(spacing: 6) {
+                        Image(systemName: needsAction ? "exclamationmark.triangle.fill" : "icloud.and.arrow.up")
+                            .font(.caption2)
+                            .foregroundStyle(needsAction ? AppTheme.warning : AppTheme.textSecondary)
+                        Text(cloudMessage)
+                            .font(.caption)
+                            .foregroundStyle(needsAction ? AppTheme.warning : AppTheme.textSecondary)
+                            .lineLimit(2)
+                    }
                 }
             }
         }
         .padding(.vertical, 4)
     }
 
-    private func badge(_ text: String, systemImage: String) -> some View {
-        Label(text, systemImage: systemImage)
-            .font(.caption2.weight(.medium))
-            .foregroundStyle(.secondary)
+    private func badge(_ text: String, foreground: Color, background: Color) -> some View {
+        Text(text)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(foreground)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .background(.quaternary, in: Capsule())
+            .background(background, in: Capsule())
     }
 }
 
