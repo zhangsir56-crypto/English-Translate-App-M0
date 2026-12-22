@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 
 @MainActor
 struct SettingsView: View {
+    var isActive = true
     @Query private var lessons: [Lesson]
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
@@ -121,6 +122,9 @@ struct SettingsView: View {
             .background(AppTheme.canvas)
             .navigationTitle("设置")
             .onAppear { Task { await refreshState() } }
+            .onChange(of: isActive) { _, active in
+                if active { Task { await refreshState() } }
+            }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Task { await refreshState() } }
             }

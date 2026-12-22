@@ -46,7 +46,7 @@ private struct MainTabView: View {
                 .allowsHitTesting(selectedTab == 1)
                 .accessibilityHidden(selectedTab != 1)
 
-            SettingsView()
+            SettingsView(isActive: selectedTab == 2)
                 .opacity(selectedTab == 2 ? 1 : 0)
                 .allowsHitTesting(selectedTab == 2)
                 .accessibilityHidden(selectedTab != 2)

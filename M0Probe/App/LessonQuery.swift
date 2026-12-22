@@ -480,6 +480,12 @@ private struct LessonQueryAudioSection: View {
         if dynamicTypeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 8) {
                 humanButton(match, available: humanAvailable, detail: humanDetail, paired: paired)
+                if !paired, let humanDetail {
+                    Text(humanDetail)
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 azureButton(available: online)
                 if showRate {
                     compactRateMenu(expandedLabel: true)
@@ -499,6 +505,7 @@ private struct LessonQueryAudioSection: View {
                     Text(humanDetail)
                         .font(.caption)
                         .foregroundStyle(AppTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(.vertical, 2)
