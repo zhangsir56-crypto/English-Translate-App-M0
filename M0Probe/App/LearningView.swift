@@ -181,13 +181,8 @@ struct LearningView: View {
                         Button(lesson.pdfPath == nil ? "关联 PDF" : "替换 PDF") { triggerPDFImport() }
                     } label: {
                         Image(systemName: "ellipsis")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(AppTheme.primary)
-                            .frame(width: 32, height: 32)
-                            .background(AppTheme.pillBackground, in: Circle())
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Rectangle())
                     }
+                    .tint(AppTheme.primary)
                     .accessibilityLabel("关联文件")
                     .disabled(busy)
                 }

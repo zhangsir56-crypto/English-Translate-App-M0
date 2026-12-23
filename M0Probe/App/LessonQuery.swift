@@ -738,18 +738,13 @@ struct LessonQueryCard: View {
             .navigationTitle("查词与翻译")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         dismiss()
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(AppTheme.textSecondary)
-                            .frame(width: 28, height: 28)
-                            .background(AppTheme.pillBackground, in: Circle())
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Rectangle())
                     }
+                    .tint(AppTheme.textPrimary)
                     .accessibilityLabel("关闭")
                     .accessibilityIdentifier("closeLessonQuery")
                 }
