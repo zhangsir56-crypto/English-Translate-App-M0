@@ -119,6 +119,9 @@ def translate_selection(fields, providers):
     if provider not in providers:
         raise LookupError("Provider disabled")
     reserve, request = providers[provider]
+    # Build 20 still supplies context. Youdao receives and reserves only the selection.
+    if provider == "youdao":
+        before = after = ""
     partial = bool(before or after) and not re.search(r"[.!?。！？]", text)
     aligned = provider == "azure" and partial
     marked = not aligned and (provider == "azure" or bool(before or after))

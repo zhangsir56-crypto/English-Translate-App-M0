@@ -322,8 +322,9 @@ final class CloudTranscription {
 
     func translateSelection(_ selection: QuerySelection, provider: String) async throws -> String {
         guard let token = try credential() else { throw Failure.bindingNeeded }
-        let key = SelectionKey(provider: provider, before: selection.before, text: selection.text,
-                               after: selection.after, account: SHA256.hash(data: Data(token.utf8)))
+        let direct = provider == "youdao"
+        let key = SelectionKey(provider: provider, before: direct ? "" : selection.before, text: selection.text,
+                               after: direct ? "" : selection.after, account: SHA256.hash(data: Data(token.utf8)))
         guard key.before.utf16.count + key.text.utf16.count + key.after.utf16.count <= 4096
         else { throw SelectionFailure.tooLong }
         if let hit = recent[key], Date().timeIntervalSince(hit.date) < 300 { return hit.value }

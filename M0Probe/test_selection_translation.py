@@ -68,10 +68,25 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(translate_selection(self.fields, self.providers)["translation"], "银行")
         other.assert_called_once_with("bank")
         self.fields.update(after="of a river")
+        self.assertEqual(translate_selection(self.fields, self.providers)["translation"], "银行")
+        other.assert_called_with("bank")
+        self.request.assert_not_called()
+
+    def test_youdao_legacy_context_never_sent_or_reserved(self):
+        for text in ("keep our costs down", "I missed my train. I had to call a taxi.", "A & B 🙂"):
+            reserve, other = Mock(), Mock(return_value="测试译文")
+            self.providers["youdao"] = (reserve, other)
+            self.fields.update(provider="youdao", before="We need to save money. We should",
+                               text=text, after="this year." * 500)
+            self.assertEqual(translate_selection(self.fields, self.providers),
+                             {"provider": "youdao", "translation": "测试译文"})
+            other.assert_called_once_with(text)
+            reserve.assert_called_once_with(len(text.encode("utf-16-le")) // 2)
+        other.reset_mock()
+        other.return_value = "unchanged"
         with self.assertRaises(TargetMissing):
             translate_selection(self.fields, self.providers)
-        other.return_value = "<p><b>河岸</b>一条河</p>"
-        self.assertEqual(translate_selection(self.fields, self.providers)["translation"], "河岸")
+        other.assert_called_once_with(text)
         self.request.assert_not_called()
 
     def test_bank_in_deposit_context_rejects_misaligned_output(self):

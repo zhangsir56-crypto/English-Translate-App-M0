@@ -291,9 +291,10 @@ private struct SelectionTranslationView: View {
                 .accessibilityIdentifier("translateSelection")
             }
         } header: {
-            Text("选区译文 · " + (provider == "azure" ? "Azure Translator" : "有道翻译"))
+            Text("选区译文 · " + (provider == "azure" ? "Azure Translator" : "有道选区直译"))
         } footer: {
-            Text(selection.hasContext ? "点按后将选文和所示上下文发给所选服务，仅显示选文译文。可能消耗额度。" :
+            Text(provider == "youdao" ? "点按后仅将选文发给有道，不使用前后文。可能消耗额度。" :
+                 selection.hasContext ? "点按后将选文和所示上下文发给所选服务，仅显示选文译文。可能消耗额度。" :
                     "点按后仅发送选文，可能消耗额度。")
         }
         .listRowBackground(AppTheme.card)
