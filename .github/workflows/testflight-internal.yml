@@ -12,7 +12,7 @@ concurrency:
 jobs:
   upload:
     if: github.ref == 'refs/heads/codex/m3-integrated'
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 30
     environment: testflight
     defaults:
