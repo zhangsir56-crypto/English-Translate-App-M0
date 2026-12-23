@@ -31,9 +31,10 @@ enum AppTheme {
     static let warningSoft = Color(uiColor: adaptive(light: 0xD97706, dark: 0xF59E0B, lightAlpha: 0.12, darkAlpha: 0.16))
 
     static let highlight = Color(uiColor: highlightUIColor)
-    static let highlightUIColor = adaptive(light: 0x4238D1, dark: 0x737EEB, lightAlpha: 0.14, darkAlpha: 0.22)
-    static let captionTextUIColor = adaptive(light: 0x151826, dark: 0xF1F4FB)
-    static let captionSecondaryUIColor = adaptive(light: 0x5E647B, dark: 0x919BB5)
+    static let highlightUIColor = adaptive(light: 0xFDE047, dark: 0xF59E0B, lightAlpha: 0.55, darkAlpha: 0.30)
+    static let captionTextUIColor = adaptive(light: 0x111827, dark: 0xF1F4FB)
+    static let captionSecondaryUIColor = adaptive(light: 0x374151, dark: 0xCBD5E1)
+    static let captionHighlightTextUIColor = adaptive(light: 0x000000, dark: 0xFFFFFF)
 
     static let ipaWiktionaryText = Color(uiColor: adaptive(light: 0x8A5A1E, dark: 0xE2B978))
     static let ipaWiktionaryBg = Color(uiColor: adaptive(light: 0xB4782A, dark: 0xD9A962, lightAlpha: 0.10, darkAlpha: 0.14))
@@ -104,5 +105,48 @@ enum AppTheme {
             blue: CGFloat(hex & 0xFF) / 255,
             alpha: alpha
         )
+    }
+}
+
+enum AppAppearance: String, CaseIterable, Identifiable {
+    case system
+    case light
+    case dark
+
+    static let storageKey = "appAppearance"
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .system: return "跟随系统"
+        case .light: return "浅色"
+        case .dark: return "深色"
+        }
+    }
+
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+
+    var userInterfaceStyle: UIUserInterfaceStyle {
+        switch self {
+        case .system: return .unspecified
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+
+    @MainActor
+    func applyToWindows() {
+        for scene in UIApplication.shared.connectedScenes {
+            guard let windowScene = scene as? UIWindowScene else { continue }
+            for window in windowScene.windows {
+                window.overrideUserInterfaceStyle = userInterfaceStyle
+            }
+        }
     }
 }

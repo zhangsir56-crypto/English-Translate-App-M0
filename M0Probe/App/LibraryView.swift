@@ -460,7 +460,7 @@ private extension View {
     @ViewBuilder
     func searchableWhen(_ active: Bool, text: Binding<String>, prompt: String) -> some View {
         if active {
-            self.searchable(text: text, prompt: prompt)
+            self.searchable(text: text, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
         } else {
             self
         }

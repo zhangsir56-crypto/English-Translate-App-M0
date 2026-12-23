@@ -1277,9 +1277,12 @@ struct PlaybackRateMenu: View, Equatable {
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
             .background(AppTheme.pillBackground, in: Capsule())
+            .contentShape(.contextMenuPreview, Capsule())
             .frame(minWidth: 44, minHeight: 44, alignment: .leading)
-            .contentShape(Rectangle())
+            .contentShape(Capsule())
         }
+        .buttonStyle(.plain)
+        .menuOrder(.fixed)
         .accessibilityLabel("倍速")
         .accessibilityValue("\(formattedRate(rate))倍")
     }

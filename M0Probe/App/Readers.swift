@@ -98,6 +98,15 @@ struct CaptionReader: UIViewRepresentable {
 
         init(_ parent: CaptionReader) { self.parent = parent }
 
+        private func translationRange(for index: Int, limit: Int) -> NSRange? {
+            guard renderedCaptions.indices.contains(index),
+                  let translation = renderedCaptions[index].translation else { return nil }
+            let start = ranges[index].location + renderedCaptions[index].text.utf16.count + 1
+            let length = translation.utf16.count
+            guard start >= 0, start + length <= limit else { return nil }
+            return NSRange(location: start, length: length)
+        }
+
         func render(_ view: UITextView) {
             let canMeasure = parent.timing != nil && parent.followsPlayback && !parent.previewing
                 && view.selectedRange.length == 0 && lastSeekVersion == parent.seekVersion
@@ -126,15 +135,12 @@ struct CaptionReader: UIViewRepresentable {
                     .paragraphStyle: paragraph
                 ])
                 let translationFont = UIFont.preferredFont(forTextStyle: .subheadline)
-                for (index, caption) in renderedCaptions.enumerated() {
-                    guard let translation = caption.translation else { continue }
-                    let start = ranges[index].location + caption.text.utf16.count + 1
-                    let length = translation.utf16.count
-                    if start >= 0, start + length <= attributed.length {
+                for index in renderedCaptions.indices {
+                    if let range = translationRange(for: index, limit: attributed.length) {
                         attributed.addAttributes([
                             .font: translationFont,
                             .foregroundColor: AppTheme.captionSecondaryUIColor
-                        ], range: NSRange(location: start, length: length))
+                        ], range: range)
                     }
                 }
                 view.attributedText = attributed
@@ -146,12 +152,15 @@ struct CaptionReader: UIViewRepresentable {
                 view.textStorage.beginEditing()
                 if let previous {
                     view.textStorage.removeAttribute(.backgroundColor, range: ranges[previous])
-                    view.textStorage.removeAttribute(.underlineStyle, range: ranges[previous])
+                    view.textStorage.addAttribute(.foregroundColor, value: AppTheme.captionTextUIColor, range: ranges[previous])
+                    if let range = translationRange(for: previous, limit: view.textStorage.length) {
+                        view.textStorage.addAttribute(.foregroundColor, value: AppTheme.captionSecondaryUIColor, range: range)
+                    }
                 }
                 if let highlighted {
                     view.textStorage.addAttributes([
                         .backgroundColor: AppTheme.highlightUIColor,
-                        .underlineStyle: NSUnderlineStyle.single.rawValue
+                        .foregroundColor: AppTheme.captionHighlightTextUIColor
                     ], range: ranges[highlighted])
                 }
                 view.textStorage.endEditing()

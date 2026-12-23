@@ -671,9 +671,15 @@ private struct LessonQueryAudioSection: View {
                     .foregroundStyle(AppTheme.textPrimary)
             } else {
                 HStack(spacing: 3) {
-                    Text("\(formattedRate(audio.rate))×")
-                        .font(.caption.weight(.semibold))
-                        .monospacedDigit()
+                    ZStack {
+                        Text("1.25×")
+                            .hidden()
+                            .accessibilityHidden(true)
+                        Text("\(formattedRate(audio.rate))×")
+                    }
+                    .font(.caption.weight(.semibold))
+                    .monospacedDigit()
+                    .lineLimit(1)
                     Image(systemName: "chevron.down")
                         .font(.system(size: 9, weight: .bold))
                 }
@@ -681,10 +687,13 @@ private struct LessonQueryAudioSection: View {
                 .padding(.horizontal, 10)
                 .frame(minHeight: 38)
                 .background(AppTheme.pillBackground, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 11, style: .continuous))
                 .fixedSize()
             }
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(.plain)
+        .menuOrder(.fixed)
         .accessibilityLabel("发音倍速")
         .accessibilityValue("\(formattedRate(audio.rate))倍")
     }
