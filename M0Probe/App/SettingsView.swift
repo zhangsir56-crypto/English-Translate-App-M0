@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 @MainActor
 struct SettingsView: View {
     var isActive = true
+    @AppStorage(AppAppearance.storageKey) private var appearance = AppAppearance.system.rawValue
     @Query private var lessons: [Lesson]
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
@@ -81,6 +82,17 @@ struct SettingsView: View {
                         Button("绑定转写设备…") { showBinding = true }
                             .disabled(bindingBusy)
                     }
+                }
+                .listRowBackground(AppTheme.card)
+
+                Section("外观") {
+                    Picker("显示模式", selection: $appearance) {
+                        ForEach(AppAppearance.allCases) { mode in
+                            Text(mode.title).tag(mode.rawValue)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("appearancePicker")
                 }
                 .listRowBackground(AppTheme.card)
 

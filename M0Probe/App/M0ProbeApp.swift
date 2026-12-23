@@ -28,8 +28,13 @@ struct M0ProbeApp: App {
 
 @MainActor
 private struct MainTabView: View {
+    @AppStorage(AppAppearance.storageKey) private var appearance = AppAppearance.system.rawValue
     @State private var selectedTab = 0
     @State private var hidesTabBar = false
+
+    private var currentAppearance: AppAppearance {
+        AppAppearance(rawValue: appearance) ?? .system
+    }
 
     var body: some View {
         ZStack {
@@ -58,6 +63,11 @@ private struct MainTabView: View {
             }
         }
         .tint(AppTheme.primary)
+        .preferredColorScheme(currentAppearance.colorScheme)
+        .onAppear { currentAppearance.applyToWindows() }
+        .onChange(of: appearance) { _, _ in
+            currentAppearance.applyToWindows()
+        }
     }
 
     private var floatingTabBar: some View {

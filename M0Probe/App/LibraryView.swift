@@ -104,21 +104,17 @@ struct LibraryView: View {
                 if empty { search = "" }
             }
             .toolbar {
-                Menu {
-                    Button("MP3 / MP4") { media = true; importing = true }
-                    Button("PDF") { media = false; importing = true }
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(Color.white)
-                        .frame(width: 32, height: 32)
-                        .background(AppTheme.primaryGradient, in: Circle())
-                        .shadow(color: AppTheme.primaryShadow, radius: 6, y: 2)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button("MP3 / MP4") { media = true; importing = true }
+                        Button("PDF") { media = false; importing = true }
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .tint(AppTheme.primary)
+                    .accessibilityLabel("导入")
+                    .disabled(busy)
                 }
-                .accessibilityLabel("导入")
-                .disabled(busy)
             }
             .navigationDestination(item: $selected) { lesson in LearningView(lesson: lesson).id(lesson.id) }
             .fileImporter(isPresented: $importing, allowedContentTypes: media ? [.mp3, .mpeg4Movie] : [.pdf]) { result in
@@ -460,7 +456,7 @@ private extension View {
     @ViewBuilder
     func searchableWhen(_ active: Bool, text: Binding<String>, prompt: String) -> some View {
         if active {
-            self.searchable(text: text, prompt: prompt)
+            self.searchable(text: text, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
         } else {
             self
         }
