@@ -119,3 +119,7 @@ main 的 abd561b 基线仅有两个独有工作流文件。da30b45 预合并保�
 ### 后端对应关系
 
 杭州 M3 Azure 降级版对应 94b4d434785ca9fd8470858d7e8eea4bb116b2aa（提交日期 2026-12-24，部署回执未附独立时间）。POST /v1/selection-translations，21 版可读取译文，22 和 23 版支持翻译方式标识。回执确认部署和 TLS 鉴权通过。23 版无后端改动、数据库迁移或额度变更。沿用 Azure 翻译 200 万、有道文本 10 万、实时转写 5 小时、合成 50 万字符的月上限。上一版选区处理代码为 5aef878。如需回退，先核对部署备份及账本，使用原部署工具的 rollback 后复查服务和鉴权。恢复 App 标签不会自动回滚服务。
+
+### 23 版云端结果
+
+候选提交 d8afb7ebc193760435fdb9462f8406e38b0489bb，预合并文件树 562d99b54f0389f562cdd360890222bf11d51d35。[云验证 #74](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51521942342) 和 [TestFlight 内部上传 #24](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51524817840) 同一提交通过。用户确认[真机 I1～I4](M3_10_DEVICE.md) 全部通过。版本标签指向实际上传的提交，验收记录在后续文档提交中补齐。M4 需单独确认。
