@@ -7,13 +7,13 @@ from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, patch, call
 from urllib.parse import parse_qs
 
 from selection_translation import TargetMissing, request_youdao_text, translate_selection
 from transcription_http import TranscriptionServer
 from transcription_jobs import QuotaExceeded, TranscriptionJobs, read_translation_meter
-from azure_translation import request_azure_batch
+from azure_translation import request_azure_batch, TranslationError
 
 
 def azure(text):
@@ -31,11 +31,13 @@ class SelectionTests(unittest.TestCase):
         self.fields = dict(provider="azure", before="On the river", text="bank", after="we sat.")
         self.reserve = Mock()
         self.request = Mock(return_value=aligned("我们坐在河岸边。", "7:11-4:4 13:16-5:6 18:19-0:1"))
+        # Existing rejection cases must not return the surrounding sentence as a direct result.
+        self.request.side_effect = lambda q, **kw: azure("") if kw.get("plain") else self.request.return_value
         self.providers = {"azure": (self.reserve, self.request)}
 
     def test_target_only_and_exact_reservation(self):
         result = translate_selection(self.fields, self.providers)
-        self.assertEqual(result, {"provider": "azure", "translation": "岸边"})
+        self.assertEqual(result, {"provider": "azure", "translation": "岸边", "mode": "context"})
         query = "On the river bank we sat."
         self.request.assert_called_once_with(query, aligned=True)
         self.reserve.assert_called_once_with(len(query))
@@ -49,7 +51,7 @@ class SelectionTests(unittest.TestCase):
         self.request.assert_called_once_with(query)
         self.reserve.assert_called_once_with(len(query.encode("utf-16-le")) // 2)
 
-    def test_invalid_marker_never_falls_back(self):
+    def test_invalid_marker_never_uses_youdao(self):
         self.fields["text"] = "Say it aloud."
         other = Mock()
         self.providers["youdao"] = (self.reserve, other)
@@ -96,7 +98,7 @@ class SelectionTests(unittest.TestCase):
         self.request.return_value = aligned("我走进了那里。", "44:47-3:5")
         with self.assertRaises(TargetMissing):
             translate_selection(self.fields, self.providers)
-        self.assertEqual(self.request.call_count, 2)
+        self.assertEqual(self.request.call_count, 3)
 
     def test_repeated_word_and_phrase_use_selected_offsets(self):
         self.fields.update(before="bank and", after="today")
@@ -106,14 +108,14 @@ class SelectionTests(unittest.TestCase):
         self.request.return_value = aligned("今天降低成本。", "7:11-4:5 3:5-2:3")
         self.assertEqual(translate_selection(self.fields, self.providers)["translation"], "降低成本")
 
-    def test_unreliable_alignment_never_leaks_context_or_retries(self):
+    def test_unreliable_alignment_rejects_empty_direct_result(self):
         for proj in ("", "bad", "13:16-0:88", "12:16-0:1", "13:15-0:1",
                      "13:16-0:1 0:1-1:2", "13:16-0:0 13:16-2:2", "13:16-0:3"):
             with self.subTest(proj=proj), self.assertRaises(TargetMissing):
                 self.request.return_value = aligned("河岸风景", proj)
                 translate_selection(self.fields, self.providers)
-        self.assertEqual(self.request.call_count, 8)
-        self.assertEqual(self.reserve.call_count, 8)
+        self.assertEqual(self.request.call_count, 16)
+        self.assertEqual(self.reserve.call_count, 16)
 
     def test_shared_article_link_does_not_expand_into_other_context(self):
         self.fields.update(before="I had a check to deposit. I walked into the", after="before it closed.")
@@ -181,6 +183,49 @@ class SelectionTests(unittest.TestCase):
             with self.assertRaises(TargetMissing):
                 translate_selection(self.fields, self.providers)
 
+    def test_fallback_plain_once_and_metered(self):
+        for text in ("bank", "Say it aloud.", "A & B. 🙂"):
+            self.fields["text"] = text
+            self.request.reset_mock()
+            self.reserve.reset_mock()
+            self.request.side_effect = [azure("无法分离整句"), azure("直接译文")]
+            self.assertEqual(translate_selection(self.fields, self.providers),
+                             dict(provider="azure", translation="直接译文", mode="fallback"))
+            self.assertEqual(self.request.call_count, 2)
+            self.assertEqual(self.request.call_args, call(text, plain=True))
+            self.assertEqual(self.reserve.call_count, 2)
+            self.reserve.assert_called_with(len(text.encode("utf-16-le")) // 2)
+
+    def test_never_repeat_service_errors_or_bad_envelopes(self):
+        for response in (OSError(), TranslationError("busy"), [], {}, azure(""), [{"translations": []}]):
+            self.request.reset_mock()
+            self.request.side_effect = [response]
+            with self.assertRaises((OSError, TranslationError)):
+                translate_selection(self.fields, self.providers)
+            self.assertEqual(self.request.call_count, 1)
+
+    def test_direct_without_context_and_no_third_attempt(self):
+        self.request.side_effect = [azure("无法对齐"), OSError()]
+        with self.assertRaises(OSError):
+            translate_selection(self.fields, self.providers)
+        self.assertEqual(self.request.call_count, 2)
+        self.request.reset_mock()
+        self.fields.update(before="", after="")
+        self.request.side_effect = [azure("银行")]
+        self.assertEqual(translate_selection(self.fields, self.providers)["mode"], "direct")
+        self.request.assert_called_once_with("bank", plain=True)
+
+    def test_plain_rejection_stops_at_two_and_first_quota_failure_sends_nothing(self):
+        self.reserve.side_effect = QuotaExceeded()
+        with self.assertRaises(QuotaExceeded):
+            translate_selection(self.fields, self.providers)
+        self.request.assert_not_called()
+        self.reserve.side_effect = None
+        self.request.side_effect = [azure("无法对齐"), azure("bank")]
+        with self.assertRaises(TargetMissing):
+            translate_selection(self.fields, self.providers)
+        self.assertEqual(self.request.call_count, 2)
+
     def test_alignment_route_is_selection_only(self):
         with patch("azure_translation.HTTPSConnection") as connect:
             response = connect.return_value.getresponse.return_value
@@ -191,6 +236,11 @@ class SelectionTests(unittest.TestCase):
                 request_azure_batch([], 1, key="mock", region=None, record_usage=self.reserve, aligned=flag)
                 url = connect.return_value.request.call_args.args[1]
                 self.assertIn("textType=plain&includeAlignment=true" if flag else "textType=html", url)
+
+            request_azure_batch([], 1, key="mock", region=None, record_usage=self.reserve, plain=True)
+            url = connect.return_value.request.call_args.args[1]
+            self.assertIn("textType=plain", url)
+            self.assertNotIn("includeAlignment", url)
 
     def test_quota_audit_is_read_only_and_does_not_refund(self):
         root = self.enterContext(TemporaryDirectory())
@@ -223,7 +273,7 @@ class SelectionTests(unittest.TestCase):
         root = self.enterContext(TemporaryDirectory())
         jobs = TranscriptionJobs(Path(root) / "test.db")
         _, token = jobs.bind(jobs.issue_binding())
-        self.providers["azure"] = (partial(jobs.reserve_translation, quota=50), self.request)
+        self.providers["azure"] = (partial(jobs.reserve_translation, quota=79), self.request)
         server = self.enterContext(TranscriptionServer(0, jobs, selection_providers=self.providers))
         worker = Thread(target=server.serve_forever)
         worker.start()
@@ -250,11 +300,14 @@ class SelectionTests(unittest.TestCase):
         with server.selection_slots, server.selection_slots:
             self.assertEqual(post()[0], 429)
         self.request.assert_not_called()
-        self.assertEqual(post(), (200, {"provider": "azure", "translation": "岸边"}))
-        self.request.return_value = azure("<p>整个段落</p>")
-        self.assertEqual(post()[0], 422)
+        self.assertEqual(post(), (200, {"provider": "azure", "translation": "岸边", "mode": "context"}))
+        self.request.side_effect = [azure("无法对齐"), azure("银行"), azure("无法对齐")]
+        self.assertEqual(post(), (200, {"provider": "azure", "translation": "银行", "mode": "fallback"}))
+        self.request.assert_called_with("bank", plain=True)
+        # 25 + 25 + 4 + 25 leaves nothing for a second fallback.
         self.assertEqual(post()[0], 409)
-        self.assertEqual(self.request.call_count, 2)
+        self.assertEqual(post()[0], 409)
+        self.assertEqual(self.request.call_count, 4)
         jobs.reserve_translation(1, 1, youdao_text=True)
         with self.assertRaises(QuotaExceeded):
             jobs.reserve_translation(1, 1, youdao_text=True)

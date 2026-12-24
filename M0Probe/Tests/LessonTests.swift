@@ -307,7 +307,8 @@ final class LessonTests: XCTestCase {
             XCTAssertEqual(body["text"], "bank")
             let provider = try XCTUnwrap(body["provider"])
             let text = body["before"]?.contains("river") == true ? "河岸" : "银行"
-            let reply = try JSONEncoder().encode(["provider": provider, "translation": text])
+            let reply = try JSONEncoder().encode(["provider": provider, "translation": text,
+                                                  "mode": text == "河岸" ? "context" : "direct"])
             try await Task.sleep(for: .milliseconds(30))
             return (reply, try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)))
         }, readCredential: { "fixture" })
@@ -317,16 +318,28 @@ final class LessonTests: XCTestCase {
         async let a = client.translateSelection(bank, provider: "azure")
         async let b = client.translateSelection(bank, provider: "azure")
         let pair = try await (a, b)
-        XCTAssertEqual(pair.0, "河岸")
-        XCTAssertEqual(pair.1, "河岸")
+        XCTAssertEqual(pair.0.translation, "河岸")
+        XCTAssertEqual(pair.0.methodLabel, "上下文翻译")
+        XCTAssertEqual(pair.1.translation, "河岸")
         _ = try await client.translateSelection(bank, provider: "azure")
         XCTAssertEqual(count, 1)
         let manual = try XCTUnwrap(QuerySelection.manual("bank"))
         let other = try await client.translateSelection(manual, provider: "azure")
-        XCTAssertEqual(other, "银行")
+        XCTAssertEqual(other.translation, "银行")
+        XCTAssertEqual(other.methodLabel, "选区直译")
         _ = try await client.translateSelection(manual, provider: "youdao")
         _ = try await client.translateSelection(manual, provider: "youdao")
         XCTAssertEqual(count, 4)
+    }
+
+    @MainActor
+    func testSelectionFallbackLabelAndLegacyReply() throws {
+        let data = Data(#"{"provider":"azure","translation":"银行","mode":"fallback"}"#.utf8)
+        let answer = try JSONDecoder().decode(CloudTranscription.SelectionResult.self, from: data)
+        XCTAssertEqual(answer.methodLabel, "选区直译（上下文提取失败）")
+        let legacy = Data(#"{"provider":"azure","translation":"银行"}"#.utf8)
+        let old = try JSONDecoder().decode(CloudTranscription.SelectionResult.self, from: legacy)
+        XCTAssertEqual(old.methodLabel, "翻译方式未提供")
     }
 
     @MainActor

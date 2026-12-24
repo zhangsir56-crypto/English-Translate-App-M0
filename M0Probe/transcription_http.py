@@ -528,7 +528,7 @@ if __name__ == "__main__":
             translate = partial(translate_english, request_batch=batch, reserve_characters=reserve)
             selection_providers["dictionary"] = (reserve, batch)
             selection_providers["azure"] = (
-                reserve, lambda query, *, aligned=False: batch([{"Text": query}], 15, aligned=aligned),
+                reserve, lambda query, *, aligned=False, plain=False: batch([{"Text": query}], 15, aligned=aligned, plain=plain),
             )
         push = None
         if key_file := os.environ.get("APNS_KEY_FILE"):

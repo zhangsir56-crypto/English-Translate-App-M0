@@ -119,49 +119,74 @@ def translate_selection(fields, providers):
     if provider not in providers:
         raise LookupError("Provider disabled")
     reserve, request = providers[provider]
-    # Build 20 still supplies context. Youdao receives and reserves only the selection.
     if provider == "youdao":
-        before = after = ""
-    partial = bool(before or after) and not re.search(r"[.!?。！？]", text)
-    aligned = provider == "azure" and partial
-    marked = not aligned and (provider == "azure" or bool(before or after))
+        reserve(_units(text))
+        return {"provider": provider, "translation": _validated(request(text), text, False)}
+    if not (before or after):
+        return _direct(text, reserve, request, "direct")
+
+    aligned = not re.search(r"[.!?。！？]", text)
     if aligned:
         query = " ".join(filter(None, (before, text, after)))
         if any(ord(c) > 0xffff for c in query):
             raise TargetMissing()
-    elif marked:
+    else:
         parts = [escape(v, quote=False) for v in (before, text, after)]
         parts[1] = "<b>" + parts[1] + "</b>"
         query = "<p>" + " ".join(filter(None, parts)) + "</p>"
-    else:
-        query = text
+    reserve(_units(query))
+    reply = request(query, aligned=True) if aligned else request(query)
+    translated = _azure_item(reply)
+    # Only target extraction can trigger another billable call.
+    try:
+        if aligned:
+            start = len(before) + int(bool(before))
+            value = aligned_target(query, start, text, translated)
+        else:
+            value = _marked_target(translated["text"])
+        value = _validated(value, text, aligned)
+    except TargetMissing:
+        return _direct(text, reserve, request, "fallback")
+    return {"provider": "azure", "translation": value, "mode": "context"}
+
+
+def _units(query):
     size = len(query.encode("utf-16-le")) // 2
     if size > 4096:
         raise SelectionTooLong()
-    reserve(size)
-    reply = request(query, aligned=True) if aligned else request(query)
-    if provider == "azure":
-        try:
-            item, = reply
-            translated, = item["translations"]
-            if not isinstance(translated, dict) or translated.get("to") != "zh-Hans":
-                raise TargetMissing()
-            start = len(before) + int(bool(before))
-            value = aligned_target(query, start, text, translated) if aligned else translated["text"]
-        except (KeyError, TypeError, ValueError):
-            raise TargetMissing() from None
-    else:
-        value = reply
+    return size
+
+
+def _azure_item(reply):
+    if not isinstance(reply, list) or len(reply) != 1 or not isinstance(reply[0], dict):
+        raise TargetMissing()
+    items = reply[0].get("translations")
+    if not isinstance(items, list) or len(items) != 1 or not isinstance(items[0], dict):
+        raise TargetMissing()
+    item = items[0]
+    value = item.get("text")
+    if (item.get("to") != "zh-Hans" or not isinstance(value, str)
+            or len(value) > 16384 or not re.search(r"[\u3400-\u9fff]", value)):
+        raise TargetMissing()
+    return item
+
+
+def _direct(text, reserve, request, mode):
+    reserve(_units(text))
+    value = _azure_item(request(text, plain=True))["text"]
+    return {"provider": "azure", "translation": _validated(value, text, False), "mode": mode}
+
+
+def _marked_target(value):
+    match = TARGET.fullmatch(value)
+    if not match or re.fullmatch(r"\s*<p>\s*<b>[^<>]*</b>\s*</p>\s*", value, re.I):
+        raise TargetMissing()
+    return unescape(match[1])
+
+
+def _validated(value, text, partial):
     if not isinstance(value, str) or len(value) > 16384:
         raise TargetMissing()
-    if marked:
-        match = TARGET.fullmatch(value)
-        if not match:
-            raise TargetMissing()
-        # A provider can move the marker around the entire context. Fail closed.
-        if (before or after) and re.fullmatch(r"\s*<p>\s*<b>[^<>]*</b>\s*</p>\s*", value, re.I):
-            raise TargetMissing()
-        value = unescape(match[1])
     value = value.strip()
     if not value or not re.search(r"[\u3400-\u9fff]", value):
         raise TargetMissing()
@@ -171,7 +196,7 @@ def translate_selection(fields, providers):
             raise TargetMissing()
         if value in {"这里", "那里", "这儿", "那儿"} and text.lower() not in {"there", "here"}:
             raise TargetMissing()
-    return {"provider": provider, "translation": value}
+    return value
 
 
 def request_youdao_text(query, *, app_id, secret):

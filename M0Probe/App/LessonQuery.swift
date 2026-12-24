@@ -206,7 +206,7 @@ private struct SelectionTranslationView: View {
     let selection: QuerySelection
     @State private var provider = "azure"
     @State private var request: UUID?
-    @State private var result: String?
+    @State private var result: CloudTranscription.SelectionResult?
     @State private var failure: String?
     @State private var copied = false
 
@@ -226,18 +226,18 @@ private struct SelectionTranslationView: View {
 
             if let result {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(result)
+                    Text(result.translation)
                         .font(.body)
                         .foregroundStyle(AppTheme.textPrimary)
                         .textSelection(.enabled)
                         .accessibilityIdentifier("selectionTranslation")
                     HStack {
-                        Label("仅目标选区译文", systemImage: "checkmark.circle.fill")
+                        Label(result.methodLabel, systemImage: "checkmark.circle.fill")
                             .font(.caption)
                             .foregroundStyle(AppTheme.secondary)
                         Spacer(minLength: 8)
                         Button {
-                            UIPasteboard.general.string = result
+                            UIPasteboard.general.string = result.translation
                             copied = true
                             Task { @MainActor in
                                 try? await Task.sleep(for: .seconds(1.5))
@@ -294,8 +294,8 @@ private struct SelectionTranslationView: View {
             Text("选区译文 · " + (provider == "azure" ? "Azure Translator" : "有道选区直译"))
         } footer: {
             Text(provider == "youdao" ? "点按后仅将选文发给有道，不使用前后文。可能消耗额度。" :
-                 selection.hasContext ? "点按后将选文和所示上下文发给所选服务，仅显示选文译文。可能消耗额度。" :
-                    "点按后仅发送选文，可能消耗额度。")
+                 selection.hasContext ? "优先结合上下文翻译。若无法提取选区译文，Azure 会再直译一次选文，两次均计入额度。" :
+                    "无可用上下文，仅直译选文一次，可能消耗额度。")
         }
         .listRowBackground(AppTheme.card)
         .onDisappear { request = nil }

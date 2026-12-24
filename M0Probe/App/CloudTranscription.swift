@@ -39,6 +39,22 @@ final class CloudTranscription {
         else { pausedPolling.removeAll() }
     }
 
+    struct SelectionResult: Decodable, Sendable {
+        let provider: String
+        let translation: String
+        let mode: String?
+
+        var methodLabel: String {
+            if provider == "youdao" { return "仅目标选区译文" }
+            switch mode {
+            case "context": return "上下文翻译"
+            case "direct": return "选区直译"
+            case "fallback": return "选区直译（上下文提取失败）"
+            default: return "翻译方式未提供"
+            }
+        }
+    }
+
     private struct SelectionKey: Hashable {
         let provider: String
         let before: String
@@ -47,8 +63,8 @@ final class CloudTranscription {
         let account: SHA256.Digest
     }
 
-    @ObservationIgnored private var selections: [SelectionKey: Task<String, Error>] = [:]
-    @ObservationIgnored private var recent: [SelectionKey: (date: Date, value: String)] = [:]
+    @ObservationIgnored private var selections: [SelectionKey: Task<SelectionResult, Error>] = [:]
+    @ObservationIgnored private var recent: [SelectionKey: (date: Date, value: SelectionResult)] = [:]
     private let uploads: any TranscriptionUploading
     private let requestData: (URLRequest) async throws -> (Data, URLResponse)
     private let readCredential: (() throws -> String?)?
@@ -320,7 +336,7 @@ final class CloudTranscription {
         return reply
     }
 
-    func translateSelection(_ selection: QuerySelection, provider: String) async throws -> String {
+    func translateSelection(_ selection: QuerySelection, provider: String) async throws -> SelectionResult {
         guard let token = try credential() else { throw Failure.bindingNeeded }
         let direct = provider == "youdao"
         let key = SelectionKey(provider: provider, before: direct ? "" : selection.before, text: selection.text,
@@ -330,7 +346,6 @@ final class CloudTranscription {
         if let hit = recent[key], Date().timeIntervalSince(hit.date) < 300 { return hit.value }
         if let pending = selections[key] { return try await pending.value }
         let task = Task { @MainActor () async throws -> String in
-            struct Reply: Decodable { let provider: String; let translation: String }
             let fields = ["provider": provider, "before": key.before, "text": key.text, "after": key.after]
             let data: Data
             do {
@@ -342,11 +357,11 @@ final class CloudTranscription {
             catch Failure.http(503) { throw SelectionFailure.disabled }
             catch Failure.http(401) { throw Failure.bindingNeeded }
             catch { throw SelectionFailure.network }
-            guard let reply = try? JSONDecoder().decode(Reply.self, from: data), reply.provider == provider,
+            guard let reply = try? JSONDecoder().decode(SelectionResult.self, from: data), reply.provider == provider,
                   !reply.translation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             else { throw SelectionFailure.missing }
             guard try self.credential() == token else { throw Failure.bindingNeeded }
-            return reply.translation
+            return reply
         }
         selections[key] = task
         defer { selections[key] = nil }
