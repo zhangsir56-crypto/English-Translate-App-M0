@@ -25,6 +25,7 @@ struct LearningView: View {
     @State private var attachment = Attachment.pdf
     @State private var captions: [Caption] = []
     @State private var captionVersion = 0
+    @State private var vocabularyTranscript: VocabularyTranscript?
     @State private var transcriptLoadVersion = 0
     #if DEBUG
     @State private var paintedCues = "—"
@@ -116,7 +117,8 @@ struct LearningView: View {
             }
             .background { attachmentImporter }
             .sheet(item: $query, onDismiss: closeQuery) { item in
-                LessonQueryCard(query: item, clip: podcastClip(for: item))
+                LessonQueryCard(query: item, clip: podcastClip(for: item),
+                                lessonID: lesson.id, lessonTitle: lesson.title)
             }
             .alert("操作未完成", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("好") { error = nil }
@@ -340,7 +342,8 @@ struct LearningView: View {
             }
             let range = menuRange ?? view.selectedRange
             let selection = coordinator.query(range, lessonID: lesson.id, version: captionVersion)
-            query = LessonQuery(selection: selection, hint: selection == nil ? "请长按选取英文字幕，或在此手动输入。" : "")
+            query = LessonQuery(selection: selection, hint: selection == nil ? "请长按选取英文字幕，或在此手动输入。" : "",
+                                transcript: vocabularyTranscript)
         } else if let document, let view = readers.pdf, view.document === document,
                   let selected = view.currentSelection, let fingerprint = lesson.pdfFingerprint {
             query = LessonQuery.pdf(selected, document: document, lessonID: lesson.id, fingerprint: fingerprint, readers: readers)
@@ -812,19 +815,27 @@ struct LearningView: View {
         let loadVersion = transcriptLoadVersion
         guard let data = lesson.transcriptData, let fingerprint = lesson.mediaFingerprint else {
             captions = []
+            vocabularyTranscript = nil
             captionVersion += 1
             return
         }
         let duration = lesson.duration
         let readerAtLoad = reader
+        let lessonID = lesson.id
+        let taskID = lesson.lastCloudTaskID
+        let version = captionVersion + 1
         Task { @MainActor in
             do {
-                let decoded = try await Task.detached(priority: .userInitiated) {
-                    try SavedTranscript.decode(data, fingerprint: fingerprint, duration: duration)
+                let (decoded, snapshot) = try await Task.detached(priority: .userInitiated) {
+                    let rows = try SavedTranscript.decode(data, fingerprint: fingerprint, duration: duration)
+                    let snapshot = VocabularyTranscript(lessonID: lessonID, displayVersion: version,
+                                                        mediaFingerprint: fingerprint, taskID: taskID, captions: rows)
+                    return (rows, snapshot)
                 }.value
                 guard loadVersion == transcriptLoadVersion, lesson.transcriptData == data else { return }
                 captions = decoded
-                captionVersion += 1
+                vocabularyTranscript = snapshot
+                captionVersion = version
                 if selectReader && reader == readerAtLoad { reader = 0 }
             } catch {
                 guard loadVersion == transcriptLoadVersion else { return }
@@ -845,19 +856,19 @@ struct LearningView: View {
         Task { @MainActor in
             defer { busy = false }
             do {
-                let (data, decoded) = try await Task.detached(priority: .userInitiated) {
+                let data = try await Task.detached(priority: .userInitiated) {
                     let access = source.startAccessingSecurityScopedResource()
                     defer { if access { source.stopAccessingSecurityScopedResource() } }
                     let file = try FileHandle(forReadingFrom: source)
                     defer { try? file.close() }
                     let data = try file.read(upToCount: SavedTranscript.maximumBytes + 1) ?? Data()
-                    return (data, try SavedTranscript.decode(data, fingerprint: fingerprint, duration: duration))
+                    _ = try SavedTranscript.decode(data, fingerprint: fingerprint, duration: duration)
+                    return data
                 }.value
                 lesson.transcriptData = data
                 do { try context.save() }
                 catch { context.rollback(); throw error }
-                captions = decoded
-                captionVersion += 1
+                // The transcriptData observer installs captions and their source snapshot together.
                 followsCaption = true
                 reader = 0
             } catch { self.error = "字幕未导入：\(error.localizedDescription)" }

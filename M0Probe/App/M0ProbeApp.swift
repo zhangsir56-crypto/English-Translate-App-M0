@@ -48,7 +48,7 @@ private struct MainTabView: View {
             .accessibilityHidden(selectedTab != 0)
 
             if selectedTab == 1 {
-                VocabularyPlaceholderView()
+                VocabularyView()
             } else if selectedTab == 2 {
                 SettingsView(isActive: true)
             }
@@ -106,20 +106,5 @@ private struct MainTabView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(label)
         .accessibilityAddTraits(active ? .isSelected : [])
-    }
-}
-
-private struct VocabularyPlaceholderView: View {
-    var body: some View {
-        NavigationStack {
-            ContentUnavailableView {
-                Label("生词本即将上线", systemImage: "bookmark")
-            } description: {
-                Text("将在后续阶段支持长按查词收藏、语境回溯与多格式导出。")
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(AppTheme.canvas)
-            .navigationTitle("生词本")
-        }
     }
 }

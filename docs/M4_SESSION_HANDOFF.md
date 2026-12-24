@@ -1,6 +1,6 @@
 # M4 独立会话交接与分阶段执行单
 
-2026-12-24 建立。适用于新会话和上下文压缩后的恢复。M4-1 已按授权推送 bd7ce74 并通过一次[云验证 #75](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51544912310)。授权已执行完毕，M4-2 等待用户确认。
+2026-12-24 建立。适用于新会话和上下文压缩后的恢复。M4-1 已按授权推送 bd7ce74 并通过一次[云验证 #75](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51544912310)。该次授权已执行完毕。M4-2 已获准本地开发并完成本地实现，待原生验证。未获新推送或云验证授权。
 
 ## 一、每次接手先做什么
 
@@ -61,7 +61,7 @@
 
 - Lesson / LessonFiles 已有 UUID、文件指纹、字幕数据和任务 ID。收藏独立实体引用 UUID，保存课程标题快照，避免级联删除和重复保存大文件。旧库先试增量迁移，失败不得删库重建。
 - QuerySelection、CaptionText、SavedTranscript、PodcastClip 已有选区、上下文、词级原声和整句回退。captionVersion 仅内存有效。长期定位用英文句内偏移与稳定版本，补译中文不改变位置。跨页 PDF 在 LessonQuery 中会变成手动草稿，要保留可核实的页范围，用户改写后不冒充原位置。
-- 查询结果分散在 LessonQuery 和 DictionarySections 的局部状态。M4-2 仅汇总当前选区结果，隔离迟到响应，禁止因收藏再次触发计费。复用 DictionaryLookup、LocalPronunciation 和 QueryAudio 现有来源、签名资源与互斥播放。替换生词本占位页同时更新 LibraryUITests。
+- M4-2 的 LessonQuery 与 DictionarySections 共用当前选区的离线结果，在线结果隔离，禁止因收藏再次触发计费。生词本已替换占位页并扩展 LibraryUITests。后续继续复用 DictionaryLookup、LocalPronunciation 和 QueryAudio 现有来源、签名资源与互斥播放。
 - 60 课、1000 收藏验证启动、搜索、内存、电量、临时空间和导出。列表按需加载，不在启动时遍历媒体或全量算指纹，避免阻塞播放与主线程。检查系统字号、VoiceOver、深浅主题、通知跳转和旧课升级。
 
 ## 八、来源许可
@@ -81,7 +81,7 @@
 | M4-7 | 性能、许可、回归、Antigravity 整合 | M1～M3 无回归，容量达标，所有交付阻塞项关闭 |
 | M4-8 | 云验证、TestFlight、真机、PR、预合并 | 复核完整工程，获用户批准后合并 main，创建可恢复新标签 |
 
-M4-1 已通过核心、模拟器宿主、UI 和无签名 Release 检查，实际覆盖安装仍在 M4-8 复验。下一阶段为 M4-2，未启动。阶段进度与复验情况以 M4_STATUS.md 为准。每一步分别记录模拟/离线、本地静态、原生编译与测试、真实 API、真机验收。未获相应授权不得执行外部步骤。
+M4-1 已通过核心、模拟器宿主、UI 和无签名 Release 检查，实际覆盖安装仍在 M4-8 复验。M4-2 的收藏、列表、详情和编辑删除已完成本地实现及离线检查，待原生验证。M4-3 未启动。阶段进度与复验情况以 M4_STATUS.md 为准。每一步分别记录模拟/离线、本地静态、原生编译与测试、真实 API、真机验收。未获相应授权不得执行外部步骤。
 
 ## 十、职责和版本纪律
 

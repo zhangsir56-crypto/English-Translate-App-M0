@@ -180,7 +180,7 @@ final class LibraryUITests: XCTestCase {
             XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "englishpod_C0010pb")).count, 1)
             XCTAssertTrue(app.buttons["课程库"].waitForExistence(timeout: 5), app.debugDescription)
             app.buttons["生词本"].tap()
-            XCTAssertTrue(app.staticTexts["生词本即将上线"].waitForExistence(timeout: 5), app.debugDescription)
+            XCTAssertTrue(app.staticTexts["还没有收藏"].waitForExistence(timeout: 5), app.debugDescription)
             app.buttons["设置"].tap()
             XCTAssertTrue(app.staticTexts["设备状态"].waitForExistence(timeout: 5), app.debugDescription)
             app.buttons["课程库"].tap()
@@ -194,6 +194,21 @@ final class LibraryUITests: XCTestCase {
             app.buttons["lessonQuery"].tap()
             let closeQuery = app.buttons["closeLessonQuery"]
             XCTAssertTrue(closeQuery.waitForExistence(timeout: 5))
+            let input = app.descendants(matching: .any)["manualQueryInput"].firstMatch
+            XCTAssertTrue(input.waitForExistence(timeout: 5), app.debugDescription)
+            input.tap()
+            input.typeText("take care")
+            app.buttons["预览选文"].tap()
+            let save = app.buttons["saveVocabulary"]
+            XCTAssertTrue(save.waitForExistence(timeout: 5), app.debugDescription)
+            if !save.isHittable { app.swipeUp() }
+            app.buttons["暂不保存"].tap()
+            XCTAssertTrue(save.waitForNonExistence(timeout: 5))
+            app.buttons["加入生词本？"].tap()
+            XCTAssertTrue(save.waitForExistence(timeout: 5))
+            if !save.isHittable { app.swipeUp() }
+            save.tap()
+            XCTAssertTrue(app.descendants(matching: .any)["已加入生词本"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
             closeQuery.tap()
             XCTAssertTrue(app.buttons["播放"].waitForExistence(timeout: 5))
             app.buttons["播放"].tap()
@@ -297,6 +312,32 @@ final class LibraryUITests: XCTestCase {
             XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 10), .completed)
             XCTAssertTrue(pdf.waitForExistence(timeout: 10), app.debugDescription)
             XCTAssertEqual(pdf.value as? String, page)
+        }
+
+        XCTContext.runActivity(named: "Vocabulary survives relaunch, edits and delete cancellation") { _ in
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            app.buttons["生词本"].tap()
+            let row = app.buttons["vocabularyRow"].firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 5), app.debugDescription)
+            XCTAssertTrue(row.label.contains("take care"), row.label)
+            row.tap()
+            let note = app.descendants(matching: .any)["vocabularyNote"].firstMatch
+            XCTAssertTrue(note.waitForExistence(timeout: 5))
+            note.tap()
+            note.typeText("farewell")
+            app.buttons["saveVocabularyEdits"].tap()
+            XCTAssertTrue(note.waitForNonExistence(timeout: 5))
+            row.tap()
+            XCTAssertTrue(note.waitForExistence(timeout: 5))
+            XCTAssertEqual(note.value as? String, "farewell")
+            let remove = app.buttons["deleteVocabulary"]
+            if !remove.isHittable { app.swipeUp() }
+            remove.tap()
+            app.alerts.buttons["取消"].tap()
+            XCTAssertTrue(remove.waitForExistence(timeout: 5))
+            remove.tap()
+            app.alerts.buttons["删除"].tap()
+            XCTAssertTrue(app.staticTexts["还没有收藏"].waitForExistence(timeout: 5), app.debugDescription)
         }
     }
 }

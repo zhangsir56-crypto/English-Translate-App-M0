@@ -160,6 +160,7 @@ struct LessonQuery: Identifiable {
     var hint = ""
     var draft = ""
     var crossPageSelection: QuerySelection?
+    var transcript: VocabularyTranscript?
 
     func preview(_ text: String) -> QuerySelection? {
         if let saved = crossPageSelection, text.utf16.elementsEqual(saved.original.utf16) { return saved }
@@ -725,9 +726,46 @@ private struct LessonQueryAudioSection: View {
     }
 }
 
+enum SelectionContext {
+    static func text(before: String, target: String, after: String) -> AttributedString {
+        var result = AttributedString()
+        if !before.isEmpty {
+            var prefix = AttributedString(before + leadingGap(after: before))
+            prefix.swiftUI.font = .subheadline
+            prefix.swiftUI.foregroundColor = .secondary
+            result.append(prefix)
+        }
+        var highlight = AttributedString(target)
+        highlight.swiftUI.font = .subheadline.weight(.semibold)
+        highlight.swiftUI.foregroundColor = AppTheme.textPrimary
+        highlight.swiftUI.backgroundColor = AppTheme.highlight
+        result.append(highlight)
+        if !after.isEmpty {
+            var suffix = AttributedString(trailingGap(before: after) + after)
+            suffix.swiftUI.font = .subheadline
+            suffix.swiftUI.foregroundColor = .secondary
+            result.append(suffix)
+        }
+        return result
+    }
+
+    private static func leadingGap(after text: String) -> String {
+        guard let last = text.last else { return "" }
+        return "([“‘—-".contains(last) ? "" : " "
+    }
+
+    private static func trailingGap(before text: String) -> String {
+        guard let first = text.first else { return "" }
+        return ".,!?;:)]”’—-".contains(first) ? "" : " "
+    }
+}
+
 struct LessonQueryCard: View {
     let query: LessonQuery
     let clip: PodcastClip?
+    let lessonID: UUID
+    let lessonTitle: String
+    @State private var offline: QueryLexicon?
     @Environment(\.dismiss) private var dismiss
     @State private var audio = QueryAudio()
     @Environment(\.scenePhase) private var scenePhase
@@ -741,12 +779,16 @@ struct LessonQueryCard: View {
         NavigationStack {
             List {
                 if !editing, let selection = activeSelection {
+                    let lexicon = offline?.text == selection.text ? offline : nil
                     selectionHeaderSection(selection)
+                    VocabularyCaptureSection(selection: selection, lessonID: lessonID, lessonTitle: lessonTitle,
+                                             transcript: query.transcript, lexicon: lexicon)
+                        .id("vocabulary|" + selectionIdentity(selection))
                     if selection.hasContext {
                         contextSection(selection)
                     }
                     LessonQueryAudioSection(selection: selection, clip: manual == nil ? clip : nil, audio: audio)
-                    DictionarySections(text: selection.text)
+                    DictionarySections(text: selection.text, lexicon: lexicon)
                         .id(selection.text)
                     SelectionTranslationView(selection: selection)
                         .id(selectionIdentity(selection))
@@ -772,6 +814,11 @@ struct LessonQueryCard: View {
                 }
             }
             .onAppear { draft = query.draft }
+            .task(id: activeSelection?.text) {
+                guard let text = activeSelection?.text, offline?.text != text else { return }
+                let result = await Task.detached(priority: .userInitiated) { QueryLexicon(text) }.value
+                if !Task.isCancelled { offline = result }
+            }
         }
         .tint(AppTheme.primary)
         .presentationDetents([.medium, .large])
@@ -865,7 +912,7 @@ struct LessonQueryCard: View {
 
     private func contextSection(_ selection: QuerySelection) -> some View {
         Section("参考上下文") {
-            Text(contextText(for: selection))
+            Text(SelectionContext.text(before: selection.before, target: selection.text, after: selection.after))
                 .lineSpacing(3)
                 .padding(.vertical, 2)
                 .accessibilityLabel(contextAccessibilityLabel(for: selection))
@@ -892,6 +939,7 @@ struct LessonQueryCard: View {
         Section {
             TextField("输入英文单词、短语或句子", text: $draft, axis: .vertical)
                 .lineLimit(3...8)
+                .accessibilityIdentifier("manualQueryInput")
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 Button {
@@ -926,44 +974,12 @@ struct LessonQueryCard: View {
         selection.before + "\u{1F}" + selection.text + "\u{1F}" + selection.after
     }
 
-    private func contextText(for selection: QuerySelection) -> AttributedString {
-        var result = AttributedString()
-        if !selection.before.isEmpty {
-            var before = AttributedString(selection.before + leadingGap(after: selection.before))
-            before.swiftUI.font = .subheadline
-            before.swiftUI.foregroundColor = .secondary
-            result.append(before)
-        }
-        var target = AttributedString(selection.text)
-        target.swiftUI.font = .subheadline.weight(.semibold)
-        target.swiftUI.foregroundColor = AppTheme.textPrimary
-        target.swiftUI.backgroundColor = AppTheme.highlight
-        result.append(target)
-        if !selection.after.isEmpty {
-            var after = AttributedString(trailingGap(before: selection.after) + selection.after)
-            after.swiftUI.font = .subheadline
-            after.swiftUI.foregroundColor = .secondary
-            result.append(after)
-        }
-        return result
-    }
-
     private func contextAccessibilityLabel(for selection: QuerySelection) -> String {
         var parts: [String] = []
         if !selection.before.isEmpty { parts.append("前文：\(selection.before)") }
         parts.append("选文：\(selection.text)")
         if !selection.after.isEmpty { parts.append("后文：\(selection.after)") }
         return parts.joined(separator: "；")
-    }
-
-    private func leadingGap(after text: String) -> String {
-        guard let last = text.last else { return "" }
-        return "([“‘—-".contains(last) ? "" : " "
-    }
-
-    private func trailingGap(before text: String) -> String {
-        guard let first = text.first else { return "" }
-        return ".,!?;:)]”’—-".contains(first) ? "" : " "
     }
 
     private func sourceIcon(_ selection: QuerySelection) -> String {

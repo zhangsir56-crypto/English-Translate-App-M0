@@ -1,6 +1,31 @@
 # M4 开发与验收记录
 
-当前阶段 **M4-1 云验证通过，M4-2 等待确认**。接手先读 [独立会话交接第九节](M4_SESSION_HANDOFF.md#九m4-分阶段开发计划固定执行顺序)。M4-2～M4-8 未开始。后续按该表逐项推进，保留全部未通过项。
+当前阶段 **M4-2 本地实现完成，待原生验证**。接手先读 [独立会话交接第九节](M4_SESSION_HANDOFF.md#九m4-分阶段开发计划固定执行顺序)。M4-3～M4-8 未开始。
+
+## 2026-12-24 · M4-2 查询卡收藏与生词本
+
+用户授权本地开发。基线 ca39578，工作树 English-Translate-App-M4，分支 codex/m4-vocabulary。未推送或触发云验证，未调用业务 API、部署、上传或合并。#75 的通过结论只适用于 M4-1。
+
+### 已实现
+
+- [查询卡](../M0Probe/App/LessonQuery.swift)与[收藏选项](../M0Probe/App/VocabularyCapture.swift)主动显示保存和暂不保存。默认只保存原文，可改建议类型，可选一条离线释义及相应词性、可用美式 IPA，也可只带音标。相关词条显示词头和匹配提示，不借用原形 IPA。选项明确提示[授权限制](M4_CONTENT_LICENSES.md)。
+- [词典](../M0Probe/App/DictionarySections.swift)和收藏共用本次选区的后台离线读取，选文改变后忽略迟到结果。在线查询仍需用户点按，收藏不发请求。[学习页](../M0Probe/App/LearningView.swift)在解码字幕时同时计算版本，查询时固定快照。手动调整转为手动来源，未改动的跨页预览保留 PDF 位置。
+- [生词本](../M0Probe/App/VocabularyView.swift)替换 [M0ProbeApp](../M0Probe/App/M0ProbeApp.swift) 占位页。[存储](../M0Probe/App/VocabularyStore.swift)按收藏时间倒序读取列表字段，详情单独读取。按 UUID 筛选课程，搜索原文、规范化选文及译文。显示原课程名、来源已删除、字幕时间或 PDF 页码、上下文和归属。支持补译、编辑备注、放弃修改和删除确认。写入成功才关闭详情或反馈成功，失败保留输入，重复收藏不覆盖。
+- [模型](../M0Probe/App/VocabularyEntry.swift)只增加类型枚举遍历能力，持久化字段不变。已更新 [Xcode 工程](../M0Probe/M0Probe.xcodeproj/project.pbxproj)。本阶段只展示来源快照，回到课程、校验最新媒体版本和回放交给 M4-3。
+
+### 本地证据与剩余验收
+
+| 检查 | 结果与边界 |
+|---|---|
+| verify_project.py | 124 个 PBX 对象、36 项 Swift 文件引用、目标归属、iOS 18 配置和资源校验通过。3,865 个录音和 264 份补充资源记录通过。未验证 Swift 类型和语法 |
+| 既有离线回归 | 107 项 Python 测试通过，两个 XLSX 自检脚本通过。未执行 Swift 收藏逻辑，也未验收产品导出 |
+| 只读样本核对 | English.sqlite 的 go 有 3 义及美式 IPA，running 关联 run，CMUdict.sqlite 有 running 自身读音 |
+| [新增 5 项宿主测试](../M0Probe/Tests/VocabularyCaptureTests.swift) | 已写，待运行。覆盖类型、仅原文、选义/音标归属、旧选区隔离、列表排序与筛选、改名与删除、跨页调整 |
+| [课程 UI 回归](../M0Probe/UITests/LibraryUITests.swift) | 已扩展，待运行。覆盖空列表、暂不保存再主动收藏、强退重启、备注重开、取消删除及确认删除 |
+
+- [ ] Windows 未安装 Swift 和 Xcode。下一步须另获推送及单次云验证授权，运行 Swift 核心、宿主、UI 和无签名 Release，核对新增测试逐项结果及 M3 查询和播放回归。特别检查键盘、半屏查询卡、选项菜单及 UI 自动化定位。
+- [ ] 原生复查多义词与仅原文、断网重启、不同语境、保存失败保留输入、改名和删课、跨页选文。失败注入沿用 [M4-1 存储测试](../M0Probe/Tests/VocabularyStoreTests.swift)，实际低空间和真机尚未验收。
+- [ ] Azure 和有道仍待许可核实。60 课、1000 收藏的性能与辅助功能按 M4-7 验收，覆盖安装留在 M4-8。M4-3 需另行确认。
 
 ## 2026-12-24 · M4-1 云验证通过
 
@@ -16,7 +41,7 @@
 
 现有 LessonTests.swift 第 619、620 行在 async let 中访问 mainContext 有两条 Swift 6 语言模式并发警告。该文件与 main 相同，本轮未修改，当前构建通过。模拟器的系统语音资源查询及音频负载日志不作为真机听感证据。
 
-下一阶段为 M4-2，等待用户确认。M4-8 真机仍需用 0.1（23）覆盖安装复查真实课程数据。本次使用构造的旧库和模拟磁盘错误。第三方字段许可仍按[许可矩阵](M4_CONTENT_LICENSES.md)逐项跟进。
+该次验证结束时 M4-2 尚未启动。M4-8 真机仍需用 0.1（23）覆盖安装复查真实课程数据。本次使用构造的旧库和模拟磁盘错误。第三方字段许可仍按[许可矩阵](M4_CONTENT_LICENSES.md)逐项跟进。
 
 ## 2026-12-24 · M4-1 本地收藏基础（云验证前）
 

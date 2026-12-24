@@ -3,9 +3,10 @@ import SwiftUI
 struct DictionarySections: View {
     let text: String
     @State private var started = false
-    @State private var localEntry: WiktionaryEntry?
-    @State private var localLoading = false
-    @State private var localUnavailable = false
+    let lexicon: QueryLexicon?
+    private var localEntry: WiktionaryEntry? { lexicon?.entry }
+    private var localLoading: Bool { lexicon == nil }
+    private var localUnavailable: Bool { lexicon?.unavailable == true }
     @State private var request: UUID?
     @State private var reply: DictionaryReply?
     @State private var failure: String?
@@ -15,7 +16,8 @@ struct DictionarySections: View {
         if started {
             if text.utf16.count <= 256 && !text.contains(where: \.isWhitespace) {
                 Section("本地音标 · CMUdict") {
-                    PronunciationContent(text: text)
+                    PronunciationContent(text: text, result: lexicon?.pronunciation,
+                                         failed: !localLoading && lexicon?.pronunciation == nil)
                         .id(text)
                 }
                 .listRowBackground(AppTheme.card)
@@ -158,21 +160,7 @@ struct DictionarySections: View {
 
     private func lookup() {
         guard request == nil else { return }
-        if !started {
-            started = true
-            localLoading = true
-            let original = text
-            Task { @MainActor in
-                defer { localLoading = false }
-                do {
-                    localEntry = try await Task.detached(priority: .userInitiated) {
-                        try WiktionaryEntry.lookup(original)
-                    }.value
-                } catch {
-                    localUnavailable = true
-                }
-            }
-        }
+        started = true
         guard text.utf16.count <= 100 else {
             failure = "Azure 查词最多支持 100 个 UTF-16 单元，请缩小选区或使用下方翻译。"
             return
@@ -197,8 +185,8 @@ struct DictionarySections: View {
 
 private struct PronunciationContent: View {
     let text: String
-    @State private var result: LocalPronunciation?
-    @State private var failed = false
+    let result: LocalPronunciation?
+    let failed: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -252,18 +240,6 @@ private struct PronunciationContent: View {
             }
         }
         .padding(.vertical, 2)
-        .task(id: text) {
-            let word = text
-            do {
-                let entry = try await Task.detached(priority: .userInitiated) {
-                    try LocalPronunciation.lookup(word)
-                }.value
-                guard !Task.isCancelled else { return }
-                result = entry
-            } catch {
-                if !Task.isCancelled { failed = true }
-            }
-        }
     }
 }
 
@@ -346,19 +322,8 @@ private struct OfflineSenseRow: View {
     let number: Int
     let raw: String
 
-    private var parsed: (pos: String?, body: String) {
-        if let separator = raw.range(of: " · ") {
-            let prefix = String(raw[..<separator.lowerBound])
-            let body = String(raw[separator.upperBound...])
-            if (1...8).contains(prefix.count), !prefix.contains(" "), !body.isEmpty {
-                return (prefix, body)
-            }
-        }
-        return (nil, raw)
-    }
-
     var body: some View {
-        let sense = parsed
+        let sense = QueryLexicon.parse(raw)
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text("\(number).")
                 .font(.caption.weight(.semibold))

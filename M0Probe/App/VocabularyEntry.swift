@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 
-enum VocabularyKind: String, Sendable {
+enum VocabularyKind: String, CaseIterable, Sendable {
     case word, phrase, sentence
 }
 
