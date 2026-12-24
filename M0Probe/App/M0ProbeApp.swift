@@ -7,7 +7,7 @@ struct M0ProbeApp: App {
     private let container: Result<ModelContainer, Error>
 
     init() {
-        container = Result { try ModelContainer(for: Lesson.self) }
+        container = Result { try ModelContainer(for: Lesson.self, VocabularyEntry.self) }
     }
 
     var body: some Scene {

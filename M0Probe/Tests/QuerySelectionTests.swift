@@ -99,6 +99,7 @@ final class QuerySelectionTests: XCTestCase {
         XCTAssertEqual(result.source, .transcript(lessonID: lesson, version: 7, cues: 2...2, start: 2.5, end: 3))
         XCTAssertEqual(result.range, range)
         XCTAssertEqual(result.text, "record")
+        XCTAssertEqual(result.spans, [VocabularySpan(index: 2, range: NSRange(location: 12, length: 6))])
         XCTAssertEqual(result.before, "Before. We record a")
         XCTAssertEqual(result.after, ". After.")
         XCTAssertTrue(result.hasContext)

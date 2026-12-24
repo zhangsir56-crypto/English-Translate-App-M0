@@ -35,6 +35,7 @@ struct QuerySelection: Equatable, Sendable {
     }
 
     let source: Source
+    let spans: [VocabularySpan]
     let wordWindow: ClosedRange<Double>?
     // UTF-16 offsets in the displayed transcript or the original PDF page, never in the normalized text.
     let range: NSRange?
@@ -45,7 +46,8 @@ struct QuerySelection: Equatable, Sendable {
     var hasContext: Bool { !before.isEmpty || !after.isEmpty }
 
     fileprivate init?(source: Source, range: NSRange?, original: String, before: String = "", after: String = "",
-                      wordWindow: ClosedRange<Double>? = nil) {
+                      wordWindow: ClosedRange<Double>? = nil, spans: [VocabularySpan] = []) {
+        self.spans = spans
         self.wordWindow = wordWindow
         self.source = source
         self.range = range
@@ -65,10 +67,22 @@ struct QuerySelection: Equatable, Sendable {
         guard pageIndex >= 0, let bounds = range.checkedBounds(in: page) else { return nil }
         let source = Source.pdf(lessonID: lessonID, fingerprint: fingerprint, pageIndex: pageIndex)
         let original = String(page[bounds])
-        guard reliableOrder else { return QuerySelection(source: source, range: range, original: original) }
+        let spans = [VocabularySpan(index: pageIndex, range: range)]
+        guard reliableOrder else {
+            return QuerySelection(source: source, range: range, original: original, spans: spans)
+        }
 
         let (before, after) = context(in: page, target: range)
-        return QuerySelection(source: source, range: range, original: original, before: before, after: after)
+        return QuerySelection(source: source, range: range, original: original, before: before, after: after,
+                              spans: spans)
+    }
+
+    static func crossPagePDF(_ original: String, lessonID: UUID, fingerprint: String,
+                             spans: [VocabularySpan]) -> QuerySelection? {
+        guard let first = spans.first, let last = spans.last, first.index >= 0, first.index < last.index,
+              spans.allSatisfy({ $0.offset >= 0 && $0.length > 0 }) else { return nil }
+        return QuerySelection(source: .pdf(lessonID: lessonID, fingerprint: fingerprint, pageIndex: first.index),
+                              range: nil, original: original, spans: spans)
     }
 
     private static func normalized(_ value: String) -> String {
@@ -165,8 +179,12 @@ struct CaptionText {
             // Intermediate cues are played in full, so only both selection edges require word times.
             window = leftSpan.lowerBound...rightSpan.upperBound
         }
+        let spans = pieces.map { piece in
+            VocabularySpan(index: piece.index, range: NSRange(
+                location: piece.range.location - ranges[piece.index].location, length: piece.range.length))
+        }
         return QuerySelection(source: source, range: range, original: original, before: before, after: after,
-                              wordWindow: window)
+                              wordWindow: window, spans: spans)
     }
 }
 

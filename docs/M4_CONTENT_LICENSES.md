@@ -1,0 +1,28 @@
+# M4 内容来源及许可记录
+
+2026-12-24 · 对应 R8 / R9。下表记录当前工程决策与待核条件，不能替代个人账户实际协议。每次更新写明依据、日期、适用字段和具体用途。接口调用成功、免费额度或 M3 已展示均不能单独证明后续用途已获授权。
+
+| 来源与字段 | 本地收藏 | XLSX / CSV / PDF / Markdown | 私人 ima | 必要处理 |
+|---|---|---|---|---|
+| 用户自写译文、短句、备注 | 可 | 可 | 用户选择后可 | 标注用户自写，修改第三方释义保留原归属 |
+| 课程选文、字幕、PDF 及上下文 | 限有权使用范围 | 逐材料确认 | 云端单独确认 | 保留课程标题、来源及必要作者信息，不绕过 PDF 禁止复制；手动输入不能证明权属 |
+| Azure Translator 目标译文 | 待核，暂阻止 | 待核 | 待核 | 核对订阅对用户选区译文的留存、离线、分享和上传规定及署名样式 |
+| Azure Dictionary Lookup 释义、词性及 Examples 例句 | 待核，暂阻止 | 待核 | 待核 | 词典和例句分别取证，不套用普通机器翻译结论 |
+| 有道文本翻译 | 存在缓存限制，暂阻止 | 待明确许可 | 待明确许可 | 核对第 9.2 条和账户特别约定，必要时取得书面许可 |
+| Wiktionary 释义、词性、美式 IPA | 按条目许可 | 按许可并随附归属 | 需兼容平台条款 | 贡献者、实际词条或修订 URL、CC BY-SA 4.0、修改说明，按适用范围同许可；无修订号保留数据来源和日期 |
+| CMUdict 本地换算 IPA | 按许可 | 分发时带适用声明 | 需保留适用声明 | 标注“本地音标 · CMUdict”，使用现有离线库中的版权、条件和免责声明 |
+| Commons 真人录音 | 只复用已有许可资源 | 不导出音频 | 不上传音频 | 按文件保留作者、来源、许可及转码说明，不复制录音包 |
+| 用户课程原声及源文件 | 仅引用课程现有文件 | 不导出源文件 | 不上传源文件 | 删除后仅保留有权留存的学习快照。TTS 也不落入收藏 |
+
+## M4-1 实现边界
+
+VocabularyCredit 逐字段标注来源，VocabularyStore 在插入前拒绝未获准的 Azure 和有道字段。Wiktionary 需要词头、来源、许可和修改说明，CMUdict 记录提供者，独立声明复用原资源。课程快照的前提是用户拥有相应权利。当前只是本地准入和来源数据，未实现文件及 ima 的字段判断。测试用自写文本，不调用供应商。禁止将本地允许直接推导成可导出或可上传。
+
+M4-2 需要显式呈现限制，允许用户选择仅存原文并后补。M4-4～6 逐字段、逐用途检查署名和授权，遇有限制先报告 R8/R9 阻塞，不擅自取消字段和格式。ima 提交前说明排除项。不得以编辑、复制粘贴或更换格式规避授权。
+
+## 核查依据
+
+- 微软的 [Azure 产品条款](https://www.microsoft.com/licensing/terms/product/MicrosoftAzure/all)、[翻译署名说明](https://www.microsoft.com/en-us/translator/business/attribution/) 和 [词典例句说明](https://learn.microsoft.com/en-us/azure/ai-services/translator/text-translation/reference/v3/dictionary-examples) 分别用于核对账户条件、来源显示与字段区别。
+- [有道智云服务条款](https://ai.youdao.com/DOCSIRMA/html/agreement/terms/ydzyfwkt/index.html) 第 9.2 条涉及缓存和复制限制。
+- [Wikimedia 使用条款](https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use/en#7._Licensing_of_Content)、[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)、[Commons 复用指引](https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia) 和 [CMUdict 许可证](https://github.com/cmusphinx/cmudict/blob/master/LICENSE) 用于核对来源及再分发条件。
+- [著作权法第二十四条](https://www.ncac.gov.cn/xxfb/flfg/flfg_532/202103/t20210309_50530.html) 规定个人学习使用已发表作品的条件。另查原始项目 docs/M0_SERVICE_READINESS.md 第 266～324 行的历史记录。

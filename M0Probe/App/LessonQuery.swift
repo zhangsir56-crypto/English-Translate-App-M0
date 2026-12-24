@@ -159,6 +159,12 @@ struct LessonQuery: Identifiable {
     var selection: QuerySelection?
     var hint = ""
     var draft = ""
+    var crossPageSelection: QuerySelection?
+
+    func preview(_ text: String) -> QuerySelection? {
+        if let saved = crossPageSelection, text.utf16.elementsEqual(saved.original.utf16) { return saved }
+        return QuerySelection.manual(text)
+    }
 
     @MainActor
     static func pdf(_ selected: PDFSelection, document: PDFDocument, lessonID: UUID,
@@ -168,7 +174,22 @@ struct LessonQuery: Identifiable {
         }
         let raw = selected.string ?? ""
         if selected.pages.count > 1 {
-            return LessonQuery(hint: "已保留跨页文字。请核对接页处，点「预览选文」仅查询这段文字。", draft: raw)
+            var query = LessonQuery(hint: "已保留跨页文字。请核对接页处，点「预览选文」仅查询这段文字。", draft: raw)
+            var spans: [VocabularySpan] = []
+            for page in selected.pages {
+                let index = document.index(for: page)
+                let count = selected.numberOfTextRanges(on: page)
+                guard page.document === document, index != NSNotFound, count > 0,
+                      index > (spans.last?.index ?? -1), let text = page.string else { return query }
+                for i in 0..<count {
+                    let range = selected.range(at: i, on: page)
+                    guard range.length > 0, Range(range, in: text) != nil else { return query }
+                    spans.append(VocabularySpan(index: index, range: range))
+                }
+            }
+            query.crossPageSelection = QuerySelection.crossPagePDF(raw, lessonID: lessonID,
+                                                                    fingerprint: fingerprint, spans: spans)
+            return query
         }
         guard selected.pages.count == 1, let page = selected.pages.first, page.document === document,
               let text = page.string, selected.numberOfTextRanges(on: page) > 0 else {
@@ -874,7 +895,7 @@ struct LessonQueryCard: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 Button {
-                    manual = QuerySelection.manual(draft)
+                    manual = query.preview(draft)
                     editing = false
                 } label: {
                     Text("预览选文")
@@ -959,6 +980,9 @@ struct LessonQueryCard: View {
             return cues.count == 1 ? "英文字幕 · 第 \(cues.lowerBound + 1) 段" :
                 "英文字幕 · 第 \(cues.lowerBound + 1)–\(cues.upperBound + 1) 段"
         case let .pdf(_, _, pageIndex):
+            if let last = selection.spans.last, last.index > pageIndex {
+                return "PDF · 第 \(pageIndex + 1)–\(last.index + 1) 页"
+            }
             return "PDF · 第 \(pageIndex + 1) 页"
         case .manual:
             return "手动输入"
