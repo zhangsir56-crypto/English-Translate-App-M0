@@ -124,14 +124,6 @@ enum AppAppearance: String, CaseIterable, Identifiable {
         }
     }
 
-    var colorScheme: ColorScheme? {
-        switch self {
-        case .system: return nil
-        case .light: return .light
-        case .dark: return .dark
-        }
-    }
-
     var userInterfaceStyle: UIUserInterfaceStyle {
         switch self {
         case .system: return .unspecified
@@ -142,10 +134,13 @@ enum AppAppearance: String, CaseIterable, Identifiable {
 
     @MainActor
     func applyToWindows() {
-        for scene in UIApplication.shared.connectedScenes {
-            guard let windowScene = scene as? UIWindowScene else { continue }
-            for window in windowScene.windows {
-                window.overrideUserInterfaceStyle = userInterfaceStyle
+        let style = userInterfaceStyle
+        UIView.performWithoutAnimation {
+            for scene in UIApplication.shared.connectedScenes {
+                guard let windowScene = scene as? UIWindowScene else { continue }
+                for window in windowScene.windows where window.overrideUserInterfaceStyle != style {
+                    window.overrideUserInterfaceStyle = style
+                }
             }
         }
     }
