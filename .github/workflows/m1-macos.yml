@@ -12,7 +12,7 @@ permissions:
 jobs:
   verify:
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: M0Probe
@@ -25,7 +25,9 @@ jobs:
           xcodebuild -version
           swift --version
       - name: Check project references
-        run: python3 verify_project.py
+        run: |
+          python3 verify_project.py
+          python3 compact_recordings.py prepare
       - name: Check XLSX validators
         run: |
           python3 verify_xlsx.py --self-test
@@ -56,8 +58,10 @@ jobs:
           cp Fixtures/englishpod_C0010pb.mp3 "$CONTAINER/Documents/"
           cp 'Fixtures/010 - Driving Sales.pdf' "$CONTAINER/Documents/"
           xcodebuild -project M0Probe.xcodeproj -scheme M0Probe -destination "platform=iOS Simulator,id=$DEVICE" -derivedDataPath build/ui -parallel-testing-enabled NO -only-testing:M0ProbeUITests -resultBundlePath build/M1UI.xcresult CODE_SIGNING_ALLOWED=NO test-without-building
-          cmp Fixtures/englishpod_C0010pb.mp3 "$CONTAINER/Documents/englishpod_C0010pb.mp3"
-          cmp 'Fixtures/010 - Driving Sales.pdf' "$CONTAINER/Documents/010 - Driving Sales.pdf"
+          VERIFIED_CONTAINER=$(xcrun simctl get_app_container "$DEVICE" com.irvinbrooks.englishtranslate data)
+          printf 'Fixture container before tests: %s\nFixture container after tests: %s\n' "$CONTAINER" "$VERIFIED_CONTAINER"
+          cmp Fixtures/englishpod_C0010pb.mp3 "$VERIFIED_CONTAINER/Documents/englishpod_C0010pb.mp3"
+          cmp 'Fixtures/010 - Driving Sales.pdf' "$VERIFIED_CONTAINER/Documents/010 - Driving Sales.pdf"
       - name: Export UI attachments
         if: always()
         run: |
@@ -88,6 +92,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          python3 compact_recordings.py restore
           python3 verify_project.py
           python3 verify_xlsx.py build/xlsx-probe/probe.xlsx build/xlsx-probe/expected.json | tee build/xlsx-probe/report.json
       - name: Retain synthetic XLSX evidence for one day

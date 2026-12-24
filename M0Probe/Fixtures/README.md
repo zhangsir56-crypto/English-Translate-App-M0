@@ -1,6 +1,6 @@
-# Private M0 test fixtures
+# M0 simulator test fixtures
 
-The user explicitly approved these files for private-repository simulator validation. They remain in Git history and belong only to the XCTest target. They are not sent to translation or transcription services.
+The repository is public. On 2026-12-17 the project owner confirmed that all three files below may be redistributed publicly, including the derived MP4. This confirmation covers these fixtures only. They remain in Git history and belong only to the XCTest target. They are not sent to translation or transcription services.
 
 - englishpod_C0010pb.mp3
 - 010 - Driving Sales.pdf

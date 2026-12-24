@@ -11,8 +11,8 @@ concurrency:
 
 jobs:
   upload:
-    if: github.ref == 'refs/heads/codex/m1-cloud'
-    runs-on: macos-26
+    if: github.ref == 'refs/heads/codex/m3-integrated'
+    runs-on: macos-26-intel
     timeout-minutes: 30
     environment: testflight
     defaults:
@@ -28,6 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 verify_project.py
+          python3 compact_recordings.py prepare
           xcodebuild -version
           sdk=$(xcrun --sdk iphoneos --show-sdk-version)
           [[ ${sdk%%.*} -ge 26 ]]

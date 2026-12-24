@@ -1,0 +1,35 @@
+--- a/M0Probe/App/LessonQuery.swift
++++ b/M0Probe/App/LessonQuery.swift
+@@ -321,9 +321,6 @@
+
+     private var hasHumanRecording: Bool { QueryAudio.recording(text) != nil }
+     private var supportsAzure: Bool { QueryAudio.accepts(text) }
+-    private var isComplimentary: Bool {
+-        text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "complimentary"
+-    }
+
+     var body: some View {
+         let human = hasHumanRecording
+@@ -395,20 +392,8 @@
+
+     @ViewBuilder
+     private var humanAttribution: some View {
+-        DisclosureGroup(isComplimentary ? "来源与署名 · DroEsperanto" : "录音来源与署名 · Commons") {
+-            if isComplimentary {
+-                if let url = URL(string: "https://commons.wikimedia.org/wiki/File:En-us-complimentary.ogg") {
+-                    Link("DroEsperanto · Commons 原件及署名", destination: url)
+-                        .font(.footnote)
+-                }
+-                Text("文件页声明公有领域，原件内标 CC BY（版本未注明）。由 OGG 转为 WAV。")
+-                    .font(.caption)
+-                    .foregroundStyle(.secondary)
+-            } else {
+-                Text("随包真人美音 · 来源 Wiktionary / Wikimedia Commons。")
+-                    .font(.caption)
+-                    .foregroundStyle(.secondary)
+-            }
++        DisclosureGroup("录音来源与署名 · Commons") {
++            RecordingAttribution(text: text)
+         }
+         .font(.footnote)
+     }

@@ -3,20 +3,61 @@ import UIKit
 import PDFKit
 import AVFoundation
 
+@MainActor
+final class CaptionTimingTrace {
+    struct Sample {
+        let cue: Int
+        let startMs: Int
+        let sampledMs: Int
+        let paintedMs: Int
+        var visibleMs: Int?
+    }
+
+    let readPosition: () -> Double?
+    var samples: [Sample] = []
+
+    init(readPosition: @escaping () -> Double?) {
+        self.readPosition = readPosition
+    }
+
+    var report: String {
+        let rows = samples.map { sample in
+            let visible = sample.visibleMs.map { String($0) } ?? "—"
+            return "\(sample.cue)\t\(sample.startMs)\t\(sample.sampledMs)\t\(sample.paintedMs)\t\(visible)"
+        }
+        return (["cue\tstartMs\tsampledMs\tpaintedMs\tvisibleMs"] + rows).joined(separator: "\n")
+    }
+}
+
 struct CaptionReader: UIViewRepresentable {
+    let captions: [Caption]
     let active: Int?
-    let onQuery: (String) -> Void
-    let onSelection: (String) -> Void
+    var captionVersion = 0
+    var previewing = false
+    var followsPlayback = false
+    var timing: CaptionTimingTrace?
+    var sampledPosition: Double = 0
+    var seekVersion = 0
+    var onManualScroll: (() -> Void)?
+    var readers: LessonReaders?
+    var onLookup: ((NSRange) -> Void)?
+    var onQuery: ((String) -> Void)?
+    var onSelection: ((String) -> Void)?
+    var onPainted: ((String) -> Void)?
     let onSeek: (Double) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeUIView(context: Context) -> UITextView {
         let view = UITextView()
+        readers?.transcript = view
         view.isEditable = false
         view.isSelectable = true
         view.adjustsFontForContentSizeCategory = true
         view.delegate = context.coordinator
-        view.accessibilityLabel = "测试字幕，可长按选文或点句定位"
+        view.font = .preferredFont(forTextStyle: .body)
+        view.backgroundColor = .clear
+        view.textContainerInset = UIEdgeInsets(top: 12, left: 14, bottom: 24, right: 14)
+        view.accessibilityLabel = "字幕，可长按选文或点句定位"
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap(_:)))
         tap.cancelsTouchesInView = false
         view.addGestureRecognizer(tap)
@@ -25,51 +66,238 @@ struct CaptionReader: UIViewRepresentable {
 
     func updateUIView(_ view: UITextView, context: Context) {
         context.coordinator.parent = self
-        // 选文期间保留系统选区，不跟随播放重绘。
-        guard view.selectedRange.length == 0 else { return }
-        let text = NSMutableAttributedString()
-        var ranges: [NSRange] = []
-        for (index, caption) in Timeline.fixture.enumerated() {
-            let range = NSRange(location: text.length, length: (caption.text as NSString).length)
-            ranges.append(range)
-            let highlighted = index == active
-            text.append(NSAttributedString(string: caption.text + "\n\n", attributes: [
-                .font: UIFont.preferredFont(forTextStyle: highlighted ? .headline : .body),
-                .foregroundColor: UIColor.label,
-                .backgroundColor: highlighted ? UIColor.systemYellow.withAlphaComponent(0.4) : UIColor.clear,
-                .underlineStyle: highlighted ? NSUnderlineStyle.single.rawValue : 0
-            ]))
-        }
-        context.coordinator.ranges = ranges
-        let offset = view.contentOffset
-        view.attributedText = text
-        view.setContentOffset(offset, animated: false)
+        context.coordinator.render(view)
+    }
+
+    static func dismantleUIView(_ uiView: UITextView, coordinator: Coordinator) {
+        coordinator.stopTimingVisibilityCheck()
     }
 
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: CaptionReader
-        var ranges: [NSRange] = []
+        private var display = CaptionText([])
+        private var ranges: [NSRange] { display.ranges }
+
+        func query(_ range: NSRange, lessonID: UUID, version: Int) -> QuerySelection? {
+            guard version == renderedVersion else { return nil }
+            return display.selection(range, lessonID: lessonID, version: version)
+        }
+
+        private var renderedCaptions: [Caption] = []
+        private var renderedVersion: Int?
+        private var highlighted: Int?
+        #if DEBUG
+        private var sawPaintedPreview = false
+        #endif
+        private var wasFollowing = false
         private var lastSelection = ""
+        private var timingLink: CADisplayLink?
+        private weak var timingView: UITextView?
+        private var pendingTiming: (trace: CaptionTimingTrace, sample: Int, range: NSRange)?
+        private var lastSeekVersion: Int?
+
         init(_ parent: CaptionReader) { self.parent = parent }
+
+        private func translationRange(for index: Int, limit: Int) -> NSRange? {
+            guard renderedCaptions.indices.contains(index),
+                  let translation = renderedCaptions[index].translation else { return nil }
+            let start = ranges[index].location + renderedCaptions[index].text.utf16.count + 1
+            let length = translation.utf16.count
+            guard start >= 0, start + length <= limit else { return nil }
+            return NSRange(location: start, length: length)
+        }
+
+        func render(_ view: UITextView) {
+            let canMeasure = parent.timing != nil && parent.followsPlayback && !parent.previewing
+                && view.selectedRange.length == 0 && lastSeekVersion == parent.seekVersion
+            lastSeekVersion = parent.seekVersion
+            if let pendingTiming, !canMeasure || pendingTiming.trace !== parent.timing || highlighted != parent.active {
+                stopTimingVisibilityCheck()
+            }
+            let captionsChanged: Bool
+            if parent.captionVersion != 0 {
+                captionsChanged = renderedVersion != parent.captionVersion
+            } else {
+                captionsChanged = renderedVersion != 0 || renderedCaptions != parent.captions
+            }
+            if captionsChanged {
+                stopTimingVisibilityCheck()
+                renderedCaptions = parent.captions
+                renderedVersion = parent.captionVersion
+                highlighted = nil
+                display = CaptionText(renderedCaptions)
+                let paragraph = NSMutableParagraphStyle()
+                paragraph.lineSpacing = 4
+                paragraph.paragraphSpacing = 4
+                let attributed = NSMutableAttributedString(string: display.text, attributes: [
+                    .font: UIFont.preferredFont(forTextStyle: .body),
+                    .foregroundColor: AppTheme.captionTextUIColor,
+                    .paragraphStyle: paragraph
+                ])
+                let translationFont = UIFont.preferredFont(forTextStyle: .subheadline)
+                for index in renderedCaptions.indices {
+                    if let range = translationRange(for: index, limit: attributed.length) {
+                        attributed.addAttributes([
+                            .font: translationFont,
+                            .foregroundColor: AppTheme.captionSecondaryUIColor
+                        ], range: range)
+                    }
+                }
+                view.attributedText = attributed
+            }
+            let changed = highlighted != parent.active
+            if changed {
+                let previous = highlighted
+                highlighted = parent.active
+                view.textStorage.beginEditing()
+                if let previous {
+                    view.textStorage.removeAttribute(.backgroundColor, range: ranges[previous])
+                    view.textStorage.addAttribute(.foregroundColor, value: AppTheme.captionTextUIColor, range: ranges[previous])
+                    if let range = translationRange(for: previous, limit: view.textStorage.length) {
+                        view.textStorage.addAttribute(.foregroundColor, value: AppTheme.captionSecondaryUIColor, range: range)
+                    }
+                }
+                if let highlighted {
+                    view.textStorage.addAttributes([
+                        .backgroundColor: AppTheme.highlightUIColor,
+                        .foregroundColor: AppTheme.captionHighlightTextUIColor
+                    ], range: ranges[highlighted])
+                }
+                view.textStorage.endEditing()
+                if canMeasure, let previous, let highlighted, highlighted == previous + 1 {
+                    startTimingVisibilityCheck(view, cue: highlighted)
+                }
+                if let report = parent.onPainted {
+                    let painted = ranges.indices.filter {
+                        view.textStorage.attribute(.backgroundColor, at: ranges[$0].location, effectiveRange: nil) != nil
+                    }.map { String($0 + 1) }.joined(separator: ",")
+                    DispatchQueue.main.async { report(painted.isEmpty ? "—" : painted) }
+                }
+            }
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-M2DragProbe") {
+                let drawn = ranges.indices.filter {
+                    view.textStorage.attribute(.backgroundColor, at: ranges[$0].location, effectiveRange: nil) != nil
+                }
+                if parent.previewing, changed, let active = parent.active, drawn == [active] {
+                    sawPaintedPreview = true
+                }
+                view.accessibilityIdentifier = "cue-\(parent.active ?? -1)-drawn-" + drawn.map { String($0) }.joined(separator: ",") + (sawPaintedPreview ? "-previewed" : "")
+            }
+            #endif
+            let canFollow = parent.followsPlayback && view.selectedRange.length == 0
+            if canFollow, changed || !wasFollowing {
+                DispatchQueue.main.async { [weak self, weak view] in
+                    guard let self, let view, self.parent.followsPlayback,
+                          view.selectedRange.length == 0, !view.isDragging,
+                          let active = self.parent.active,
+                          self.ranges.indices.contains(active) else { return }
+                    view.scrollRangeToVisible(self.ranges[active])
+                }
+            }
+            wasFollowing = canFollow
+        }
+
+        private func startTimingVisibilityCheck(_ view: UITextView, cue: Int) {
+            guard let trace = parent.timing, let painted = trace.readPosition(),
+                  parent.sampledPosition >= renderedCaptions[cue].start else { return }
+            let sample = CaptionTimingTrace.Sample(
+                cue: cue + 1,
+                startMs: Int((renderedCaptions[cue].start * 1_000).rounded()),
+                sampledMs: Int((parent.sampledPosition * 1_000).rounded()),
+                paintedMs: Int((painted * 1_000).rounded())
+            )
+            trace.samples.append(sample)
+            pendingTiming = (trace, trace.samples.count - 1, ranges[cue])
+            timingView = view
+            let link = CADisplayLink(target: self, selector: #selector(checkTimingVisibility(_:)))
+            timingLink = link
+            link.add(to: .main, forMode: .common)
+        }
+
+        @objc func checkTimingVisibility(_ link: CADisplayLink?) {
+            guard let pendingTiming, let view = timingView,
+                  let position = pendingTiming.trace.readPosition(),
+                  view.selectedRange.length == 0 else {
+                stopTimingVisibilityCheck()
+                return
+            }
+            let visibleMs = Int((position * 1_000).rounded())
+            let paintedMs = pendingTiming.trace.samples[pendingTiming.sample].paintedMs
+            guard (0...1_000).contains(visibleMs - paintedMs) else {
+                stopTimingVisibilityCheck()
+                return
+            }
+            let bounds = view.bounds.insetBy(dx: 1, dy: 1)
+            guard view.window != nil, !bounds.isEmpty,
+                  let first = view.closestPosition(to: CGPoint(x: bounds.minX, y: bounds.minY)),
+                  let last = view.closestPosition(to: CGPoint(x: bounds.maxX, y: bounds.maxY)) else { return }
+            let lower = view.offset(from: view.beginningOfDocument, to: first)
+            let upper = view.offset(from: view.beginningOfDocument, to: last)
+            if lower < NSMaxRange(pendingTiming.range), upper > pendingTiming.range.location {
+                pendingTiming.trace.samples[pendingTiming.sample].visibleMs = visibleMs
+                stopTimingVisibilityCheck()
+            }
+        }
+
+        func stopTimingVisibilityCheck() {
+            timingLink?.invalidate()
+            timingLink = nil
+            timingView = nil
+            pendingTiming = nil
+        }
+
+        func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+            stopTimingVisibilityCheck()
+            parent.onManualScroll?()
+        }
         func textViewDidChangeSelection(_ textView: UITextView) {
             let range = textView.selectedRange
             guard range.location != NSNotFound, NSMaxRange(range) <= (textView.text as NSString).length else { return }
             let selected = (textView.text as NSString).substring(with: range)
             guard selected != lastSelection else { return }
             lastSelection = selected
-            parent.onSelection(selected)
+            parent.onSelection?(selected)
+            if selected.isEmpty { render(textView) }
+            else { wasFollowing = false }
         }
         func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
-            guard range.length > 0, NSMaxRange(range) <= (textView.text as NSString).length else { return nil }
+            if parent.onLookup != nil, range.length > 0 {
+                let version = renderedVersion
+                let action = UIAction(title: "查询选文") { [weak self] _ in
+                    guard let self, self.renderedVersion == version else { return }
+                    self.parent.onLookup?(range)
+                }
+                return UIMenu(children: [action] + suggestedActions)
+            }
+            guard parent.onQuery != nil, range.length > 0,
+                  NSMaxRange(range) <= (textView.text as NSString).length else { return nil }
             let selected = (textView.text as NSString).substring(with: range)
-            return UIMenu(children: suggestedActions + [UIAction(title: "查询所选内容（验证）") { [weak self] _ in self?.parent.onQuery(selected) }])
+            return UIMenu(children: suggestedActions + [UIAction(title: "查询所选内容（验证）") { [weak self] _ in self?.parent.onQuery?(selected) }])
         }
+        static func captionIndex(at offset: Int, in ranges: [NSRange]) -> Int? {
+            var low = 0
+            var high = ranges.count
+            while low < high {
+                let mid = low + (high - low) / 2
+                let range = ranges[mid]
+                if offset < range.location {
+                    high = mid
+                } else if offset >= NSMaxRange(range) {
+                    low = mid + 1
+                } else {
+                    return mid
+                }
+            }
+            return nil
+        }
+
         @objc func tap(_ recognizer: UITapGestureRecognizer) {
             guard let view = recognizer.view as? UITextView, view.selectedRange.length == 0,
                   let point = view.closestPosition(to: recognizer.location(in: view)) else { return }
             let offset = view.offset(from: view.beginningOfDocument, to: point)
-            if let index = ranges.firstIndex(where: { NSLocationInRange(offset, $0) }) {
-                parent.onSeek(Timeline.fixture[index].start)
+            if let index = Self.captionIndex(at: offset, in: ranges) {
+                parent.onSeek(renderedCaptions[index].start)
             }
         }
     }
