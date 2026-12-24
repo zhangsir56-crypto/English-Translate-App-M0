@@ -1,6 +1,6 @@
 ﻿# 个人iOS英语学习App：开发入口
 
-当前请先读 [M3 深化进度](docs/M3_AUDIO_PROGRESS.md) 和[开发方案](docs/M3_AUDIO_SPEC.md)。开发分支 codex/m3-integrated，已完成 M3-8.15 本地开发，M3-9 集中云验证已通过，M3-10（19）A～D 已通过，M3-10.1 后端已部署，M3-10.2 新转写真机验收已通过。下一步为 Antigravity 前端最终迭代及 M3-11 整合审计。
+当前请先读 [M3 深化进度](docs/M3_AUDIO_PROGRESS.md) 和[开发方案](docs/M3_AUDIO_SPEC.md)。开发分支 codex/m3-integrated，已完成 M3-8.15 本地开发，M3-9 集中云验证已通过，M3-10（19）A～D 已通过，M3-10.1 后端已部署，M3-10.2 新转写真机验收已通过。M3-11.4 的 0.1（21）真机 G1～G6 已通过。云验证 #73 和内部上传 #23 已通过，0.1（22）真机 H1～H5 已通过。0.1（23）为 M1～M3 合并候选，待云验证和真机 I 组复测。
 
 
 2026-12-18 · 当前开发在 codex/m3-integrated。按[真人美式发音深化方案](docs/M3_AUDIO_SPEC.md)和[执行顺序](docs/IMPLEMENTATION_PLAN.md)推进，优先 M3-8.12.1。0.1（18）为首轮验收，后续 M3 尚未结项。旧记录与新方案冲突时按新方案执行。
