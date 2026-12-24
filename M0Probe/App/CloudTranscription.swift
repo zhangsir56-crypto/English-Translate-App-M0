@@ -345,7 +345,7 @@ final class CloudTranscription {
         else { throw SelectionFailure.tooLong }
         if let hit = recent[key], Date().timeIntervalSince(hit.date) < 300 { return hit.value }
         if let pending = selections[key] { return try await pending.value }
-        let task = Task { @MainActor () async throws -> String in
+        let task = Task { @MainActor () async throws -> SelectionResult in
             let fields = ["provider": provider, "before": key.before, "text": key.text, "after": key.after]
             let data: Data
             do {
