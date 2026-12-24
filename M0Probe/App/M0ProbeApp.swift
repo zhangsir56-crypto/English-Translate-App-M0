@@ -29,6 +29,7 @@ struct M0ProbeApp: App {
 @MainActor
 private struct MainTabView: View {
     @AppStorage(AppAppearance.storageKey) private var appearance = AppAppearance.system.rawValue
+    @Environment(\.scenePhase) private var scenePhase
     @State private var selectedTab = 0
     @State private var hidesTabBar = false
 
@@ -46,15 +47,11 @@ private struct MainTabView: View {
             .allowsHitTesting(selectedTab == 0)
             .accessibilityHidden(selectedTab != 0)
 
-            VocabularyPlaceholderView()
-                .opacity(selectedTab == 1 ? 1 : 0)
-                .allowsHitTesting(selectedTab == 1)
-                .accessibilityHidden(selectedTab != 1)
-
-            SettingsView(isActive: selectedTab == 2)
-                .opacity(selectedTab == 2 ? 1 : 0)
-                .allowsHitTesting(selectedTab == 2)
-                .accessibilityHidden(selectedTab != 2)
+            if selectedTab == 1 {
+                VocabularyPlaceholderView()
+            } else if selectedTab == 2 {
+                SettingsView(isActive: true)
+            }
         }
         .background(AppTheme.canvas.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -63,10 +60,14 @@ private struct MainTabView: View {
             }
         }
         .tint(AppTheme.primary)
-        .preferredColorScheme(currentAppearance.colorScheme)
         .onAppear { currentAppearance.applyToWindows() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { currentAppearance.applyToWindows() }
+        }
         .onChange(of: appearance) { _, _ in
-            currentAppearance.applyToWindows()
+            Task { @MainActor in
+                currentAppearance.applyToWindows()
+            }
         }
     }
 
@@ -87,14 +88,13 @@ private struct MainTabView: View {
         .padding(.horizontal, 28)
         .padding(.top, 6)
         .padding(.bottom, 10)
+        .animation(.snappy(duration: 0.2), value: selectedTab)
     }
 
     private func tabButton(tag: Int, label: String, icon: String, selectedIcon: String) -> some View {
         let active = selectedTab == tag
         return Button {
-            withAnimation(.snappy(duration: 0.2)) {
-                selectedTab = tag
-            }
+            selectedTab = tag
         } label: {
             Image(systemName: active ? selectedIcon : icon)
                 .font(.system(size: 19, weight: active ? .semibold : .regular))
