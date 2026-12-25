@@ -33,6 +33,7 @@ struct CaptionReader: UIViewRepresentable {
     let captions: [Caption]
     let active: Int?
     var captionVersion = 0
+    var originSpans: [VocabularySpan] = []
     var previewing = false
     var followsPlayback = false
     var timing: CaptionTimingTrace?
@@ -143,7 +144,25 @@ struct CaptionReader: UIViewRepresentable {
                         ], range: range)
                     }
                 }
+                // Underline only English. Playback continues to own the cue background.
+                var firstMark: NSRange?
+                for span in parent.originSpans where ranges.indices.contains(span.index) {
+                    guard let local = span.checkedRange(in: renderedCaptions[span.index].text) else { continue }
+                    let range = NSRange(location: ranges[span.index].location + local.location, length: local.length)
+                    attributed.addAttributes([.underlineStyle: NSUnderlineStyle.thick.rawValue,
+                                              .underlineColor: UIColor.systemOrange], range: range)
+                    if firstMark == nil { firstMark = range }
+                }
                 view.attributedText = attributed
+                if let firstMark, !parent.followsPlayback {
+                    let version = renderedVersion
+                    DispatchQueue.main.async { [weak self, weak view] in
+                        guard let self, let view, self.renderedVersion == version,
+                              !self.parent.followsPlayback, !view.isDragging else { return }
+                        view.layoutIfNeeded()
+                        view.scrollRangeToVisible(firstMark)
+                    }
+                }
             }
             let changed = highlighted != parent.active
             if changed {

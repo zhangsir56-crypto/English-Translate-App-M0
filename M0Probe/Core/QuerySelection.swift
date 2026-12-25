@@ -8,6 +8,21 @@ struct PodcastClip: Equatable, Sendable {
     let cueCount: Int
     let usesWordTimes: Bool
 
+    // Replaying an archived interval requires the same media, even if the transcript changed.
+    init?(source: VocabularySource, lessonID: UUID, fingerprint: String, media: URL, duration: Double) {
+        guard source.lessonID == lessonID,
+              case let .transcript(expected, _, spans) = source.location,
+              !expected.isEmpty, expected == fingerprint, !spans.isEmpty,
+              let window = source.playback, window.startMs >= 0, window.endMs > window.startMs,
+              media.isFileURL, MediaFormat(fileExtension: media.pathExtension)?.isMedia == true,
+              duration.isFinite, Double(window.endMs) / 1000 <= duration else { return nil }
+        url = media
+        start = Double(window.startMs) / 1000
+        end = Double(window.endMs) / 1000
+        cueCount = spans.count
+        usesWordTimes = window.usesWordTimes
+    }
+
     init?(selection: QuerySelection, lessonID: UUID, version: Int, captions: [Caption],
           media: URL, duration: Double) {
         guard case let .transcript(id, revision, cues, start, end) = selection.source,

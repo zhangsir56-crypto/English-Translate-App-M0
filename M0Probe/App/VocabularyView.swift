@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import AVFoundation
 
 struct VocabularyView: View {
     @Environment(\.modelContext) private var context
@@ -67,7 +68,7 @@ struct VocabularyView: View {
             .navigationTitle("生词本")
             .onAppear(perform: reload)
             .sheet(item: $selected, onDismiss: reload) { snapshot in
-                VocabularyDetail(snapshot: snapshot, currentTitle: names[snapshot.item.lessonID])
+                VocabularyDetail(snapshot: snapshot, lesson: lessons.first { $0.id == snapshot.item.lessonID })
             }
         }
     }
@@ -120,22 +121,151 @@ struct VocabularyView: View {
     }
 }
 
+// Copy only the selected lesson's reference data before leaving the main actor.
+struct VocabularyLookup: Equatable, Sendable {
+    let source: VocabularySource
+    let lessonID: UUID
+    let expected: String
+    let file: URL?
+    let fingerprint: String?
+    let data: Data?
+    let taskID: String?
+    let duration: Double
+
+    @MainActor
+    init?(snapshot: VocabularySnapshot, lesson: Lesson) {
+        guard let source = snapshot.source, source.lessonID == lesson.id,
+              snapshot.item.lessonID == lesson.id else { return nil }
+        self.source = source
+        lessonID = lesson.id
+        expected = snapshot.item.normalized
+        taskID = lesson.lastCloudTaskID
+        duration = lesson.duration
+        switch source.location {
+        case .manual: return nil
+        case .pdf:
+            file = lesson.pdfPath.map(LessonFiles.url)
+            fingerprint = lesson.pdfFingerprint
+            data = nil
+        case .transcript:
+            file = lesson.mediaPath.map(LessonFiles.url)
+            fingerprint = lesson.mediaFingerprint
+            data = lesson.transcriptData
+        }
+    }
+
+    struct Result: Sendable {
+        let canOpen: Bool
+        var clip: PodcastClip?
+        var notice: String?
+    }
+
+    func resolve() -> Result {
+        switch source.location {
+        case .manual:
+            return Result(canOpen: false)
+        case let .pdf(expectedPDF, spans):
+            guard let file, fingerprint == expectedPDF, !spans.isEmpty,
+                  (try? LessonFiles.fingerprint(file)) == expectedPDF else {
+                return Result(canOpen: false, notice: "PDF 已更换或不可读取，保留收藏时的页码。")
+            }
+            return Result(canOpen: true)
+        case let .transcript(media, _, _):
+            guard fingerprint == media else {
+                return Result(canOpen: false, notice: "课程媒体已更换，原位置和原声不可用。")
+            }
+            var clip: PodcastClip?
+            if let file, FileManager.default.fileExists(atPath: file.path) {
+                guard (try? LessonFiles.fingerprint(file)) == media else {
+                    return Result(canOpen: false, notice: "无法核实原媒体，已停用定位和回听。")
+                }
+                clip = PodcastClip(source: source, lessonID: lessonID, fingerprint: media,
+                                   media: file, duration: duration)
+            }
+            guard let data, let rows = try? SavedTranscript.decode(data, fingerprint: media, duration: duration),
+                  let version = VocabularyTranscript(lessonID: lessonID, displayVersion: 0,
+                                                     mediaFingerprint: media, taskID: taskID, captions: rows),
+                  source.captionSpans(in: rows, transcript: version, expected: expected) != nil else {
+                return Result(canOpen: false, clip: clip, notice: clip == nil
+                              ? "原字幕和原声已不可用。" : "原字幕已更新或不可用，仅可回听收藏时的原声。")
+            }
+            return Result(canOpen: true, clip: clip, notice: clip == nil ? "无法读取原声，仍可查看字幕。" : nil)
+        }
+    }
+}
+
+private struct VocabularyOriginActions: View {
+    let lookup: VocabularyLookup
+    let open: () -> Void
+    @Environment(\.scenePhase) private var phase
+    @State private var audio = QueryAudio()
+    @State private var checked: VocabularyLookup?
+    @State private var result: VocabularyLookup.Result?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if checked == lookup, let result {
+                if let notice = result.notice { Text(notice).foregroundStyle(AppTheme.textSecondary) }
+                if result.canOpen {
+                    Button {
+                        audio.stop(clear: true)
+                        open()
+                    } label: {
+                        Label(lookup.data == nil ? "回到 PDF 原页" : "回到字幕原句",
+                              systemImage: lookup.data == nil ? "doc.text" : "captions.bubble")
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("openVocabularySource")
+                }
+                if let clip = result.clip {
+                    audio.podcastRow(clip, text: lookup.expected)
+                    audio.compactRateMenu(expandedLabel: true)
+                    if let message = audio.message { Text(message).foregroundStyle(AppTheme.warning) }
+                }
+            } else {
+                ProgressView("正在核对来源…")
+            }
+        }
+        .task(id: lookup) {
+            audio.stop(clear: true)
+            checked = nil
+            let current = lookup
+            let resolved = await Task.detached(priority: .userInitiated) { current.resolve() }.value
+            guard !Task.isCancelled else { return }
+            result = resolved
+            checked = current
+        }
+        .onDisappear { audio.stop(clear: true) }
+        .onChange(of: phase) { _, value in if value != .active { audio.stop() } }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in
+            audio.stop()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { note in
+            if note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
+                audio.stop()
+            }
+        }
+    }
+}
+
 private struct VocabularyDetail: View {
     let snapshot: VocabularySnapshot
     private var item: VocabularyItem { snapshot.item }
-    let currentTitle: String?
+    let lesson: Lesson?
+    private var currentTitle: String? { lesson?.title }
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @State private var translation: String
     @State private var note: String
+    @State private var showOrigin = false
     @State private var confirmDelete = false
     @State private var confirmDiscard = false
     @State private var failure: String?
     @State private var license: String?
 
-    init(snapshot: VocabularySnapshot, currentTitle: String?) {
+    init(snapshot: VocabularySnapshot, lesson: Lesson?) {
         self.snapshot = snapshot
-        self.currentTitle = currentTitle
+        self.lesson = lesson
         _translation = State(initialValue: snapshot.item.translation)
         _note = State(initialValue: snapshot.note)
     }
@@ -170,6 +300,9 @@ private struct VocabularyDetail: View {
                     if let currentTitle, currentTitle != item.title { Text("原课程名 · \(item.title)") }
                     Text(snapshot.position)
                     Text(item.createdAt, format: .dateTime.year().month().day().hour().minute())
+                    if let lesson, let lookup = VocabularyLookup(snapshot: snapshot, lesson: lesson) {
+                        VocabularyOriginActions(lookup: lookup) { showOrigin = true }
+                    }
                     attribution
                 }
                 .font(.footnote)
@@ -182,6 +315,13 @@ private struct VocabularyDetail: View {
                         } message: {
                             Text("译文和备注也会删除，课程不受影响。")
                         }
+                }
+            }
+            .navigationDestination(isPresented: $showOrigin) {
+                if let lesson, lesson.id == item.lessonID {
+                    LearningView(lesson: lesson, origin: snapshot)
+                } else {
+                    ContentUnavailableView("来源已删除", systemImage: "book.closed")
                 }
             }
             .navigationTitle("收藏详情")

@@ -370,7 +370,7 @@ private struct LessonQueryAudioSection: View {
         let human = match != nil
         let online = supportsAzure
         Section {
-            if let clip { podcastRow(clip) }
+            if let clip { audio.podcastRow(clip, text: text) }
             if let guide, playingKind == nil || playingKind == guide.kind {
                 guideCallout(guide)
             }
@@ -511,7 +511,7 @@ private struct LessonQueryAudioSection: View {
                 }
                 azureButton(available: online)
                 if showRate {
-                    compactRateMenu(expandedLabel: true)
+                    audio.compactRateMenu(expandedLabel: true)
                 }
             }
             .padding(.vertical, 2)
@@ -521,7 +521,7 @@ private struct LessonQueryAudioSection: View {
                     humanButton(match, available: humanAvailable, detail: humanDetail, paired: paired)
                     azureButton(available: online)
                     if showRate {
-                        compactRateMenu(expandedLabel: false)
+                        audio.compactRateMenu(expandedLabel: false)
                     }
                 }
                 if !paired, let humanDetail {
@@ -533,54 +533,6 @@ private struct LessonQueryAudioSection: View {
             }
             .padding(.vertical, 2)
         }
-    }
-
-    private func podcastRow(_ clip: PodcastClip) -> some View {
-        let playing = audio.active == .podcast
-        let span = clip.usesWordTimes ? "词级原声" : (clip.cueCount == 1 ? "整段回听" : "连续 \(clip.cueCount) 条字幕")
-        func stamp(_ value: Double) -> String {
-            let ms = Int((value * 1000).rounded())
-            return String(format: "%02d:%02d.%03d", ms / 60000, ms / 1000 % 60, ms % 1000)
-        }
-        let start = stamp(clip.start)
-        let end = stamp(clip.end)
-        let badgeFG = clip.usesWordTimes ? AppTheme.secondary : AppTheme.textSecondary
-        let badgeBG = clip.usesWordTimes ? AppTheme.secondarySoft : AppTheme.pillBackground
-        return Button {
-            audio.toggle(.podcast, text: text, clip: clip)
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: playing ? "stop.fill" : "play.fill")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(Color.white)
-                    .frame(width: 32, height: 32)
-                    .background(AppTheme.primaryGradient, in: Circle())
-                    .shadow(color: AppTheme.primaryShadow, radius: 5, y: 2)
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Text("播客原声")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(AppTheme.textPrimary)
-                        AppTheme.statusPill(span, foreground: badgeFG, background: badgeBG)
-                    }
-                    Text("\(start)–\(end)")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(AppTheme.textSecondary)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .background(AppTheme.pillBackground, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                }
-                Spacer(minLength: 8)
-                if playing {
-                    AppTheme.statusPill(audio.loading ? "定位中" : "播放中", foreground: AppTheme.primary, background: AppTheme.primarySoft)
-                }
-            }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("queryPodcastClip")
-        .accessibilityHint(playing ? "点按停止原声" : "播放\(span)，不改变课程进度")
     }
 
     private func humanButton(_ match: QueryAudio.Match?, available: Bool, detail: String?, paired: Bool) -> some View {
@@ -673,23 +625,75 @@ private struct LessonQueryAudioSection: View {
         .accessibilityLabel("系统朗读 · en-US · 默认语速")
         .accessibilityValue(playing ? "正在播放，点按停止" : "")
     }
+}
 
-    private func compactRateMenu(expandedLabel: Bool) -> some View {
-        Menu {
+extension QueryAudio {
+    func podcastRow(_ clip: PodcastClip, text: String) -> some View {
+        let audio = self
+        let playing = audio.active == .podcast
+        let span = clip.usesWordTimes ? "词级原声" : (clip.cueCount == 1 ? "整段回听" : "连续 \(clip.cueCount) 条字幕")
+        func stamp(_ value: Double) -> String {
+            let ms = Int((value * 1000).rounded())
+            return String(format: "%02d:%02d.%03d", ms / 60000, ms / 1000 % 60, ms % 1000)
+        }
+        let start = stamp(clip.start)
+        let end = stamp(clip.end)
+        let badgeFG = clip.usesWordTimes ? AppTheme.secondary : AppTheme.textSecondary
+        let badgeBG = clip.usesWordTimes ? AppTheme.secondarySoft : AppTheme.pillBackground
+        return Button {
+            audio.toggle(.podcast, text: text, clip: clip)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: playing ? "stop.fill" : "play.fill")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Color.white)
+                    .frame(width: 32, height: 32)
+                    .background(AppTheme.primaryGradient, in: Circle())
+                    .shadow(color: AppTheme.primaryShadow, radius: 5, y: 2)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Text("播客原声")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(AppTheme.textPrimary)
+                        AppTheme.statusPill(span, foreground: badgeFG, background: badgeBG)
+                    }
+                    Text("\(start)–\(end)")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(AppTheme.textSecondary)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(AppTheme.pillBackground, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                }
+                Spacer(minLength: 8)
+                if playing {
+                    AppTheme.statusPill(audio.loading ? "定位中" : "播放中", foreground: AppTheme.primary, background: AppTheme.primarySoft)
+                }
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("queryPodcastClip")
+        .accessibilityHint(playing ? "点按停止原声" : "播放\(span)，不改变课程进度")
+    }
+
+    func compactRateMenu(expandedLabel: Bool) -> some View {
+        let audio = self
+        return Menu {
             ForEach(PlaybackRateMenu.supportedRates, id: \.self) { option in
                 Button {
                     audio.rate = option
                 } label: {
                     if audio.rate == option {
-                        Label("\(formattedRate(option))×", systemImage: "checkmark")
+                        Label("\(audio.formattedRate(option))×", systemImage: "checkmark")
                     } else {
-                        Text("\(formattedRate(option))×")
+                        Text("\(audio.formattedRate(option))×")
                     }
                 }
             }
         } label: {
             if expandedLabel {
-                LabeledContent("发音倍速（独立于课程）", value: "\(formattedRate(audio.rate))×")
+                LabeledContent("发音倍速（独立于课程）", value: "\(audio.formattedRate(audio.rate))×")
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(AppTheme.textPrimary)
             } else {
@@ -698,7 +702,7 @@ private struct LessonQueryAudioSection: View {
                         Text("1.25×")
                             .hidden()
                             .accessibilityHidden(true)
-                        Text("\(formattedRate(audio.rate))×")
+                        Text("\(audio.formattedRate(audio.rate))×")
                     }
                     .font(.caption.weight(.semibold))
                     .monospacedDigit()
@@ -718,7 +722,7 @@ private struct LessonQueryAudioSection: View {
         .buttonStyle(.plain)
         .menuOrder(.fixed)
         .accessibilityLabel("发音倍速")
-        .accessibilityValue("\(formattedRate(audio.rate))倍")
+        .accessibilityValue("\(audio.formattedRate(audio.rate))倍")
     }
 
     private func formattedRate(_ value: Float) -> String {

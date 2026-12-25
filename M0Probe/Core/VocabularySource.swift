@@ -7,6 +7,14 @@ struct VocabularySpan: Codable, Equatable, Sendable {
     let offset: Int
     let length: Int
 
+    func checkedRange(in text: String) -> NSRange? {
+        let count = text.utf16.count
+        guard index >= 0, offset >= 0, offset < count, length > 0, length <= count - offset else { return nil }
+        let range = NSRange(location: offset, length: length)
+        guard Range(range, in: text) != nil else { return nil }
+        return range
+    }
+
     init(index: Int, range: NSRange) {
         self.index = index
         offset = range.location
@@ -85,6 +93,24 @@ struct VocabularySource: Codable, Equatable, Sendable {
             location = .manual
             playback = nil
         }
+    }
+
+    // Saved offsets refer to English within a cue, never to the combined bilingual string.
+    func captionSpans(in rows: [Caption], transcript: VocabularyTranscript,
+                      expected: String) -> [VocabularySpan]? {
+        guard availability(lessonID: transcript.lessonID, media: transcript.mediaFingerprint,
+                           revision: transcript.revision) == .available,
+              case let .transcript(_, _, spans) = location, !spans.isEmpty else { return nil }
+        var parts: [String] = []
+        var previous = -1
+        for span in spans {
+            guard span.index > previous, rows.indices.contains(span.index),
+                  let range = span.checkedRange(in: rows[span.index].text) else { return nil }
+            parts.append((rows[span.index].text as NSString).substring(with: range))
+            previous = span.index
+        }
+        guard QuerySelection.manual(parts.joined(separator: "\n\n"))?.text == expected else { return nil }
+        return spans
     }
 
     // The caller must look up the original lesson UUID, never match by title or file name.

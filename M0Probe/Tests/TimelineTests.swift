@@ -250,6 +250,42 @@ final class TimelineTests: XCTestCase {
     }
 
     @MainActor
+    func testVocabularyUnderlineTracksEnglishAfterTranslationWithoutSeeking() throws {
+        let rows = [Caption(start: 0, end: 1, text: "Before.", translation: "前文"),
+                    Caption(start: 1, end: 2, text: "go go", translation: "走")]
+        let span = VocabularySpan(index: 1, range: NSRange(location: 3, length: 2))
+        let reader = CaptionReader(captions: rows, active: 0, captionVersion: 8,
+                                   originSpans: [span], onSeek: { _ in XCTFail("Unexpected seek") })
+        let view = UITextView()
+        let coordinator = CaptionReader.Coordinator(reader)
+        coordinator.render(view)
+        let offset = CaptionText(rows).ranges[1].location
+        XCTAssertNil(view.textStorage.attribute(.underlineStyle, at: offset, effectiveRange: nil))
+        XCTAssertNotNil(view.textStorage.attribute(.underlineStyle, at: offset + 3, effectiveRange: nil))
+        XCTAssertNil(view.textStorage.attribute(.underlineStyle, at: offset + 6, effectiveRange: nil))
+        XCTAssertNotNil(view.textStorage.attribute(.backgroundColor, at: 0, effectiveRange: nil))
+    }
+
+    @MainActor
+    func testVocabularyPDFMarksEveryPageOrNone() throws {
+        let rect = CGRect(x: 0, y: 0, width: 360, height: 400)
+        let data = UIGraphicsPDFRenderer(bounds: rect).pdfData { context in
+            for line in ["first", "second"] {
+                context.beginPage()
+                (line as NSString).draw(at: CGPoint(x: 20, y: 40), withAttributes: [.font: UIFont.systemFont(ofSize: 16)])
+            }
+        }
+        let document = try XCTUnwrap(PDFDocument(data: data))
+        var spans = [VocabularySpan(index: 0, range: NSRange(location: 0, length: 5)),
+                     VocabularySpan(index: 1, range: NSRange(location: 0, length: 6))]
+        let marks = LessonPDFReader.highlights(for: spans, in: document, expected: "first\nsecond")
+        XCTAssertTrue(LessonPDFReader.highlights(for: spans, in: document, expected: "other").isEmpty)
+        XCTAssertEqual(marks.compactMap { $0.string }, ["first", "second"])
+        spans.append(VocabularySpan(index: 2, range: NSRange(location: 0, length: 1)))
+        XCTAssertTrue(LessonPDFReader.highlights(for: spans, in: document, expected: "first second").isEmpty)
+    }
+
+    @MainActor
     func testSelectionScrollRequiresDownwardTravelNearBottom() {
         typealias Drag = LessonPDFReader.SelectionScroll
         XCTAssertEqual(Drag.step(height: 400, y: 399, travel: 0), 0)

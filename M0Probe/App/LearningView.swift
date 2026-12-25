@@ -9,6 +9,10 @@ import UniformTypeIdentifiers
 @MainActor
 struct LearningView: View {
     @Bindable var lesson: Lesson
+    var origin: VocabularySnapshot? = nil
+    @State private var originSpans: [VocabularySpan] = []
+    @State private var originPage: Int?
+    @State private var originHighlights: [PDFSelection] = []
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var playback = Playback()
@@ -204,10 +208,23 @@ struct LearningView: View {
                     importTranscript(fixture)
                 }
                 #endif
-                readSavedTranscript(selectReader: true)
                 if let path = lesson.pdfPath {
                     document = PDFDocument(url: LessonFiles.url(path))
                     if document == nil { error = "无法打开已保存的 PDF。" }
+                }
+                if let origin, let source = origin.source, case let .pdf(_, spans) = source.location {
+                    if source.availability(lessonID: lesson.id, pdf: lesson.pdfFingerprint) == .available,
+                       let document, let first = spans.first, (0..<document.pageCount).contains(first.index) {
+                        originPage = first.index
+                        originHighlights = LessonPDFReader.highlights(for: spans, in: document, expected: origin.item.original)
+                        if originHighlights.isEmpty { error = "已打开收藏页，无法核对选文位置。" }
+                    } else {
+                        error = "原 PDF 页面已不可用。"
+                    }
+                    reader = 1
+                    readSavedTranscript(selectReader: false)
+                } else {
+                    readSavedTranscript(selectReader: true)
                 }
             }
             .onChange(of: lesson.transcriptData) { _, _ in
@@ -375,13 +392,15 @@ struct LearningView: View {
 
                     ZStack(alignment: .top) {
                         if let document {
-                            LessonPDFReader(document: document, initialPage: lesson.pdfPage, readers: readers) { page in
+                            LessonPDFReader(document: document, initialPage: originPage ?? lesson.pdfPage,
+                                            readers: readers, highlights: originHighlights) { page in
+                                originPage = nil
                                 lesson.pdfPage = page
                                 persist()
                             }
                             .accessibilityElement(children: .contain)
                             .accessibilityIdentifier("lessonPDF")
-                            .accessibilityValue(String(lesson.pdfPage))
+                            .accessibilityValue(String(originPage ?? lesson.pdfPage))
                             .opacity(reader == 1 ? 1 : 0)
                             .allowsHitTesting(reader == 1)
                             .accessibilityHidden(reader != 1)
@@ -572,6 +591,7 @@ struct LearningView: View {
                 ZStack(alignment: .bottom) {
                     CaptionReader(
                         captions: captions, active: active, captionVersion: captionVersion,
+                        originSpans: originSpans,
                         previewing: previewPosition != nil, followsPlayback: followsCaption && !blind,
                         timing: scenePhase == .active ? captionTimingTrace : nil,
                         sampledPosition: playback.position,
@@ -813,6 +833,7 @@ struct LearningView: View {
     private func readSavedTranscript(selectReader: Bool) {
         transcriptLoadVersion += 1
         let loadVersion = transcriptLoadVersion
+        originSpans = []
         guard let data = lesson.transcriptData, let fingerprint = lesson.mediaFingerprint else {
             captions = []
             vocabularyTranscript = nil
@@ -836,7 +857,19 @@ struct LearningView: View {
                 captions = decoded
                 vocabularyTranscript = snapshot
                 captionVersion = version
-                if selectReader && reader == readerAtLoad { reader = 0 }
+                if selectReader && reader == readerAtLoad {
+                    if let origin, let source = origin.source, case .transcript = source.location {
+                        guard let snapshot, source.lessonID == lesson.id,
+                              let spans = source.captionSpans(in: decoded, transcript: snapshot,
+                                                             expected: origin.item.normalized) else {
+                            error = "字幕已变化，无法定位收藏的原句。"
+                            return
+                        }
+                        originSpans = spans
+                        followsCaption = false
+                    }
+                    reader = 0
+                }
             } catch {
                 guard loadVersion == transcriptLoadVersion else { return }
                 self.error = error.localizedDescription
@@ -912,6 +945,8 @@ struct LearningView: View {
                 if ProcessInfo.processInfo.arguments.contains("-M1PDFDiagnostic") {
                     Logger(subsystem: "local.englishlearning.M0Probe", category: "PDFDiagnostic").notice("PDF parsed and association saved")
                 }
+                originPage = nil
+                originHighlights = []
                 document = pdf
                 reader = 1
                 if let old { try FileManager.default.removeItem(at: LessonFiles.url(old)) }
@@ -928,7 +963,27 @@ struct LessonPDFReader: UIViewRepresentable {
     let document: PDFDocument
     let initialPage: Int
     let readers: LessonReaders
+    var highlights: [PDFSelection] = []
     let onPage: (Int) -> Void
+
+    static func highlights(for spans: [VocabularySpan], in document: PDFDocument, expected: String) -> [PDFSelection] {
+        guard document.allowsCopying else { return [] }
+        var selections: [PDFSelection] = []
+        for span in spans {
+            guard (0..<document.pageCount).contains(span.index),
+                  let page = document.page(at: span.index), let text = page.string,
+                  let range = span.checkedRange(in: text), NSMaxRange(range) <= page.numberOfCharacters,
+                  let selection = page.selection(for: range) else { return [] }
+            selection.color = AppTheme.highlightUIColor
+            selections.append(selection)
+        }
+        // PDFKit may insert whitespace between separate page selections.
+        let actual = selections.compactMap { $0.string }.joined()
+        guard !actual.isEmpty, actual.filter({ !$0.isWhitespace }) == expected.filter({ !$0.isWhitespace }) else {
+            return []
+        }
+        return selections
+    }
 
     func makeCoordinator() -> Coordinator { Coordinator(onPage: onPage) }
     func makeUIView(context: Context) -> PDFView {
@@ -943,7 +998,7 @@ struct LessonPDFReader: UIViewRepresentable {
         view.onReadyToRestore = { [weak coordinator = context.coordinator] pdfView in
             coordinator?.restorePendingPage(in: pdfView)
         }
-        context.coordinator.load(document: document, initialPage: initialPage, in: view)
+        context.coordinator.load(document: document, initialPage: initialPage, in: view, highlights: highlights)
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.changed(_:)), name: .PDFViewPageChanged, object: view)
         return view
     }
@@ -951,7 +1006,7 @@ struct LessonPDFReader: UIViewRepresentable {
         context.coordinator.onPage = onPage
         if view.document !== document {
             readers.pageEnd.reset()
-            context.coordinator.load(document: document, initialPage: initialPage, in: view)
+            context.coordinator.load(document: document, initialPage: initialPage, in: view, highlights: highlights)
         } else {
             context.coordinator.restorePendingPage(in: view)
         }
@@ -1119,17 +1174,21 @@ struct LessonPDFReader: UIViewRepresentable {
     final class Coordinator: NSObject {
         var onPage: (Int) -> Void
         private var pendingInitialPage: Int?
+        private var pendingMark: PDFSelection?
         private var restoring = false
         private var restoreGeneration = 0
 
         init(onPage: @escaping (Int) -> Void) { self.onPage = onPage }
 
-        func load(document: PDFDocument, initialPage: Int, in view: PDFView) {
+        func load(document: PDFDocument, initialPage: Int, in view: PDFView,
+                  highlights: [PDFSelection] = []) {
             let clamped = document.pageCount > 0 ? min(max(initialPage, 0), document.pageCount - 1) : 0
             pendingInitialPage = clamped
             restoreGeneration += 1
             restoring = true
             view.document = document
+            pendingMark = highlights.first
+            view.highlightedSelections = highlights
             if !view.bounds.isEmpty {
                 applyPendingPage(in: view)
             } else {
@@ -1158,6 +1217,11 @@ struct LessonPDFReader: UIViewRepresentable {
                    view.currentPage !== targetPage {
                     view.go(to: targetPage)
                 }
+                if let view, let page = view.document?.page(at: target),
+                   let mark = self.pendingMark, mark.pages.first === page {
+                    view.go(to: mark.bounds(for: page), on: page)
+                }
+                self.pendingMark = nil
                 self.restoring = false
             }
         }

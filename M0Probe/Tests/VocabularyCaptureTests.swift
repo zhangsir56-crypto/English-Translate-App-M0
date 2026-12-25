@@ -86,6 +86,47 @@ final class VocabularyCaptureTests: XCTestCase {
     }
 
     @MainActor
+    func testSourceActionsSurviveRenameAndRejectWrongTaskOrReplacedBytes() throws {
+        let lesson = Lesson(title: "原名")
+        let path = UUID().uuidString + ".mp3"
+        let file = LessonFiles.url(path)
+        try FileManager.default.createDirectory(at: LessonFiles.directory, withIntermediateDirectories: true)
+        try Data("original".utf8).write(to: file, options: .withoutOverwriting)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let hash = try LessonFiles.fingerprint(file)
+        let data = Data(#"{"mediaSHA256":"\#(hash)","captions":[{"text":"go","startMs":0,"endMs":1000}]}"#.utf8)
+        lesson.mediaPath = path
+        lesson.mediaFingerprint = hash
+        lesson.duration = 2
+        lesson.position = 1.5
+        lesson.transcriptData = data
+        lesson.lastCloudTaskID = "one"
+        let rows = try SavedTranscript.decode(data, fingerprint: hash, duration: 2)
+        let transcript = try XCTUnwrap(VocabularyTranscript(lessonID: lesson.id, displayVersion: 1,
+                                                           mediaFingerprint: hash, taskID: "one", captions: rows))
+        let selected = try XCTUnwrap(CaptionText(rows).selection(NSRange(location: 0, length: 2),
+                                                                 lessonID: lesson.id, version: 1))
+        let draft = try XCTUnwrap(VocabularyDraft(kind: .word, lessonID: lesson.id, lessonTitle: lesson.title,
+                                                  selection: selected, transcript: transcript))
+        let snapshot = try VocabularySnapshot(VocabularyEntry(draft: draft, key: draft.source.key(for: "go")))
+        XCTAssertNil(VocabularyLookup(snapshot: snapshot, lesson: Lesson(title: "原名")))
+        lesson.title = "改名"
+        let initial = try XCTUnwrap(VocabularyLookup(snapshot: snapshot, lesson: lesson)).resolve()
+        XCTAssertTrue(initial.canOpen)
+        XCTAssertEqual(initial.clip?.url, file)
+        lesson.lastCloudTaskID = "two"
+        let updated = try XCTUnwrap(VocabularyLookup(snapshot: snapshot, lesson: lesson)).resolve()
+        XCTAssertFalse(updated.canOpen)
+        XCTAssertNotNil(updated.clip)
+        try Data("replaced".utf8).write(to: file)
+        lesson.lastCloudTaskID = "one"
+        let replaced = try XCTUnwrap(VocabularyLookup(snapshot: snapshot, lesson: lesson)).resolve()
+        XCTAssertFalse(replaced.canOpen)
+        XCTAssertNil(replaced.clip)
+        XCTAssertEqual(lesson.position, 1.5)
+    }
+
+    @MainActor
     func testEditingCrossPagePreviewDropsPosition() throws {
         let lesson = UUID()
         let spans = [VocabularySpan(index: 1, range: NSRange(location: 44, length: 2)),

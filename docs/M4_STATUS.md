@@ -1,10 +1,27 @@
 # M4 开发与验收记录
 
-当前阶段 **M4-2 云验证通过，M4-3 暂停**。接手先读 [独立会话交接第九节](M4_SESSION_HANDOFF.md#九m4-分阶段开发计划固定执行顺序)。M4-3～M4-8 未开始。
+当前阶段 **M4-3 本地实现完成，待原生验证**。接手先读 [独立会话交接第九节](M4_SESSION_HANDOFF.md#九m4-分阶段开发计划固定执行顺序)。M4-4～M4-8 未开始。
+
+## 2026-12-25 · M4-3 收藏来源与原声回听
+
+用户要求继续推进，按第九节执行 M4-3 本地开发。起点 3559e77，工作树 English-Translate-App-M4，分支 codex/m4-vocabulary。#76 只覆盖到 f405cfc。未推送、触发云验证、调用业务接口、部署、上传或合并。
+
+### 使用与失效规则
+
+- 在[生词本详情](../M0Probe/App/VocabularyView.swift)的来源区进入[课程阅读器](../M0Probe/App/LearningView.swift)，返回后保留编辑草稿。只按课程 UUID 匹配，名称变化不影响关联。删课保留快照，手动输入不提供定位和原声。
+- 详情按需在后台核对对应文件的实际指纹。字幕另查任务标识、英文时间轴和[原选区](../M0Probe/Core/VocabularySource.swift)。[字幕阅读器](../M0Probe/App/Readers.swift)按句内 UTF-16 位置标记英文并滚动到首处，不搜索同名词，不移动播放进度。仅补译中文不改变锚点。
+- 已重转写时停用旧句定位。若媒体仍一致且原时间窗有效，明确提示仅可回听收藏时原声。媒体指纹冲突时两项均停用。文件缺失但字幕版本和文字仍可核实时只提供字幕。复用 [PodcastClip](../M0Probe/Core/QuerySelection.swift) 和[查询卡音频控件](../M0Probe/App/LessonQuery.swift)，使用收藏时的词级或字幕段时间及独立五档倍速，跳转前、离开、后台、音频中断及耳机断开时停止。
+- PDF 指纹一致时定位首个选中页，核对复制权限、范围和文字后标记各页。无法核对文字时只定位可靠页并提示，PDF 更换或不可读时不跳转。PDF 不提供原声。
+
+### 验证与未完成项
+
+- [x] Windows 本地 verify_project.py 通过，124 个 PBX 对象、36 项 Swift 引用、资源及工程配置通过。既有 107 项 Python 回归与两项 XLSX 自检通过。上述检查没有运行 Swift。
+- [ ] 新增 6 项 Swift 测试，待 Xcode 执行。[核心 3 项](../M0Probe/Tests/VocabularySourceTests.swift)覆盖重复词、双语偏移、任务变化、词级及字幕段、无效范围。[宿主来源测试](../M0Probe/Tests/VocabularyCaptureTests.swift)用自造字节核对改名、重转写、内容替换和进度。[阅读器 2 项](../M0Probe/Tests/TimelineTests.swift)覆盖英文标记和跨页 PDF 标记及失效。
+- [ ] 经单独授权后推送并运行一次原生验证，复查 Swift 编译、核心与宿主测试、既有 UI 回归和无签名 Release。模拟器或真机另验从详情实际跳转和返回、重复词与长字幕首屏定位、跨页滚动、草稿保留、五档原声和中断互斥、播放进度、改名删课及重新转写。大文件校验耗时与千条收藏场景在 M4-7 复核。M4-4 未启动。
 
 ## 2026-12-25 · M4-2 云验证复核通过
 
-已按授权推送 codex/m4-vocabulary 并手动触发一次 [云验证 #76](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51558092372)。GitHub 最终记录为第 2 次尝试成功。[成功任务日志](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51558092372/job/159356152998) 确认检出 f405cfcddb922539b13115afaf60ff79498e1474。Codex 未执行重跑。本次仅在本地补记结果，M4-3 暂不启动。
+已按授权推送 codex/m4-vocabulary 并手动触发一次 [云验证 #76](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51558092372)。GitHub 最终记录为第 2 次尝试成功。[成功任务日志](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51558092372/job/159356152998) 确认检出 f405cfcddb922539b13115afaf60ff79498e1474。Codex 未执行重跑。当次仅在本地补记结果，M4-3 当时尚未启动。
 
 | 项目 | 核对结果 |
 |---|---|
@@ -13,7 +30,7 @@
 | iPhone 16 模拟器 | 3 项 UI 测试通过，已核对重启后编辑和取消删除的活动记录，PDF 关联与播放拖动高亮通过 |
 | 构建及回归 | 无签名 iPhone Release 构建通过。合成 XLSX 样本 13,013 个文本单元格、0 公式，产品导出仍待后续阶段 |
 
-LessonTests.swift 第 619、620 行仍有既有并发警告。此轮未验收真机、低空间、实际断网或真实供应商接口。第三方保存限制和后续专项验收继续保留。再次推送、云验证、发布或推进 M4-3 需另行确认。
+LessonTests.swift 第 619、620 行仍有既有并发警告。此轮未验收真机、低空间、实际断网或真实供应商接口。第三方保存限制和后续专项验收继续保留。再次推送、云验证和发布仍需另行确认。
 
 ## 2026-12-24 · M4-2 查询卡收藏与生词本（云验证前）
 
@@ -38,7 +55,7 @@ LessonTests.swift 第 619、620 行仍有既有并发警告。此轮未验收真
 
 - [x] 已核对 #76 的核心、宿主、UI 测试和无签名 Release。键盘、半屏查询卡及选项菜单仍需真机复查。
 - [ ] 原生复查多义词与仅原文、断网重启、不同语境、保存失败保留输入、改名和删课、跨页选文。失败注入沿用 [M4-1 存储测试](../M0Probe/Tests/VocabularyStoreTests.swift)，实际低空间和真机尚未验收。
-- [ ] Azure 和有道仍待许可核实。60 课、1000 收藏的性能与辅助功能按 M4-7 验收，覆盖安装留在 M4-8。M4-3 需另行确认。
+- [ ] Azure 和有道仍待许可核实。60 课、1000 收藏的性能与辅助功能按 M4-7 验收，覆盖安装留在 M4-8。M4-3 进展见本文顶部。
 
 ## 2026-12-24 · M4-1 云验证通过
 

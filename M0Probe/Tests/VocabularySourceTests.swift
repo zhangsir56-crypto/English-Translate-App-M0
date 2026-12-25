@@ -62,6 +62,51 @@ final class VocabularySourceTests: XCTestCase {
         XCTAssertNil(VocabularySource(selection: selection, lessonID: UUID(), transcript: current))
     }
 
+    func testRestoringRepeatedWordChecksCurrentEnglishAndRevision() throws {
+        let rows = [Caption(start: 0, end: 1, text: "really really", translation: nil)]
+        let source = try anchor(rows, last: true)
+        let translated = [Caption(start: 0, end: 1, text: "really really", translation: "真的")]
+        let current = try transcript(translated, version: 5)
+        let spans = try XCTUnwrap(source.captionSpans(in: translated, transcript: current, expected: "really"))
+        XCTAssertEqual(spans, [VocabularySpan(index: 0, range: NSRange(location: 7, length: 6))])
+        XCTAssertNil(source.captionSpans(in: translated, transcript: current, expected: "other"))
+        XCTAssertNil(source.captionSpans(in: [], transcript: current, expected: "really"))
+        let changed = try transcript(translated, task: "different")
+        XCTAssertNil(source.captionSpans(in: translated, transcript: changed, expected: "really"))
+    }
+
+    func testSavedClipRequiresMatchingLessonFileAndDuration() throws {
+        let media = URL(fileURLWithPath: "/fixture.mp3")
+        let word = try anchor([Caption(start: 0, end: 1, text: "really nice", translation: nil,
+                                       wordTimes: [[0, 360], [600, 1000]])])
+        let sentence = try anchor([Caption(start: 0, end: 1, text: "really nice", translation: nil)])
+        func clip(_ source: VocabularySource, id: UUID, hash: String = "media", duration: Double = 1) -> PodcastClip? {
+            PodcastClip(source: source, lessonID: id, fingerprint: hash, media: media, duration: duration)
+        }
+        let precise = try XCTUnwrap(clip(word, id: lesson))
+        XCTAssertTrue(precise.usesWordTimes)
+        XCTAssertEqual(precise.end, 0.44, accuracy: 0.001)
+        let fallback = try XCTUnwrap(clip(sentence, id: lesson))
+        XCTAssertFalse(fallback.usesWordTimes)
+        XCTAssertEqual(fallback.end, 1)
+        XCTAssertNil(clip(word, id: UUID()))
+        XCTAssertNil(clip(word, id: lesson, hash: "new"))
+        XCTAssertNil(clip(word, id: lesson, duration: 0.3))
+        XCTAssertNil(clip(word, id: lesson, duration: .nan))
+    }
+
+    func testStoredRangeRejectsInvalidUnicodeAndOverflow() {
+        let text = "🙂 go"
+        func range(_ offset: Int, _ length: Int) -> NSRange? {
+            VocabularySpan(index: 0, range: NSRange(location: offset, length: length)).checkedRange(in: text)
+        }
+        XCTAssertNil(range(1, 1))
+        XCTAssertNil(range(Int.max, 1))
+        XCTAssertNil(range(2, Int.max))
+        XCTAssertNil(range(0, 0))
+        XCTAssertEqual(range(3, 2), NSRange(location: 3, length: 2))
+    }
+
     func testWordPlaybackIsSeparateFromPosition() throws {
         let rows = [Caption(start: 0, end: 1, text: "really nice", translation: nil,
                             wordTimes: [[0, 360], [600, 1000]])]
