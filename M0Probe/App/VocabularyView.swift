@@ -60,6 +60,7 @@ struct VocabularyView: View {
                     .scrollContentBackground(.hidden)
                     .searchable(text: $search, prompt: "搜索原文或译文")
                     .toolbar {
+                        ToolbarItem(placement: .topBarLeading) { VocabularyExportButton(course: course) }
                         ToolbarItem(placement: .topBarTrailing) { filter(names) }
                     }
                 }

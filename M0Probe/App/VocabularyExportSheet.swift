@@ -1,0 +1,281 @@
+import SwiftUI
+import SwiftData
+import UniformTypeIdentifiers
+
+// A permission is explicit for this export only. An empty byline means no extra notice is required.
+struct VocabularyExportBatch: Identifiable, Sendable {
+    let id = UUID()
+    let entries: [VocabularySnapshot]
+    let scope: String
+    let timeZone: TimeZone
+
+    struct Material: Identifiable {
+        let id: UUID
+        let title: String
+    }
+
+    var materials: [Material] {
+        var seen = Set<UUID>()
+        let courses = entries.compactMap { entry -> Material? in
+            let item = entry.item
+            guard entry.credits?.original == .course, seen.insert(item.lessonID).inserted else { return nil }
+            return Material(id: item.lessonID, title: item.title)
+        }
+        let counts = Dictionary(grouping: courses, by: \.title)
+        return courses.map { course in
+            guard counts[course.title]?.count != 1 else { return course }
+            return Material(id: course.id, title: "\(course.title) · \(course.id.uuidString.prefix(6))")
+        }
+    }
+
+    func export(permissions: [UUID: String]) throws -> VocabularyExport {
+        let date = ISO8601DateFormatter()
+        date.timeZone = timeZone
+        var cmu: String?
+        let rows = try entries.map { entry -> VocabularyExport.Row in
+            try Task.checkCancellation()
+            let item = entry.item
+            guard let source = entry.source, source.lessonID == item.lessonID,
+                  let credits = entry.credits else { throw VocabularyExport.Failure.incomplete }
+            var start = "", end = "", pages = ""
+            let origin: String
+            switch source.location {
+            case .manual:
+                guard credits.original == .user else { throw VocabularyExport.Failure.incomplete }
+                origin = "手动输入"
+            case .transcript:
+                guard credits.original == .course, let clip = source.playback,
+                      clip.startMs >= 0, clip.endMs > clip.startMs else { throw VocabularyExport.Failure.incomplete }
+                start = VocabularyExport.seconds(clip.startMs)
+                end = VocabularyExport.seconds(clip.endMs)
+                origin = clip.usesWordTimes ? "课程字幕（词级时间）" : "课程字幕（字幕段时间）"
+            case .pdf(_, let spans):
+                guard credits.original == .course, !spans.isEmpty,
+                      spans.allSatisfy({ $0.index >= 0 && $0.index < Int.max }) else {
+                    throw VocabularyExport.Failure.incomplete
+                }
+                pages = Set(spans.map { $0.index + 1 }).sorted().map { String($0) }.joined(separator: "、")
+                origin = "课程 PDF"
+            }
+
+            var notices = ["原文 · " + origin]
+            if credits.original == .course {
+                guard let byline = permissions[item.lessonID] else { throw VocabularyExport.Failure.unconfirmed }
+                if !byline.isEmpty { notices.append("材料署名 · " + byline) }
+            }
+            let fields: [(String, String, VocabularyCredit?)] = [
+                (credits.translationEdited ? "中文（用户编辑）" : "中文", item.translation, credits.translation),
+                ("词性", entry.partOfSpeech ?? "", credits.partOfSpeech),
+                ("美式音标", entry.ipa ?? "", credits.usIPA)
+            ]
+            var sources: [(VocabularyCredit, [String])] = []
+            for (label, value, credit) in fields where !value.isEmpty {
+                guard let credit else { throw VocabularyExport.Failure.incomplete }
+                if let index = sources.firstIndex(where: { $0.0 == credit }) {
+                    sources[index].1.append(label)
+                } else {
+                    sources.append((credit, [label]))
+                }
+            }
+            for (credit, labels) in sources {
+                let notice: String
+                switch credit {
+                case .user: notice = "用户填写"
+                case .course:
+                    guard permissions[item.lessonID] != nil else { throw VocabularyExport.Failure.unconfirmed }
+                    notice = "课程材料"
+                case .azureDictionary: throw VocabularyExport.Failure.restricted("Azure Dictionary")
+                case .azureTranslator: throw VocabularyExport.Failure.restricted("Azure Translator")
+                case .youdao: throw VocabularyExport.Failure.restricted("有道")
+                case .cmudict:
+                    if cmu == nil { cmu = try LocalPronunciation.lookup("").license }
+                    guard let cmu, !cmu.isEmpty else { throw VocabularyExport.Failure.incomplete }
+                    notice = "本地音标 · CMUdict\n" + cmu
+                case let .wiktionary(word, revision, link, license, changes):
+                    let canonical: String?
+                    if let revision {
+                        canonical = "https://en.wiktionary.org/w/index.php?oldid=\(revision)"
+                    } else {
+                        canonical = URL(string: "https://zh.wiktionary.org/wiki/")?
+                            .appendingPathComponent(word.replacingOccurrences(of: " ", with: "_")).absoluteString
+                    }
+                    guard !word.isEmpty, !changes.isEmpty, license == "CC BY-SA 4.0", link == canonical else {
+                        throw VocabularyExport.Failure.restricted("Wiktionary")
+                    }
+                    let dataset = revision == nil ? " · Kaikki / Wiktextract 2026-12-13" : ""
+                    notice = "Wiktionary 贡献者 · \(word) · \(link)\(dataset) · \(changes) · \(license) https://creativecommons.org/licenses/by-sa/4.0/"
+                }
+                notices.append(labels.joined(separator: "、") + " · " + notice)
+            }
+            if !entry.note.isEmpty { notices.append("备注 · 用户填写") }
+            var context = ""
+            if !entry.before.isEmpty || !entry.after.isEmpty {
+                context = [entry.before, "【\(item.original)】", entry.after].filter { !$0.isEmpty }.joined(separator: " ")
+            }
+            return VocabularyExport.Row(kind: item.kind, original: item.original, translation: item.translation,
+                                        partOfSpeech: entry.partOfSpeech ?? "", ipa: entry.ipa ?? "", title: item.title,
+                                        context: context, start: start, end: end, pages: pages, note: entry.note,
+                                        created: date.string(from: item.createdAt), attribution: notices.joined(separator: "\n"))
+        }
+        return try VocabularyExport(rows: rows)
+    }
+}
+
+private struct VocabularyFile: FileDocument {
+    static let markdown = UTType(filenameExtension: "md") ?? UTType(importedAs: "net.daringfireball.markdown", conformingTo: .plainText)
+    static var readableContentTypes: [UTType] { [.commaSeparatedText, markdown] }
+
+    let data: Data
+    init(data: Data) { self.data = data }
+    init(configuration: ReadConfiguration) throws {
+        guard let data = configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
+        self.data = data
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+}
+
+struct VocabularyExportButton: View {
+    let course: UUID?
+    @Environment(\.modelContext) private var context
+    @State private var batch: VocabularyExportBatch?
+    @State private var errorMessage: String?
+
+    var body: some View {
+        Menu {
+            if let course {
+                Button("当前课程全部收藏") { prepare(course) }
+            }
+            Button("全部课程收藏") { prepare(nil) }
+        } label: {
+            Label("导出收藏", systemImage: "square.and.arrow.up")
+        }
+        .accessibilityIdentifier("exportVocabulary")
+        .sheet(item: $batch) { VocabularyExportSheet(batch: $0) }
+        .alert("无法准备导出", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+            Button("好", role: .cancel) {}
+        } message: { Text(errorMessage ?? "") }
+    }
+
+    private func prepare(_ id: UUID?) {
+        do {
+            let records = try VocabularyStore(container: context.container).exportSnapshots(course: id)
+            batch = VocabularyExportBatch(entries: records, scope: id == nil ? "全部课程" : records[0].item.title,
+                                          timeZone: .current)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+private struct VocabularyExportSheet: View {
+    let batch: VocabularyExportBatch
+    @Environment(\.dismiss) private var dismiss
+    @State private var format = VocabularyExport.Format.csv
+    @State private var confirmed = Set<UUID>()
+    @State private var bylines: [UUID: String] = [:]
+    @State private var generating = false
+    @State private var file: VocabularyFile?
+    @State private var filename = ""
+    @State private var saving = false
+    @State private var message: String?
+
+    var body: some View {
+        let materials = batch.materials
+        NavigationStack {
+            Form {
+                Section {
+                    LabeledContent("范围", value: batch.scope)
+                    LabeledContent("收藏", value: "\(batch.entries.count) 条")
+                    Picker("格式", selection: $format) {
+                        ForEach(VocabularyExport.Format.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                } footer: {
+                    Text("按收藏时间从新到旧排列，使用收藏时的课程名。搜索词不影响范围。关闭后重新打开可刷新快照。")
+                }
+                if !materials.isEmpty {
+                    Section {
+                        ForEach(materials) { material in
+                            Toggle(isOn: Binding(get: { confirmed.contains(material.id) }, set: { enabled in
+                                if enabled { confirmed.insert(material.id) } else { confirmed.remove(material.id) }
+                            })) {
+                                Text(material.title)
+                            }
+                            if confirmed.contains(material.id) {
+                                TextField("如需署名，请填写作者及出处", text: Binding(
+                                    get: { bylines[material.id] ?? "" },
+                                    set: { bylines[material.id] = $0 }
+                                ), axis: .vertical)
+                            }
+                        }
+                    } header: {
+                        Text("我有权导出以下课程的选文和上下文")
+                    } footer: {
+                        Text("请逐课确认并填写所需署名。仅用于本次导出。")
+                    }
+                }
+                Section {
+                    Button(action: generate) {
+                        if generating { ProgressView("正在生成…") }
+                        else { Label("存储到文件", systemImage: "folder") }
+                    }
+                    .disabled(confirmed.count != materials.count)
+                    .accessibilityIdentifier("saveVocabularyFile")
+                    if let message { Text(message).font(.footnote) }
+                } footer: {
+                    Text("请确认手动输入的内容也可导出，不含敏感信息。CSV 会给可能被识别为公式的文本加前导单引号。")
+                }
+            }
+            .disabled(generating)
+            .onChange(of: format) { _, _ in message = nil }
+            .onChange(of: confirmed) { _, _ in message = nil }
+            .onChange(of: bylines) { _, _ in message = nil }
+            .onChange(of: saving) { _, active in if !active { file = nil } }
+            .interactiveDismissDisabled(generating)
+            .navigationTitle("导出收藏")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
+                        .disabled(generating)
+                        .accessibilityIdentifier("closeVocabularyExport")
+                }
+            }
+            .fileExporter(isPresented: $saving, document: file,
+                          contentType: format == .csv ? .commaSeparatedText : VocabularyFile.markdown,
+                          defaultFilename: filename) { result in
+                switch result {
+                case .success: message = "已存储文件。"
+                case .failure: message = "未能存储，检查可用空间和目标位置后重试。"
+                }
+                file = nil
+            }
+        }
+    }
+
+    private func generate() {
+        let permissions = Dictionary(uniqueKeysWithValues: confirmed.map { ($0, bylines[$0] ?? "") })
+        let snapshot = batch
+        let selected = format
+        file = nil
+        message = nil
+        generating = true
+        Task { @MainActor in
+            defer { generating = false }
+            do {
+                let bytes = try await Task.detached(priority: .userInitiated) {
+                    try snapshot.export(permissions: permissions).data(for: selected)
+                }.value
+                let suffix = selected == .csv ? "csv" : "md"
+                filename = "生词本-\(UUID().uuidString.prefix(8)).\(suffix)"
+                file = VocabularyFile(data: bytes)
+                saving = true
+            } catch {
+                message = error.localizedDescription
+            }
+        }
+    }
+}

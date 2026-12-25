@@ -1,6 +1,25 @@
 # M4 开发与验收记录
 
-当前阶段 **M4-3 修复版云验证 #78 通过，M4-4 未启动**。接手先读 [独立会话交接第九节](M4_SESSION_HANDOFF.md#九m4-分阶段开发计划固定执行顺序)。M4-4～M4-8 未开始。
+当前阶段 **M4-4 本地实现完成，待原生验证**。接手先读 [独立会话交接第九节](M4_SESSION_HANDOFF.md#九m4-分阶段开发计划固定执行顺序)。M4-5～M4-8 未开始。
+
+## 2026-12-25 · M4-4 统一导出快照、CSV 和 Markdown
+
+用户要求按阶段继续。本地基线 d70c677，分支 codex/m4-vocabulary。未推送、未触发云验证、未部署或调用业务 API。#78 只覆盖 M4-3 修复版。M4-5 的 XLSX、PDF、系统分享和 M4-6 的 ima 留在原阶段。
+
+### 使用与整合
+
+- 在生词本点“导出收藏”，选全部课程。若已按课程筛选，也可选择当前课程的全部收藏。搜索词不缩小导出范围。空列表显示空状态，无可导出记录时不生成文件。
+- [存储层](../M0Probe/App/VocabularyStore.swift)打开导出页时一次读取已提交值，按收藏时间倒序，时间相同按去重键稳定排序。课程按 UUID 区分，标题采用收藏时快照。取消、切换格式和重试均保留这批记录，关闭后重新打开可刷新。
+- [导出页面](../M0Probe/App/VocabularyExportSheet.swift)按[许可记录](M4_CONTENT_LICENSES.md)进行课程确认和逐字段检查。材料署名仅本次有效。未确认、元数据缺失或受限时阻止整批生成，不跳过条目。用 FileDocument 存储到文件，默认名带随机后缀，不直接写入固定路径。仅在文件面板返回成功后提示成功。
+- [统一 13 列](../M0Probe/Core/VocabularyExport.swift)使用时区明确的 ISO 8601 时间、三位小数秒和从 1 开始的页码。缺项为空。CSV 含 UTF-8 BOM、CRLF、全字段双引号及公式前缀保护，必要时在文本最前加单引号。Markdown 按条目分段，字段值采用缩进代码块。文件不序列化数据库、媒体、指纹或内部 ID。常见敏感路径和签名参数会触发拦截，用户输入仍需自行核对。
+- Antigravity 整合点为 [VocabularyView](../M0Probe/App/VocabularyView.swift) 左上工具栏的 VocabularyExportButton。保留课程筛选、可访问性标识与现有详情入口。
+
+### 实测及待验
+
+- [x] Windows verify_project.py 通过，130 个工程对象、39 项 Swift 引用及目标归属、媒体与词库校验通过。既有 Python 回归 107 项、两项历史 XLSX 自检通过，均未执行新增 Swift 代码。
+- [x] Python 标准 CSV 解析器读取 Swift 测试中的预期样本，核对 13 列顺序、双引号、逗号和单元格内 CRLF。只读确认 CMUdict 声明可用。此项不代表 App 实际导出已通过。
+- [ ] [新增 9 项 Swift 测试](../M0Probe/Tests/VocabularyExportTests.swift)待运行，含 5 项核心用例与 4 项宿主专用用例，覆盖千条、长文、公式、敏感内容、同名课程、增删改隔离、时区、署名、字幕和跨页 PDF。[UI 回归](../M0Probe/UITests/LibraryUITests.swift)增加打开、切换 Markdown、关闭后收藏保留的路径。
+- [ ] Windows 无 Xcode。另获授权后推送并执行一次云验证。模拟器或真机实际存储并重开 CSV、Markdown，核对特殊字符、公式、权限提示、取消、目标冲突、写入失败和重试。M4-7 复核大批量读取耗时和内存。
 
 ## 2026-12-25 · M4-3 修复版云验证通过
 
@@ -38,7 +57,7 @@ LessonTests.swift 第 619、620 行仍有既有并发警告。现有 UI 测试�
 
 - [x] Windows 本地 verify_project.py 通过，124 个 PBX 对象、36 项 Swift 引用、资源及工程配置通过。既有 107 项 Python 回归与两项 XLSX 自检通过。上述检查没有运行 Swift。
 - [x] 新增 6 项 Swift 测试均已在 #78 通过。[核心 3 项](../M0Probe/Tests/VocabularySourceTests.swift)覆盖重复词、双语偏移、任务变化、词级及字幕段、无效范围。[宿主来源测试](../M0Probe/Tests/VocabularyCaptureTests.swift)用自造字节核对改名、重转写、内容替换和进度。[阅读器 2 项](../M0Probe/Tests/TimelineTests.swift)覆盖英文标记和跨页 PDF 标记及失效。
-- [ ] 模拟器或真机另验从详情实际跳转和返回、重复词与长字幕首屏定位、跨页滚动、草稿保留、五档原声和中断互斥、播放进度、改名删课及重新转写。大文件校验耗时与千条收藏场景在 M4-7 复核。M4-4 未启动。
+- [ ] 模拟器或真机另验从详情实际跳转和返回、重复词与长字幕首屏定位、跨页滚动、草稿保留、五档原声和中断互斥、播放进度、改名删课及重新转写。大文件校验耗时与千条收藏场景在 M4-7 复核。
 
 ## 2026-12-25 · M4-2 云验证复核通过
 

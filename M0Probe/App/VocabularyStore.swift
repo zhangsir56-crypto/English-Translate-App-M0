@@ -109,6 +109,18 @@ struct VocabularyStore {
         return try context.fetch(query).map(VocabularyItem.init)
     }
 
+    // One read of committed values. The picker and encoders never consult live models again.
+    func exportSnapshots(course: UUID?) throws -> [VocabularySnapshot] {
+        let context = ModelContext(container)
+        var request = FetchDescriptor<VocabularyEntry>(
+            sortBy: [SortDescriptor(\.createdAt, order: .reverse), SortDescriptor(\.deduplicationKey)]
+        )
+        if let id = course { request.predicate = #Predicate<VocabularyEntry> { $0.lessonID == id } }
+        let entries = try context.fetch(request)
+        guard !entries.isEmpty else { throw VocabularyExport.Failure.empty }
+        return entries.map(VocabularySnapshot.init)
+    }
+
     func snapshot(id: UUID) throws -> VocabularySnapshot {
         let context = ModelContext(container)
         return try VocabularySnapshot(find(id: id, in: context))

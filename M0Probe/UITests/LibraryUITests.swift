@@ -320,6 +320,17 @@ final class LibraryUITests: XCTestCase {
             let row = app.buttons["vocabularyRow"].firstMatch
             XCTAssertTrue(row.waitForExistence(timeout: 5), app.debugDescription)
             XCTAssertTrue(row.label.contains("take care"), row.label)
+            let export = app.buttons["exportVocabulary"]
+            XCTAssertTrue(export.waitForExistence(timeout: 5), app.debugDescription)
+            export.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            app.buttons["全部课程收藏"].tap()
+            let saveFile = app.buttons["saveVocabularyFile"]
+            XCTAssertTrue(saveFile.waitForExistence(timeout: 5), app.debugDescription)
+            XCTAssertTrue(saveFile.isEnabled)
+            app.buttons["Markdown"].tap()
+            app.buttons["closeVocabularyExport"].tap()
+            XCTAssertTrue(saveFile.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(row.label.contains("take care"), row.label)
             row.tap()
             let note = app.descendants(matching: .any)["vocabularyNote"].firstMatch
             XCTAssertTrue(note.waitForExistence(timeout: 5))
