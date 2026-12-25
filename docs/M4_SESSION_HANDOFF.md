@@ -1,6 +1,6 @@
 # M4 独立会话交接与分阶段执行单
 
-2026-12-24 建立。适用于新会话和上下文压缩后的恢复。M4-1 已按授权推送 bd7ce74 并通过一次[云验证 #75](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51544912310)。该次授权已执行完毕。M4-2 已推送 f405cfc 并通过[云验证 #76](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51558092372)（第 2 次尝试）。该次授权已执行完毕。M4-3 修复版 ae43856 已通过[云验证 #78](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51706916706)。M4-4 快照、CSV 和 Markdown 已在本地实现，待原生验证。
+2026-12-24 建立。适用于新会话和上下文压缩后的恢复。M4-1 已按授权推送 bd7ce74 并通过一次[云验证 #75](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51544912310)。该次授权已执行完毕。M4-2 已推送 f405cfc 并通过[云验证 #76](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51558092372)（第 2 次尝试）。该次授权已执行完毕。M4-3 修复版 ae43856 已通过[云验证 #78](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51706916706)。M4-4 快照、CSV 和 Markdown 已通过[云验证 #79](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51714499734)，实际存储与重开仍待验收。
 
 ## 一、每次接手先做什么
 
@@ -81,7 +81,7 @@
 | M4-7 | 性能、许可、回归、Antigravity 整合 | M1～M3 无回归，容量达标，所有交付阻塞项关闭 |
 | M4-8 | 云验证、TestFlight、真机、PR、预合并 | 复核完整工程，获用户批准后合并 main，创建可恢复新标签 |
 
-M4-1 已通过核心、模拟器宿主、UI 和无签名 Release 检查，实际覆盖安装仍在 M4-8 复验。M4-2 已通过 #76 云验证，5 项新增宿主测试和 3 项 UI 回归通过。M4-3 修复版已通过 #78，含 6 项新增测试及 #77 失败的 Unicode 边界用例。详情跳转、五档原声和中断互斥仍需真机复查。M4-4 已完成本地实现和离线检查，9 项新增 Swift 测试及扩展 UI 路径待验证。M4-5 未启动。阶段进度与复验情况以 M4_STATUS.md 为准。每一步分别记录模拟/离线、本地静态、原生编译与测试、真实 API、真机验收。未获相应授权不得执行外部步骤。
+M4-1 已通过核心、模拟器宿主、UI 和无签名 Release 检查，实际覆盖安装仍在 M4-8 复验。M4-2 已通过 #76 云验证，5 项新增宿主测试和 3 项 UI 回归通过。M4-3 修复版已通过 #78，含 6 项新增测试及 #77 失败的 Unicode 边界用例。详情跳转、五档原声和中断互斥仍需真机复查。M4-4 的 4d3f51d 已通过 #79，9 项新增 Swift 测试和扩展 UI 路径均通过。实际存储、重开和失败重试仍待验收。M4-5 未启动。阶段进度与复验情况以 M4_STATUS.md 为准。每一步分别记录模拟/离线、本地静态、原生编译与测试、真实 API、真机验收。未获相应授权不得执行外部步骤。
 
 ## 十、职责和版本纪律
 

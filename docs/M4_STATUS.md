@@ -1,8 +1,21 @@
 # M4 开发与验收记录
 
-当前阶段 **M4-4 本地实现完成，待原生验证**。接手先读 [独立会话交接第九节](M4_SESSION_HANDOFF.md#九m4-分阶段开发计划固定执行顺序)。M4-5～M4-8 未开始。
+当前阶段 **M4-4 云验证 #79 通过，M4-5 未启动**。接手先读 [独立会话交接第九节](M4_SESSION_HANDOFF.md#九m4-分阶段开发计划固定执行顺序)。M4-5～M4-8 未开始。
 
-## 2026-12-25 · M4-4 统一导出快照、CSV 和 Markdown
+## 2026-12-25 · M4-4 云验证通过
+
+按本次授权推送 4d3f51d694bb251e2758234e35a62a6fa96de702 至 codex/m4-vocabulary，手动触发一次[云验证 #79](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51714499734)。已核对[任务日志](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51714499734/job/159866177843)中的完整提交号，17 个步骤成功，未重跑。未部署、调用业务接口、上传 TestFlight 或合并 main。验收记录只在本地补充。
+
+| 项目 | 核对结果 |
+|---|---|
+| Xcode 16.4、Swift 6.1.2 | 核心 49 项和 iOS 18.5 模拟器宿主 109 项均为零失败，两组含重复用例 |
+| VocabularyExportTests | 9 个新增用例逐项通过。核心 5 项覆盖 13 列、CSV 转义及公式防护、敏感内容、Markdown 长文和千条顺序。宿主重复运行这 5 项，另验课程范围与快照隔离、词典署名、PDF 权限及页码、字幕时间与上下文 |
+| UI 回归 | 3 项通过。日志确认导出入口、Markdown 切换、关闭面板，课程学习路径中检查原收藏保留。PDF 关联、播放拖动高亮通过 |
+| 构建和历史样本 | 无签名 iPhone Release 构建成功。合成 XLSX 13,013 个文本单元格、0 公式，未验收 M4-5 产品导出 |
+
+LessonTests.swift 第 619、620 行仍有既有并发警告。UI 自动化未在文件选择器实际存储和重开文件。下方实机清单继续保留。本次授权已执行完毕，M4-5 等待用户确认。
+
+## 2026-12-25 · M4-4 统一导出快照、CSV 和 Markdown（云验证前）
 
 用户要求按阶段继续。本地基线 d70c677，分支 codex/m4-vocabulary。未推送、未触发云验证、未部署或调用业务 API。#78 只覆盖 M4-3 修复版。M4-5 的 XLSX、PDF、系统分享和 M4-6 的 ima 留在原阶段。
 
@@ -18,8 +31,8 @@
 
 - [x] Windows verify_project.py 通过，130 个工程对象、39 项 Swift 引用及目标归属、媒体与词库校验通过。既有 Python 回归 107 项、两项历史 XLSX 自检通过，均未执行新增 Swift 代码。
 - [x] Python 标准 CSV 解析器读取 Swift 测试中的预期样本，核对 13 列顺序、双引号、逗号和单元格内 CRLF。只读确认 CMUdict 声明可用。此项不代表 App 实际导出已通过。
-- [ ] [新增 9 项 Swift 测试](../M0Probe/Tests/VocabularyExportTests.swift)待运行，含 5 项核心用例与 4 项宿主专用用例，覆盖千条、长文、公式、敏感内容、同名课程、增删改隔离、时区、署名、字幕和跨页 PDF。[UI 回归](../M0Probe/UITests/LibraryUITests.swift)增加打开、切换 Markdown、关闭后收藏保留的路径。
-- [ ] Windows 无 Xcode。另获授权后推送并执行一次云验证。模拟器或真机实际存储并重开 CSV、Markdown，核对特殊字符、公式、权限提示、取消、目标冲突、写入失败和重试。M4-7 复核大批量读取耗时和内存。
+- [x] [新增 9 项 Swift 测试](../M0Probe/Tests/VocabularyExportTests.swift)已通过 #79，含 5 项核心用例与 4 项宿主专用用例，覆盖千条、长文、公式、敏感内容、同名课程、增删改隔离、时区、署名、字幕和跨页 PDF。[UI 回归](../M0Probe/UITests/LibraryUITests.swift)增加打开、切换 Markdown、关闭后收藏保留的路径。
+- [ ] 模拟器或真机实际存储并重开 CSV、Markdown，核对特殊字符、公式、权限提示、取消、目标冲突、写入失败和重试。M4-7 复核大批量读取耗时和内存。
 
 ## 2026-12-25 · M4-3 修复版云验证通过
 
