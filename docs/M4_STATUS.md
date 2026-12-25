@@ -1,8 +1,16 @@
 # M4 开发与验收记录
 
-当前阶段 **M4-3 本地实现完成，待原生验证**。接手先读 [独立会话交接第九节](M4_SESSION_HANDOFF.md#九m4-分阶段开发计划固定执行顺序)。M4-4～M4-8 未开始。
+当前阶段 **M4-3 云验证 #77 未通过，本地修复待复验**。接手先读 [独立会话交接第九节](M4_SESSION_HANDOFF.md#九m4-分阶段开发计划固定执行顺序)。M4-4～M4-8 未开始。
 
-## 2026-12-25 · M4-3 收藏来源与原声回听
+## 2026-12-25 · M4-3 云验证及本地修复
+
+已按授权推送 e32f9339f94b7954d35e726b8b2daf37798a5dfe，手动触发一次[云验证 #77](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51705420355)。[任务日志](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51705420355/job/159836562698)确认提交一致，Xcode 16.4、Swift 6.1.2。工程引用和 XLSX 自检通过。核心 XCTest 共 44 项，43 项通过，1 项失败。新增的重复词定位、原声范围检查通过。iOS 宿主、UI、无签名 Release 和合成 XLSX 文件核验均跳过。
+
+- 唯一失败为 VocabularySourceTests.swift 第 103 行 testStoredRangeRejectsInvalidUnicodeAndOverflow。对选文开头的 emoji，从 UTF-16 偏移 1 取 1 个单元，原逻辑错误返回了有效范围。
+- 本地修复让 VocabularySpan 与 QuerySelection 共用 checkedBounds，校验完整组合字符和范围。保留失败断言，增加另一半及完整 emoji、组合重音字符断言。verify_project.py 和 git diff --check 通过，Windows 未执行修复后的 Swift 代码。
+- 未再次推送或重跑。下一步需用户明确授权推送修复提交并在新 SHA 上运行一次验证。重跑旧任务只会测试旧提交。Antigravity 可先只读审阅 e32f933，正式 UI 开发建议等待通过的基线。
+
+## 2026-12-25 · M4-3 收藏来源与原声回听（云验证前）
 
 用户要求继续推进，按第九节执行 M4-3 本地开发。起点 3559e77，工作树 English-Translate-App-M4，分支 codex/m4-vocabulary。#76 只覆盖到 f405cfc。未推送、触发云验证、调用业务接口、部署、上传或合并。
 
@@ -16,8 +24,8 @@
 ### 验证与未完成项
 
 - [x] Windows 本地 verify_project.py 通过，124 个 PBX 对象、36 项 Swift 引用、资源及工程配置通过。既有 107 项 Python 回归与两项 XLSX 自检通过。上述检查没有运行 Swift。
-- [ ] 新增 6 项 Swift 测试，待 Xcode 执行。[核心 3 项](../M0Probe/Tests/VocabularySourceTests.swift)覆盖重复词、双语偏移、任务变化、词级及字幕段、无效范围。[宿主来源测试](../M0Probe/Tests/VocabularyCaptureTests.swift)用自造字节核对改名、重转写、内容替换和进度。[阅读器 2 项](../M0Probe/Tests/TimelineTests.swift)覆盖英文标记和跨页 PDF 标记及失效。
-- [ ] 经单独授权后推送并运行一次原生验证，复查 Swift 编译、核心与宿主测试、既有 UI 回归和无签名 Release。模拟器或真机另验从详情实际跳转和返回、重复词与长字幕首屏定位、跨页滚动、草稿保留、五档原声和中断互斥、播放进度、改名删课及重新转写。大文件校验耗时与千条收藏场景在 M4-7 复核。M4-4 未启动。
+- [ ] 新增 6 项 Swift 测试，#77 已执行核心 3 项，宿主 3 项未运行。[核心 3 项](../M0Probe/Tests/VocabularySourceTests.swift)覆盖重复词、双语偏移、任务变化、词级及字幕段、无效范围。[宿主来源测试](../M0Probe/Tests/VocabularyCaptureTests.swift)用自造字节核对改名、重转写、内容替换和进度。[阅读器 2 项](../M0Probe/Tests/TimelineTests.swift)覆盖英文标记和跨页 PDF 标记及失效。
+- [ ] 修复版另获授权后推送并运行一次原生验证，复查 Swift 编译、核心与宿主测试、既有 UI 回归和无签名 Release。模拟器或真机另验从详情实际跳转和返回、重复词与长字幕首屏定位、跨页滚动、草稿保留、五档原声和中断互斥、播放进度、改名删课及重新转写。大文件校验耗时与千条收藏场景在 M4-7 复核。M4-4 未启动。
 
 ## 2026-12-25 · M4-2 云验证复核通过
 

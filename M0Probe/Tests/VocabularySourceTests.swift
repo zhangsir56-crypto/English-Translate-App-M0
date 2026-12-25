@@ -101,6 +101,13 @@ final class VocabularySourceTests: XCTestCase {
             VocabularySpan(index: 0, range: NSRange(location: offset, length: length)).checkedRange(in: text)
         }
         XCTAssertNil(range(1, 1))
+        XCTAssertNil(range(0, 1))
+        XCTAssertEqual(range(0, 2), NSRange(location: 0, length: 2))
+        let accent = "e\u{301}"
+        let partial = VocabularySpan(index: 0, range: NSRange(location: 0, length: 1))
+        let full = VocabularySpan(index: 0, range: NSRange(location: 0, length: 2))
+        XCTAssertNil(partial.checkedRange(in: accent))
+        XCTAssertEqual(full.checkedRange(in: accent), NSRange(location: 0, length: 2))
         XCTAssertNil(range(Int.max, 1))
         XCTAssertNil(range(2, Int.max))
         XCTAssertNil(range(0, 0))

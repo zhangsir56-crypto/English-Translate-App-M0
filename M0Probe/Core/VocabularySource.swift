@@ -8,10 +8,10 @@ struct VocabularySpan: Codable, Equatable, Sendable {
     let length: Int
 
     func checkedRange(in text: String) -> NSRange? {
-        let count = text.utf16.count
-        guard index >= 0, offset >= 0, offset < count, length > 0, length <= count - offset else { return nil }
+        guard index >= 0 else { return nil }
         let range = NSRange(location: offset, length: length)
-        guard Range(range, in: text) != nil else { return nil }
+        // Apply the same composed-character and overflow checks as the original selection.
+        guard range.checkedBounds(in: text) != nil else { return nil }
         return range
     }
 
