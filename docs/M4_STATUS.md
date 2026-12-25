@@ -1,6 +1,14 @@
 # M4 开发与验收记录
 
-当前阶段 **M4-5 本地实现，待云验证和真机验收**。接手先读 [独立会话交接第九节](M4_SESSION_HANDOFF.md#九m4-分阶段开发计划固定执行顺序)。M4-6～M4-8 未开始。
+当前阶段 **M4-5 云验证 #80 通过，待真机验收**。接手先读 [独立会话交接第九节](M4_SESSION_HANDOFF.md#九m4-分阶段开发计划固定执行顺序)。M4-6～M4-8 未开始。
+
+## 2026-12-25 · M4-5 云验证通过
+
+按授权推送 e059c1698fb82ab3213c15fca44938ddf9d4fcce 至 codex/m4-vocabulary，手动触发一次[云验证 #80](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51743100838)。核对[任务日志](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51743100838/job/159958423344)的完整提交号和 17 个成功步骤，无重跑。本次授权已执行完毕，结果仅在本地补记。未合并 main、上传 TestFlight 或启动 M4-6。
+
+- 核心 49 项、iOS 18.5 宿主 112 项、UI 3 项全部零失败，核心与宿主有重复用例。无签名 iPhone Release 构建成功。LessonTests.swift 第 619、620 行仍有原有并发警告。
+- XLSXProbeTests 5 项通过，覆盖无效路径、PDFKit 跨页重开和 300 处标记计数、四格式分享文件隔离与释放清理、超限拒绝、千行文本写入。正式写入代码生成的合成 XLSX 共 1000 行、13 列，含表头 13013 个文本单元格，逐格一致，零公式。
+- 云端没有用 Excel 打开工作簿。PDF 字形、换行和视觉布局仍须查看。系统分享面板、实际存储、取消与失败重试仍按下方真机清单验收。
 
 ## 2026-12-25 · M4-5 本地开发
 
