@@ -1,6 +1,14 @@
 # M4 开发与验收记录
 
-当前阶段 **M4-6 ima 本地实现，待原生和真实个人测试库验收**。接手先读 [独立会话交接第九节](M4_SESSION_HANDOFF.md#九m4-分阶段开发计划固定执行顺序)。M4-7、M4-8 未开始。M4-5 的真机清单仍保留。
+当前阶段 **M4-6 云验证 #81 通过，待真实个人库和真机验收**。接手先读 [独立会话交接第九节](M4_SESSION_HANDOFF.md#九m4-分阶段开发计划固定执行顺序)。M4-7、M4-8 未开始。M4-5 的真机清单仍保留。
+
+## 2026-12-25 · M4-6 云验证通过
+
+已按授权推送 5b4a5c052ef201546e750a4494a59dcb3a7ef1d4 至 codex/m4-vocabulary，手动触发一次[云验证 #81](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51750412164)。[任务日志](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51750412164/job/159981789209)已核对完整提交号，17 步成功，无重跑。未合并 main、上传 TestFlight 或启动 M4-7。
+
+- 核心 49 项、iOS 18.5 宿主 117 项、UI 3 项均零失败，核心与宿主含重复用例。5 项 IMAIntegrationTests 全部成功。UI 确认进入和关闭 ima 页。无签名 iPhone Release 构建成功。千行 XLSX 13013 个文本单元格逐格一致、零公式。LessonTests.swift 619 和 620 行原有并发警告仍在。
+- 已按用户要求安排个人库验收。独立 Windows 接口验收入口位于本机 M0Probe/build/ima-m46/Start-M46.cmd，不随 Git 发布。仅用自写样本创建一篇新的测试笔记并追加一次。凭据仅由本人在本机终端输入，不记录、不回传。离线模拟取消、正常写入及三种回包丢失均通过。不要删除本机回执或重跑旧脚本。
+- 本次 CI 未使用真实 ima。真实 API 回执、客户端可编辑性和 iPhone 端到端仍须分别核对，不能以 Windows 工具代替 iOS 验收。
 
 ## 2026-12-25 · M4-6 ima 本地开发
 
