@@ -11,6 +11,7 @@ struct IMAReceipt: Codable {
     let title: String
     let marker: String
     let bodyHash: Data
+    var singleLineHash: Data? = nil
     let previousHash: Data
     let isAppend: Bool
     var mediaID: String?
@@ -30,7 +31,10 @@ struct IMAReceipt: Codable {
 
     func check(_ content: String) throws {
         let parts = content.components(separatedBy: marker)
-        guard parts.count == 2, Self.hash(Self.normalized(parts[1])) == bodyHash else { throw IMAError.uncertain }
+        guard parts.count == 2 else { throw IMAError.uncertain }
+        // ima can concatenate Markdown lines. Only accept an exact precomputed rendering.
+        let digest = Self.hash(Self.normalized(parts[1]))
+        guard digest == bodyHash || singleLineHash == digest else { throw IMAError.uncertain }
         let prefix = Self.normalized(parts[0])
         // A service may lift the first Markdown heading into the note title.
         guard Self.hash(prefix) == previousHash || (!isAppend && prefix == title) else { throw IMAError.uncertain }
@@ -86,6 +90,7 @@ struct IMAWriter {
                                  bodyHash: IMAReceipt.hash(IMAReceipt.normalized(body)),
                                  previousHash: IMAReceipt.hash(IMAReceipt.normalized(previous)),
                                  isAppend: note != nil, mediaID: media?.id, noteID: note, phase: note == nil ? .importing : .appending)
+        receipt.singleLineHash = IMAReceipt.hash(IMAReceipt.normalized(body).replacingOccurrences(of: "\n", with: ""))
         // Literal Markdown blocks prevent links, HTML or formatting in pasted text becoming active.
         let literal = IMAReceipt.normalized(body).components(separatedBy: "\n").map { "    " + $0 }
         guard title.rangeOfCharacter(from: .newlines) == nil else { throw IMAError.invalid }

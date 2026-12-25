@@ -118,6 +118,23 @@ final class IMAIntegrationTests: XCTestCase {
     }
 
     @MainActor
+    func testSingleLineReadbackRequiresExactContentAndOldPrefix() async throws {
+        let scenario = IMAScenario()
+        scenario.linked = true
+        scenario.text = "旧正文\n第二行"
+        let previous = scenario.text
+        try await scenario.submit(append: true)
+        let receipt = try XCTUnwrap(scenario.receipt)
+        let body = "单词　hello例句　Hello! 😀"
+        let prefix = previous + receipt.marker
+        XCTAssertNoThrow(try receipt.check(prefix + body))
+        XCTAssertThrowsError(try receipt.check(prefix + body.replacingOccurrences(of: "　", with: "")))
+        XCTAssertThrowsError(try receipt.check(prefix + "单词　hell例句　Hello! 😀"))
+        XCTAssertThrowsError(try receipt.check(prefix + body + receipt.marker))
+        XCTAssertThrowsError(try receipt.check("旧正文第二行" + receipt.marker + body))
+    }
+
+    @MainActor
     func testLostImportReplySearchesBeforeExplicitAdd() async throws {
         let scenario = IMAScenario()
         scenario.lostResponse = "import_doc"

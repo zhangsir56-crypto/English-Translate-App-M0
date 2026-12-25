@@ -8,7 +8,7 @@ struct IMAPreview {
         self.omitted = omitted
         var blocks: [String] = []
         for (index, row) in export.rows.enumerated() {
-            var lines = ["\(index + 1). \(row.kind) · \(row.original)"]
+            var lines = ["第 \(index + 1) 条 · \(row.kind) · \(row.original)"]
             for (name, value) in [("中文", row.translation), ("词性", row.partOfSpeech),
                                   ("美式音标", row.ipa), ("关联短句", row.context), ("课程", row.title),
                                   ("备注", row.note), ("来源", row.attribution)] where !value.isEmpty {
