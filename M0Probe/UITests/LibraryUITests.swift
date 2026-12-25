@@ -327,6 +327,10 @@ final class LibraryUITests: XCTestCase {
             let saveFile = app.buttons["saveVocabularyFile"]
             XCTAssertTrue(saveFile.waitForExistence(timeout: 5), app.debugDescription)
             XCTAssertTrue(saveFile.isEnabled)
+            app.buttons["writeVocabularyIMA"].tap()
+            XCTAssertTrue(app.buttons["连接并读取可写知识库"].waitForExistence(timeout: 5))
+            app.buttons["closeIMA"].tap()
+            XCTAssertTrue(saveFile.waitForExistence(timeout: 5))
             app.buttons["Markdown"].tap()
             app.buttons["Excel"].tap()
             app.buttons["PDF"].tap()

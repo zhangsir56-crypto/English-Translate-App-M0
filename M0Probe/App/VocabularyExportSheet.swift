@@ -30,6 +30,18 @@ struct VocabularyExportBatch: Identifiable, Sendable {
     }
 
     func export(permissions: [UUID: String]) throws -> VocabularyExport {
+        try build(permissions: permissions, exclude: nil)
+    }
+
+    func imaPreview(permissions: [UUID: String]) throws -> IMAPreview {
+        var omitted = Set<String>()
+        let export = try build(permissions: permissions) { label, provider in
+            omitted.insert(label + " · " + provider)
+        }
+        return IMAPreview(export: export, omitted: omitted.sorted())
+    }
+
+    private func build(permissions: [UUID: String], exclude: ((String, String) -> Void)?) throws -> VocabularyExport {
         let date = ISO8601DateFormatter()
         date.timeZone = timeZone
         var cmu: String?
@@ -64,10 +76,24 @@ struct VocabularyExportBatch: Identifiable, Sendable {
                 guard let byline = permissions[item.lessonID] else { throw VocabularyExport.Failure.unconfirmed }
                 if !byline.isEmpty { notices.append("材料署名 · " + byline) }
             }
+            func allowed(_ text: String, _ credit: VocabularyCredit?, _ label: String) -> String {
+                guard let exclude, let credit, !text.isEmpty else { return text }
+                switch credit {
+                case .azureDictionary: exclude(label, "Azure Dictionary")
+                case .azureTranslator: exclude(label, "Azure Translator")
+                case .youdao: exclude(label, "有道")
+                case .wiktionary: exclude(label, "Wiktionary")
+                case .user, .course, .cmudict: return text
+                }
+                return ""
+            }
+            let translation = allowed(item.translation, credits.translation, "中文")
+            let part = allowed(entry.partOfSpeech ?? "", credits.partOfSpeech, "词性")
+            let ipa = allowed(entry.ipa ?? "", credits.usIPA, "美式音标")
             let fields: [(String, String, VocabularyCredit?)] = [
-                (credits.translationEdited ? "中文（用户编辑）" : "中文", item.translation, credits.translation),
-                ("词性", entry.partOfSpeech ?? "", credits.partOfSpeech),
-                ("美式音标", entry.ipa ?? "", credits.usIPA)
+                (credits.translationEdited ? "中文（用户编辑）" : "中文", translation, credits.translation),
+                ("词性", part, credits.partOfSpeech),
+                ("美式音标", ipa, credits.usIPA)
             ]
             var sources: [(VocabularyCredit, [String])] = []
             for (label, value, credit) in fields where !value.isEmpty {
@@ -113,8 +139,8 @@ struct VocabularyExportBatch: Identifiable, Sendable {
             if !entry.before.isEmpty || !entry.after.isEmpty {
                 context = [entry.before, "【\(item.original)】", entry.after].filter { !$0.isEmpty }.joined(separator: " ")
             }
-            return VocabularyExport.Row(kind: item.kind, original: item.original, translation: item.translation,
-                                        partOfSpeech: entry.partOfSpeech ?? "", ipa: entry.ipa ?? "", title: item.title,
+            return VocabularyExport.Row(kind: item.kind, original: item.original, translation: translation,
+                                        partOfSpeech: part, ipa: ipa, title: item.title,
                                         context: context, start: start, end: end, pages: pages, note: entry.note,
                                         created: date.string(from: item.createdAt), attribution: notices.joined(separator: "\n"))
         }
@@ -197,6 +223,7 @@ private struct VocabularyExportSheet: View {
     @State private var filename = ""
     @State private var saving = false
     @State private var shareFile: VocabularyShareFile?
+    @State private var showingIMA = false
     @State private var message: String?
 
     var body: some View {
@@ -212,6 +239,12 @@ private struct VocabularyExportSheet: View {
                     .pickerStyle(.segmented)
                 } footer: {
                     Text("按收藏时间从新到旧排列，使用收藏时的课程名。搜索词不影响范围。关闭后重新打开可刷新快照。")
+                }
+                Section {
+                    Button("写入 ima 知识库") { showingIMA = true }
+                        .accessibilityIdentifier("writeVocabularyIMA")
+                } footer: {
+                    Text("使用本次收藏快照，单独确认上传权限，无需生成文件。")
                 }
                 if !materials.isEmpty {
                     Section {
@@ -275,6 +308,7 @@ private struct VocabularyExportSheet: View {
                         .accessibilityIdentifier("closeVocabularyExport")
                 }
             }
+            .sheet(isPresented: $showingIMA) { IMAView(batch: batch) }
             .sheet(item: $shareFile) { item in
                 VocabularyActivity(file: item) { result in
                     message = result

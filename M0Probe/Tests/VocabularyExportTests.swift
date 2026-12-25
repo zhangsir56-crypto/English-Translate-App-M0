@@ -137,6 +137,10 @@ final class VocabularyExportTests: XCTestCase {
         XCTAssertEqual(value.end, "2.500")
         XCTAssertEqual(value.pages, "")
         XCTAssertEqual(value.context, "We 【go】 home.")
+        XCTAssertThrowsError(try batch.imaPreview(permissions: [:]))
+        let preview = try batch.imaPreview(permissions: [id: "作者"])
+        XCTAssertTrue(preview.body.contains("关联短句　We 【go】 home."))
+        XCTAssertTrue(preview.body.contains("作者"))
     }
 
     @MainActor
@@ -156,6 +160,12 @@ final class VocabularyExportTests: XCTestCase {
         for text in [link, "用户编辑", "CC BY-SA 4.0", "2026-12-13", "CMUdict", license] {
             XCTAssertTrue(value.attribution.contains(text))
         }
+        let preview = try batch.imaPreview(permissions: [:])
+        XCTAssertEqual(preview.omitted, ["中文 · Wiktionary"])
+        XCTAssertFalse(preview.body.contains("休息片刻"))
+        XCTAssertFalse(preview.body.contains("关联短句"))
+        XCTAssertTrue(preview.body.contains("本地音标 · CMUdict"))
+        XCTAssertTrue(preview.body.contains(license))
         entry.partOfSpeech = "missing credit"
         let missing = VocabularyExportBatch(entries: [VocabularySnapshot(entry)], scope: "全部", timeZone: .current)
         XCTAssertThrowsError(try missing.export(permissions: [:]))

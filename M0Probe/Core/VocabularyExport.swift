@@ -48,18 +48,20 @@ struct VocabularyExport: Sendable {
 
     init(rows: [Row]) throws {
         guard !rows.isEmpty else { throw Failure.empty }
+        try Self.checkSensitive(rows.flatMap(\.fields))
+        self.rows = rows
+    }
+
+    static func checkSensitive(_ values: [String]) throws {
         // Defense in depth for pasted text. Application metadata is excluded by construction.
         let privateText = try NSRegularExpression(
             pattern: #"(?i)file://|/(?:private/)?var/(?:mobile|containers|folders)/|/Users/[^/\s]+/Library/|(?:[?&](?:sig|signature|x-amz-signature|x-goog-signature|access_token|api[-_]?key)=)|(?:\b(?:api[-_]?key|ocp-apim-subscription-key|authorization|access_token)\s*[:=]\s*\S)|(?:\bbearer\s+[a-z0-9._~+/=-]{8,})|\x00"#
         )
-        for row in rows {
-            for value in row.fields where !value.isEmpty {
-                if privateText.firstMatch(in: value, range: NSRange(location: 0, length: value.utf16.count)) != nil {
-                    throw Failure.sensitive
-                }
+        for value in values where !value.isEmpty {
+            if privateText.firstMatch(in: value, range: NSRange(location: 0, length: value.utf16.count)) != nil {
+                throw Failure.sensitive
             }
         }
-        self.rows = rows
     }
 
     static func seconds(_ ms: Int) -> String {
