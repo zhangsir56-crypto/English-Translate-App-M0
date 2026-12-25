@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import SwiftData
 import UniformTypeIdentifiers
 
@@ -121,9 +122,24 @@ struct VocabularyExportBatch: Identifiable, Sendable {
     }
 }
 
+private struct VocabularyActivity: UIViewControllerRepresentable {
+    let file: VocabularyShareFile
+    let finish: @MainActor (String) -> Void
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let controller = UIActivityViewController(activityItems: [file.url], applicationActivities: nil)
+        controller.completionWithItemsHandler = { _, completed, _, error in
+            let message = error != nil ? "分享失败，请检查目标应用后重试。" : (completed ? "分享已完成。" : "已取消分享，可重试。")
+            Task { @MainActor in finish(message) }
+        }
+        return controller
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
 private struct VocabularyFile: FileDocument {
-    static let markdown = UTType(filenameExtension: "md") ?? UTType(importedAs: "net.daringfireball.markdown", conformingTo: .plainText)
-    static var readableContentTypes: [UTType] { [.commaSeparatedText, markdown] }
+    static var readableContentTypes: [UTType] { VocabularyFileFormat.allCases.map(\.contentType) }
 
     let data: Data
     init(data: Data) { self.data = data }
@@ -173,13 +189,14 @@ struct VocabularyExportButton: View {
 private struct VocabularyExportSheet: View {
     let batch: VocabularyExportBatch
     @Environment(\.dismiss) private var dismiss
-    @State private var format = VocabularyExport.Format.csv
+    @State private var format = VocabularyFileFormat.csv
     @State private var confirmed = Set<UUID>()
     @State private var bylines: [UUID: String] = [:]
     @State private var generating = false
     @State private var file: VocabularyFile?
     @State private var filename = ""
     @State private var saving = false
+    @State private var shareFile: VocabularyShareFile?
     @State private var message: String?
 
     var body: some View {
@@ -190,7 +207,7 @@ private struct VocabularyExportSheet: View {
                     LabeledContent("范围", value: batch.scope)
                     LabeledContent("收藏", value: "\(batch.entries.count) 条")
                     Picker("格式", selection: $format) {
-                        ForEach(VocabularyExport.Format.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        ForEach(VocabularyFileFormat.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
                     .pickerStyle(.segmented)
                 } footer: {
@@ -218,15 +235,29 @@ private struct VocabularyExportSheet: View {
                     }
                 }
                 Section {
-                    Button(action: generate) {
+                    Button { generate(share: false) } label: {
                         if generating { ProgressView("正在生成…") }
                         else { Label("存储到文件", systemImage: "folder") }
                     }
                     .disabled(confirmed.count != materials.count)
                     .accessibilityIdentifier("saveVocabularyFile")
+                    Button { generate(share: true) } label: {
+                        Label("系统分享", systemImage: "square.and.arrow.up")
+                    }
+                    .disabled(confirmed.count != materials.count)
+                    .accessibilityIdentifier("shareVocabularyFile")
                     if let message { Text(message).font(.footnote) }
                 } footer: {
                     Text("请确认手动输入的内容也可导出，不含敏感信息。CSV 会给可能被识别为公式的文本加前导单引号。")
+                }
+                if format == .xlsx {
+                    DisclosureGroup("Excel 写入组件与许可") {
+                        Link("libxlsxwriter 1.2.4 源码", destination: URL(string: "https://github.com/jmcnamara/libxlsxwriter/tree/2894634d65cee6021901a165bfc2bb0fad6da193")!)
+                        if let url = Bundle.main.url(forResource: "libxlsxwriter-v1.2.4-License", withExtension: "txt"),
+                           let notice = try? String(contentsOf: url, encoding: .utf8) {
+                            Text(verbatim: notice).font(.caption).textSelection(.enabled)
+                        }
+                    }
                 }
             }
             .disabled(generating)
@@ -244,8 +275,14 @@ private struct VocabularyExportSheet: View {
                         .accessibilityIdentifier("closeVocabularyExport")
                 }
             }
+            .sheet(item: $shareFile) { item in
+                VocabularyActivity(file: item) { result in
+                    message = result
+                    shareFile = nil
+                }
+            }
             .fileExporter(isPresented: $saving, document: file,
-                          contentType: format == .csv ? .commaSeparatedText : VocabularyFile.markdown,
+                          contentType: format.contentType,
                           defaultFilename: filename) { result in
                 switch result {
                 case .success: message = "已存储文件。"
@@ -256,7 +293,7 @@ private struct VocabularyExportSheet: View {
         }
     }
 
-    private func generate() {
+    private func generate(share: Bool) {
         let permissions = Dictionary(uniqueKeysWithValues: confirmed.map { ($0, bylines[$0] ?? "") })
         let snapshot = batch
         let selected = format
@@ -266,13 +303,18 @@ private struct VocabularyExportSheet: View {
         Task { @MainActor in
             defer { generating = false }
             do {
-                let bytes = try await Task.detached(priority: .userInitiated) {
-                    try snapshot.export(permissions: permissions).data(for: selected)
+                let result = try await Task.detached(priority: .userInitiated) { () throws -> (Data, VocabularyShareFile?) in
+                    let bytes = try selected.data(for: snapshot.export(permissions: permissions))
+                    let item = share ? try VocabularyShareFile(data: bytes, format: selected) : nil
+                    return (bytes, item)
                 }.value
-                let suffix = selected == .csv ? "csv" : "md"
-                filename = "生词本-\(UUID().uuidString.prefix(8)).\(suffix)"
-                file = VocabularyFile(data: bytes)
-                saving = true
+                if let item = result.1 {
+                    shareFile = item
+                } else {
+                    filename = "生词本-\(UUID().uuidString.prefix(8)).\(selected.suffix)"
+                    file = VocabularyFile(data: result.0)
+                    saving = true
+                }
             } catch {
                 message = error.localizedDescription
             }

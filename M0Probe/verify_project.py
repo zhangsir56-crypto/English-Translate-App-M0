@@ -43,7 +43,8 @@ pack_ref = re.search(r'([A-F0-9]{24}) = \{ isa = PBXFileReference; lastKnownFile
 ipa_ref = re.search(r'([A-F0-9]{24}) = \{ isa = PBXFileReference; lastKnownFileType = file.sqlite; path = "Core/CMUdict\.sqlite";', project)[1]
 audio_ref = re.search(r'([A-F0-9]{24}) = \{ isa = PBXFileReference; lastKnownFileType = audio.wav; path = "App/En-us-complimentary\.wav";', project)[1]
 folder_ref = re.search(r'([A-F0-9]{24}) = \{ isa = PBXFileReference; lastKnownFileType = folder; path = "App/USRecordings";', project)[1]
-assert [build_refs[ref] for ref in re.findall(r'[A-F0-9]{24}', resource_phases[0])] == [icon_ref, pack_ref, ipa_ref, audio_ref, folder_ref]
+license_ref = re.search(r'([A-F0-9]{24}) = \{ isa = PBXFileReference; lastKnownFileType = text; path = "ThirdPartyNotices/libxlsxwriter-v1\.2\.4-License\.txt";', project)[1]
+assert [build_refs[ref] for ref in re.findall(r'[A-F0-9]{24}', resource_phases[0])] == [icon_ref, pack_ref, ipa_ref, audio_ref, folder_ref, license_ref]
 audio_dir = root / 'App/USRecordings'
 catalog = json.loads((audio_dir / 'index.json').read_text(encoding='utf8'))
 manifest = json.loads((audio_dir / 'manifest.json').read_bytes())
@@ -200,9 +201,11 @@ assert {resource_refs[build_refs[ref]] for ref in re.findall(r'[A-F0-9]{24}', re
 assert project.count('isa = XCRemoteSwiftPackageReference;') == 1
 assert 'kind = exactVersion; version = 1.2.4;' in project
 app_target = re.search(r'E5A566A298025F1BB343ADD4 = \{ isa = PBXNativeTarget;.*', project)[0]
-assert 'packageProductDependencies' not in app_target, 'XLSX must remain test-only'
+assert 'packageProductDependencies = (6BE5770E8D4F5EA6AD2E5F8C);' in app_target
+assert project.count('packageProductDependencies') == 1
+assert 'C325BC5523215C268329A005 = { isa = PBXBuildFile; productRef = 6BE5770E8D4F5EA6AD2E5F8C;' in project
 frameworks = re.findall(r'isa = PBXFrameworksBuildPhase;.*?files = \((.*?)\);', project)
-assert not frameworks[0] and len(re.findall(r'[A-F0-9]{24}', frameworks[1])) == 1
+assert frameworks == ['C325BC5523215C268329A005', '', '']
 pins = json.loads((root / 'M0Probe.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved').read_text())['pins']
 assert len(pins) == 1 and pins[0]['identity'] == 'libxlsxwriter'
 assert pins[0]['state'] == {'revision': '2894634d65cee6021901a165bfc2bb0fad6da193', 'version': '1.2.4'}
