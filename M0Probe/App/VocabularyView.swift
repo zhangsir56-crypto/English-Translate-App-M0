@@ -10,6 +10,8 @@ struct VocabularyView: View {
     @State private var course: UUID?
     @State private var search = ""
     @State private var failed = false
+    @State private var loading = true
+    @State private var revision = 0
 
     private var titles: [UUID: String] {
         Dictionary(uniqueKeysWithValues: lessons.map { ($0.id, $0.title) })
@@ -21,7 +23,9 @@ struct VocabularyView: View {
         let matches = items.filter { $0.matches(course: course, search: term) }
         NavigationStack {
             Group {
-                if failed {
+                if loading && items.isEmpty {
+                    ProgressView("读取收藏…")
+                } else if failed {
                     ContentUnavailableView {
                         Label("无法读取生词本", systemImage: "exclamationmark.triangle")
                     } description: {
@@ -67,7 +71,7 @@ struct VocabularyView: View {
             }
             .background(AppTheme.canvas)
             .navigationTitle("生词本")
-            .onAppear(perform: reload)
+            .task(id: revision) { await loadItems() }
             .sheet(item: $selected, onDismiss: reload) { snapshot in
                 VocabularyDetail(snapshot: snapshot, lesson: lessons.first { $0.id == snapshot.item.lessonID })
             }
@@ -112,11 +116,21 @@ struct VocabularyView: View {
     }
 
     private func reload() {
+        revision += 1
+    }
+
+    @MainActor
+    private func loadItems() async {
+        loading = true
+        defer { if !Task.isCancelled { loading = false } }
         do {
-            items = try VocabularyStore(container: context.container).items()
+            let rows = try await VocabularyReader(container: context.container).items()
+            guard !Task.isCancelled else { return }
+            items = rows
             if !items.contains(where: { $0.lessonID == course }) { course = nil }
             failed = false
         } catch {
+            guard !Task.isCancelled else { return }
             failed = true
         }
     }

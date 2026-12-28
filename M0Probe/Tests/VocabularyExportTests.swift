@@ -71,21 +71,25 @@ final class VocabularyExportTests: XCTestCase {
     }
 
     @MainActor
-    func testCourseScopeAndFrozenSnapshotIgnoreLaterWrites() throws {
+    func testCourseScopeAndFrozenSnapshotIgnoreLaterWrites() async throws {
         let container = try ModelContainer(for: Lesson.self, VocabularyEntry.self,
                                            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let store = VocabularyStore(container: container)
         let a = UUID(), b = UUID()
-        XCTAssertThrowsError(try store.exportSnapshots(course: nil))
+        let reader = VocabularyReader(container: container)
+        do {
+            _ = try await reader.exportSnapshots(course: nil)
+            XCTFail("Expected empty export to fail")
+        } catch VocabularyExport.Failure.empty {}
         guard case let .inserted(id) = try store.save(draft(a, "one")) else { return XCTFail("insert") }
         let context = ModelContext(container)
         let first = try XCTUnwrap(context.fetch(FetchDescriptor<VocabularyEntry>()).first)
         first.createdAt = Date(timeIntervalSince1970: 0)
         try context.save()
         _ = try store.save(draft(b, "two"))
-        let all = try store.exportSnapshots(course: nil)
+        let all = try await reader.exportSnapshots(course: nil)
         XCTAssertEqual(all.map(\.item.original), ["two", "one"])
-        let batch = VocabularyExportBatch(entries: try store.exportSnapshots(course: a), scope: "同名",
+        let batch = VocabularyExportBatch(entries: try await reader.exportSnapshots(course: a), scope: "同名",
                                           timeZone: try XCTUnwrap(TimeZone(secondsFromGMT: 28800)))
         try store.edit(id: id, translation: "修改", note: "later")
         _ = try store.save(draft(a, "three"))
@@ -95,7 +99,70 @@ final class VocabularyExportTests: XCTestCase {
         XCTAssertEqual(rows.first?.translation, "")
         XCTAssertEqual(rows.first?.note, "")
         XCTAssertEqual(rows.first?.created, "1970-01-01T08:00:00+08:00")
-        XCTAssertEqual(try store.exportSnapshots(course: a).map(\.item.original), ["three"])
+        let latest = try await reader.exportSnapshots(course: a)
+        XCTAssertEqual(latest.map(\.item.original), ["three"])
+    }
+
+    @MainActor
+    func testSixtyLessonsAndThousandFavoritesAcrossExports() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let config = ModelConfiguration(url: root.appendingPathComponent("capacity.store"))
+        let container = try ModelContainer(for: Lesson.self, VocabularyEntry.self, configurations: config)
+        let firstCourse: UUID
+        do {
+            let context = ModelContext(container)
+            context.autosaveEnabled = false
+            let lessons = (0..<60).map { Lesson(title: "合成课程 \($0)") }
+            firstCourse = lessons[0].id
+            for lesson in lessons { context.insert(lesson) }
+            for index in 0..<1000 {
+                let lesson = lessons[index % lessons.count]
+                let selection = try XCTUnwrap(QuerySelection.manual("Example \(index) end"))
+                var draft = try XCTUnwrap(VocabularyDraft(kind: .sentence, lessonID: lesson.id,
+                                                         lessonTitle: lesson.title, selection: selection))
+                draft.translation = VocabularyField(text: "自写译文 \(index) 号", credit: .user)
+                draft.note = "第一行\n第二行 😀"
+                let entry = try VocabularyEntry(draft: draft, key: draft.source.key(for: selection.text))
+                entry.createdAt = Date(timeIntervalSince1970: Double(index))
+                context.insert(entry)
+            }
+            try context.save()
+            XCTAssertEqual(try context.fetchCount(FetchDescriptor<Lesson>()), 60)
+        }
+
+        let reader = VocabularyReader(container: container)
+        let clock = ContinuousClock()
+        let start = clock.now
+        let items = try await reader.items()
+        let loaded = clock.now
+        XCTAssertEqual(items.count, 1000)
+        XCTAssertEqual(Set(items.map(\.lessonID)).count, 60)
+        XCTAssertEqual(items.first?.original, "Example 999 end")
+        XCTAssertEqual(items.filter { $0.matches(course: nil, search: "EXAMPLE 999") }.count, 1)
+        XCTAssertEqual(items.filter { $0.matches(course: firstCourse, search: "译文 960 号") }.count, 1)
+        let searched = clock.now
+        let selected = try await reader.exportSnapshots(course: firstCourse)
+        XCTAssertEqual(selected.count, 17)
+        XCTAssertTrue(selected.allSatisfy { $0.item.lessonID == firstCourse })
+        let all = try await reader.exportSnapshots(course: nil)
+        XCTAssertEqual(all.map(\.id), items.map(\.id))
+        let batch = VocabularyExportBatch(entries: all, scope: "全部课程", timeZone: .current)
+        let export = try batch.export(permissions: [:])
+        XCTAssertEqual(export.rows.count, 1000)
+        XCTAssertEqual(export.rows.last?.original, "Example 0 end")
+        print("M47 list=\(start.duration(to: loaded)) search=\(loaded.duration(to: searched)) snapshotsAndRows=\(searched.duration(to: clock.now))")
+        for format in VocabularyFileFormat.allCases {
+            let generated = clock.now
+            let bytes = try await Task.detached { try format.data(for: export) }.value
+            XCTAssertFalse(bytes.isEmpty)
+            print("M47 format=\(format.suffix) bytes=\(bytes.count) elapsed=\(generated.duration(to: clock.now))")
+        }
+        let preview = try batch.imaPreview(permissions: [:])
+        XCTAssertTrue(preview.omitted.isEmpty)
+        XCTAssertTrue(preview.body.contains("第 1000 条"))
+        XCTAssertTrue(preview.body.contains("自写译文 999 号"))
     }
 
     @MainActor

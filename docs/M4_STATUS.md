@@ -1,6 +1,20 @@
 # M4 开发与验收记录
 
-当前阶段 **M4-6 真实个人库 API 验收通过，修复版待云验证和真机验收**。接手先读 [独立会话交接第九节](M4_SESSION_HANDOFF.md#九m4-分阶段开发计划固定执行顺序)。M4-7、M4-8 未开始。M4-5 的真机清单仍保留。
+当前阶段 **M4-6 修复版通过 #82，M4-7 本地开发中**。接手先读 [独立会话交接第九节](M4_SESSION_HANDOFF.md#九m4-分阶段开发计划固定执行顺序)。M4-8 未开始。M4-5、M4-6 的真机清单仍保留。
+
+## 2026-12-28 · M4-7 本地性能与回归
+
+- 基于 bbf6a2f。VocabularyReader 在非主线程的异步读取中创建独立 SwiftData 上下文，返回轻量列表或已冻结的导出快照。退出页面取消读取。辅助功能字号下四格式选择改用菜单。保留原有写入串行化、导出和 ima 入口。
+- 新增 testSixtyLessonsAndThousandFavoritesAcrossExports，使用临时磁盘数据库、60 条课程和 1000 条自写收藏，验证列表、原文和译文搜索、单课 17 条与全量排序、四格式生成及离线 ima 预览。记录 M47 耗时与输出字节数。未生成真实媒体，不能代替约 900 MB 媒体的设备测试。
+- 工程检查通过，146 个对象、46 个 Swift 引用。5 个 Swift 文件语法解析通过。首次 Python 回归 test_authenticated_wav 在本机环回连接发生 WinError 10053，未改测试，单项复测和完整 107 项回归均通过。两项 XLSX 自检通过。
+- 许可规则复核见 M4_CONTENT_LICENSES.md。GitHub 搜索 m4 和 antigravity 分支未找到 M4 UI 交付，未混入旧 UI 分支。整合前复核 VocabularyView、VocabularyExportSheet 和入口标识。若 UI 单独交付，以实际分支或补丁为准。
+- 待单独授权 M4-7 云验证，查看 M47 指标和 M1～M3 回归。iPhone 13 / iOS 18 待验冷启动、搜索及导出时播放响应、峰值内存、电量、临时空间回收、存储占用与手动删除、深浅主题、大字号、VoiceOver、通知跳转、旧课升级及 ima 编辑和中断恢复。未关闭交付阻塞，未进入 M4-8。
+
+## 2026-12-28 · M4-6 修复版通过
+
+[云验证 #82](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/52243382857) 对应 bbf6a2f80e0b53bdf9dd8391e6cda7d4043764dc，已核对 M0Probe 和 .github 与 e49f611 一致。首次调度因 macOS ARM64 容量不足，未获运行器，未执行测试。同一运行[第 2 次尝试](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/52243382857/job/161565200338)全部 17 步成功。
+
+核心 49 项、iOS 18.5 宿主 118 项、UI 3 项均零失败，核心与宿主部分重叠。6 项 ima 用例含 testSingleLineReadbackRequiresExactContentAndOldPrefix 均通过。无签名 iPhone Release 构建成功。千行 XLSX 13013 个文本单元格完全一致、零公式。LessonTests.swift 619、620 行原有并发警告仍在。未访问真实 ima 或发布。#82 不覆盖后续 M4-7 改动。
 
 ## 2026-12-25 · M4-6 真实个人测试库续办通过
 

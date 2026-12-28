@@ -2,9 +2,13 @@
 
 2026-12-24 建立。适用于新会话和上下文压缩后的恢复。M4-1 已按授权推送 bd7ce74 并通过一次[云验证 #75](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51544912310)。该次授权已执行完毕。M4-2 已推送 f405cfc 并通过[云验证 #76](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51558092372)（第 2 次尝试）。该次授权已执行完毕。M4-3 修复版 ae43856 已通过[云验证 #78](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51706916706)。M4-4 快照、CSV 和 Markdown 已通过[云验证 #79](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51714499734)，实际存储与重开仍待验收。
 
+## M4-7 当前进度
+
+2026-12-28 修复版 bbf6a2f 已通过[云验证 #82](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/52243382857)，随后开始 M4-7 本地性能、许可与回归工作。新增容量测试尚未在苹果平台运行，未发现 M4 专用 Antigravity 分支，真机清单及未决许可见 [当前状态](M4_STATUS.md)。未获授权不启动下一次云验证或发布。
+
 ## M4-6 本地进展
 
-2026-12-25 从 669fc31 开始，已接入 ima 个人凭据、可写库选择、预览、新建与追加、回读及中断恢复。先读 [M4 状态](M4_STATUS.md) 的待验项。5b4a5c0 已推送并通过一次[云验证 #81](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51750412164)。真实个人库 API 续办已通过，旧正文保留、仅追加一次。e49f611 待云验证，客户端编辑和真机流程待验。未进入 M4-7。
+2026-12-25 从 669fc31 开始，已接入 ima 个人凭据、可写库选择、预览、新建与追加、回读及中断恢复。先读 [M4 状态](M4_STATUS.md) 的待验项。5b4a5c0 已推送并通过一次[云验证 #81](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51750412164)。真实个人库 API 续办已通过，旧正文保留、仅追加一次。e49f611 已随 bbf6a2f 通过 #82，客户端编辑和真机流程待验。
 
 ## M4-5 恢复记录
 
@@ -89,7 +93,7 @@
 | M4-7 | 性能、许可、回归、Antigravity 整合 | M1～M3 无回归，容量达标，所有交付阻塞项关闭 |
 | M4-8 | 云验证、TestFlight、真机、PR、预合并 | 复核完整工程，获用户批准后合并 main，创建可恢复新标签 |
 
-M4-1 已通过核心、模拟器宿主、UI 和无签名 Release 检查，实际覆盖安装仍在 M4-8 复验。M4-2 已通过 #76 云验证，5 项新增宿主测试和 3 项 UI 回归通过。M4-3 修复版已通过 #78，含 6 项新增测试及 #77 失败的 Unicode 边界用例。详情跳转、五档原声和中断互斥仍需真机复查。M4-4 的 4d3f51d 已通过 #79，9 项新增 Swift 测试和扩展 UI 路径均通过。实际存储、重开和失败重试仍待验收。M4-5 已通过 #80，待真机验收。M4-6 原版已通过 #81。真实验收发现回读省略列表编号及换行，Windows 工具已完成入库和追加回读，修复版待云验证及真机验收。阶段进度与复验情况以 M4_STATUS.md 为准。每一步分别记录模拟/离线、本地静态、原生编译与测试、真实 API、真机验收。未获相应授权不得执行外部步骤。
+M4-1 已通过核心、模拟器宿主、UI 和无签名 Release 检查，实际覆盖安装仍在 M4-8 复验。M4-2 已通过 #76 云验证，5 项新增宿主测试和 3 项 UI 回归通过。M4-3 修复版已通过 #78，含 6 项新增测试及 #77 失败的 Unicode 边界用例。详情跳转、五档原声和中断互斥仍需真机复查。M4-4 的 4d3f51d 已通过 #79，9 项新增 Swift 测试和扩展 UI 路径均通过。实际存储、重开和失败重试仍待验收。M4-5 已通过 #80，待真机验收。M4-6 原版已通过 #81。真实验收发现回读省略列表编号及换行，Windows 工具已完成入库和追加回读，修复版已通过 #82，待真机验收。M4-7 本地开发中。阶段进度与复验情况以 M4_STATUS.md 为准。每一步分别记录模拟/离线、本地静态、原生编译与测试、真实 API、真机验收。未获相应授权不得执行外部步骤。
 
 ## 十、职责和版本纪律
 

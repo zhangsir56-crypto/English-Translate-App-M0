@@ -57,7 +57,7 @@ final class VocabularyCaptureTests: XCTestCase {
     }
 
     @MainActor
-    func testListReadsCommittedEditsSearchesAndFiltersByID() throws {
+    func testListReadsCommittedEditsSearchesAndFiltersByID() async throws {
         let container = try ModelContainer(for: Lesson.self, VocabularyEntry.self,
                                            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let store = VocabularyStore(container: container)
@@ -72,7 +72,8 @@ final class VocabularyCaptureTests: XCTestCase {
         _ = try store.save(draft("take care", lesson: second))
         try store.edit(id: id, translation: "保重", note: "告别")
         XCTAssertEqual(try store.save(draft("take care", lesson: first)), .existing(id))
-        let rows = try store.items()
+        let reader = VocabularyReader(container: container)
+        let rows = try await reader.items()
         XCTAssertEqual(rows.map(\.lessonID), [second, first])
         XCTAssertEqual(rows.filter { $0.matches(course: nil, search: "TAKE CARE") }.count, 2)
         XCTAssertEqual(rows.filter { $0.matches(course: first, search: "重") }.map(\.id), [id])
@@ -82,7 +83,8 @@ final class VocabularyCaptureTests: XCTestCase {
         XCTAssertEqual(rows[1].course([second: "原课程"]), "原课程 · 来源已删除")
         try store.delete(id: id)
         XCTAssertThrowsError(try store.snapshot(id: id))
-        XCTAssertEqual(try store.items().map(\.lessonID), [second])
+        let remaining = try await reader.items()
+        XCTAssertEqual(remaining.map(\.lessonID), [second])
     }
 
     @MainActor

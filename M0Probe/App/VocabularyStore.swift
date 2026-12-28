@@ -74,6 +74,39 @@ struct VocabularySnapshot: Identifiable {
     }
 }
 
+// Nonisolated async reads create their own context off the UI actor. Only values cross back.
+struct VocabularyReader: Sendable {
+    let container: ModelContainer
+
+    func items() async throws -> [VocabularyItem] {
+        try Task.checkCancellation()
+        let context = ModelContext(container)
+        var query = FetchDescriptor<VocabularyEntry>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
+        query.propertiesToFetch = [\.id, \.lessonID, \.lessonTitle, \.kind, \.original,
+                                   \.normalizedText, \.translation, \.createdAt]
+        return try context.fetch(query).map { entry in
+            try Task.checkCancellation()
+            return VocabularyItem(entry)
+        }
+    }
+
+    // One read of committed values. The picker and encoders never consult live models again.
+    func exportSnapshots(course: UUID?) async throws -> [VocabularySnapshot] {
+        try Task.checkCancellation()
+        let context = ModelContext(container)
+        var request = FetchDescriptor<VocabularyEntry>(
+            sortBy: [SortDescriptor(\.createdAt, order: .reverse), SortDescriptor(\.deduplicationKey)]
+        )
+        if let id = course { request.predicate = #Predicate<VocabularyEntry> { $0.lessonID == id } }
+        let entries = try context.fetch(request)
+        guard !entries.isEmpty else { throw VocabularyExport.Failure.empty }
+        return try entries.map { entry in
+            try Task.checkCancellation()
+            return VocabularySnapshot(entry)
+        }
+    }
+}
+
 // All writes are serialized. A short-lived context isolates failures from lesson progress.
 @MainActor
 struct VocabularyStore {
@@ -99,26 +132,6 @@ struct VocabularyStore {
     init(container: ModelContainer, persist: @escaping (ModelContext) throws -> Void = { try $0.save() }) {
         self.container = container
         self.persist = persist
-    }
-
-    func items() throws -> [VocabularyItem] {
-        let context = ModelContext(container)
-        var query = FetchDescriptor<VocabularyEntry>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
-        query.propertiesToFetch = [\.id, \.lessonID, \.lessonTitle, \.kind, \.original,
-                                   \.normalizedText, \.translation, \.createdAt]
-        return try context.fetch(query).map(VocabularyItem.init)
-    }
-
-    // One read of committed values. The picker and encoders never consult live models again.
-    func exportSnapshots(course: UUID?) throws -> [VocabularySnapshot] {
-        let context = ModelContext(container)
-        var request = FetchDescriptor<VocabularyEntry>(
-            sortBy: [SortDescriptor(\.createdAt, order: .reverse), SortDescriptor(\.deduplicationKey)]
-        )
-        if let id = course { request.predicate = #Predicate<VocabularyEntry> { $0.lessonID == id } }
-        let entries = try context.fetch(request)
-        guard !entries.isEmpty else { throw VocabularyExport.Failure.empty }
-        return entries.map(VocabularySnapshot.init)
     }
 
     func snapshot(id: UUID) throws -> VocabularySnapshot {

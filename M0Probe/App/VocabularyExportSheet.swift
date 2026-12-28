@@ -183,6 +183,8 @@ struct VocabularyExportButton: View {
     let course: UUID?
     @Environment(\.modelContext) private var context
     @State private var batch: VocabularyExportBatch?
+    @State private var preparing = false
+    @State private var preparation: Task<Void, Never>?
     @State private var errorMessage: String?
 
     var body: some View {
@@ -192,8 +194,11 @@ struct VocabularyExportButton: View {
             }
             Button("全部课程收藏") { prepare(nil) }
         } label: {
-            Label("导出收藏", systemImage: "square.and.arrow.up")
+            if preparing { ProgressView("准备导出…") }
+            else { Label("导出收藏", systemImage: "square.and.arrow.up") }
         }
+        .disabled(preparing)
+        .onDisappear { preparation?.cancel() }
         .accessibilityIdentifier("exportVocabulary")
         .sheet(item: $batch) { VocabularyExportSheet(batch: $0) }
         .alert("无法准备导出", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
@@ -202,12 +207,19 @@ struct VocabularyExportButton: View {
     }
 
     private func prepare(_ id: UUID?) {
-        do {
-            let records = try VocabularyStore(container: context.container).exportSnapshots(course: id)
-            batch = VocabularyExportBatch(entries: records, scope: id == nil ? "全部课程" : records[0].item.title,
-                                          timeZone: .current)
-        } catch {
-            errorMessage = error.localizedDescription
+        guard !preparing else { return }
+        preparing = true
+        let reader = VocabularyReader(container: context.container)
+        preparation = Task { @MainActor in
+            defer { preparing = false; preparation = nil }
+            do {
+                let records = try await reader.exportSnapshots(course: id)
+                guard !Task.isCancelled else { return }
+                batch = VocabularyExportBatch(entries: records, scope: id == nil ? "全部课程" : records[0].item.title,
+                                              timeZone: .current)
+            } catch {
+                if !Task.isCancelled { errorMessage = error.localizedDescription }
+            }
         }
     }
 }
@@ -215,6 +227,7 @@ struct VocabularyExportButton: View {
 private struct VocabularyExportSheet: View {
     let batch: VocabularyExportBatch
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var format = VocabularyFileFormat.csv
     @State private var confirmed = Set<UUID>()
     @State private var bylines: [UUID: String] = [:]
@@ -233,10 +246,11 @@ private struct VocabularyExportSheet: View {
                 Section {
                     LabeledContent("范围", value: batch.scope)
                     LabeledContent("收藏", value: "\(batch.entries.count) 条")
-                    Picker("格式", selection: $format) {
-                        ForEach(VocabularyFileFormat.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    if typeSize.isAccessibilitySize {
+                        formatPicker.pickerStyle(.menu)
+                    } else {
+                        formatPicker.pickerStyle(.segmented)
                     }
-                    .pickerStyle(.segmented)
                 } footer: {
                     Text("按收藏时间从新到旧排列，使用收藏时的课程名。搜索词不影响范围。关闭后重新打开可刷新快照。")
                 }
@@ -324,6 +338,12 @@ private struct VocabularyExportSheet: View {
                 }
                 file = nil
             }
+        }
+    }
+
+    private var formatPicker: some View {
+        Picker("格式", selection: $format) {
+            ForEach(VocabularyFileFormat.allCases, id: \.self) { Text($0.rawValue).tag($0) }
         }
     }
 
