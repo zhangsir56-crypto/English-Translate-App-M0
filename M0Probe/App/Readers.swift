@@ -150,7 +150,7 @@ struct CaptionReader: UIViewRepresentable {
                     guard let local = span.checkedRange(in: renderedCaptions[span.index].text) else { continue }
                     let range = NSRange(location: ranges[span.index].location + local.location, length: local.length)
                     attributed.addAttributes([.underlineStyle: NSUnderlineStyle.thick.rawValue,
-                                              .underlineColor: UIColor.systemOrange], range: range)
+                                              .underlineColor: AppTheme.originUnderlineUIColor], range: range)
                     if firstMark == nil { firstMark = range }
                 }
                 view.attributedText = attributed

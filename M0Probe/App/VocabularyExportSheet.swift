@@ -194,11 +194,16 @@ struct VocabularyExportButton: View {
             }
             Button("全部课程收藏") { prepare(nil) }
         } label: {
-            if preparing { ProgressView("准备导出…") }
-            else { Label("导出收藏", systemImage: "square.and.arrow.up") }
+            if preparing {
+                ProgressView()
+            } else {
+                Image(systemName: "square.and.arrow.up")
+            }
         }
+        .tint(AppTheme.primary)
         .disabled(preparing)
         .onDisappear { preparation?.cancel() }
+        .accessibilityLabel(preparing ? "准备导出…" : "导出收藏")
         .accessibilityIdentifier("exportVocabulary")
         .sheet(item: $batch) { VocabularyExportSheet(batch: $0) }
         .alert("无法准备导出", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
@@ -244,22 +249,71 @@ private struct VocabularyExportSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    LabeledContent("范围", value: batch.scope)
-                    LabeledContent("收藏", value: "\(batch.entries.count) 条")
-                    if typeSize.isAccessibilitySize {
-                        formatPicker.pickerStyle(.menu)
-                    } else {
-                        formatPicker.pickerStyle(.segmented)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Rectangle()
+                            .fill(AppTheme.primaryGradient)
+                            .frame(height: 3)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(batch.scope)
+                                    .font(.headline)
+                                    .fontDesign(.rounded)
+                                    .foregroundStyle(AppTheme.textPrimary)
+                                    .lineLimit(2)
+                                Spacer(minLength: 8)
+                                AppTheme.statusPill("\(batch.entries.count) 条", foreground: AppTheme.primary, background: AppTheme.primarySoft)
+                                    .fixedSize()
+                            }
+                            if typeSize.isAccessibilitySize {
+                                formatPicker.pickerStyle(.menu)
+                            } else {
+                                formatPicker.pickerStyle(.segmented)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
                     }
+                    .listRowInsets(EdgeInsets())
                 } footer: {
                     Text("按收藏时间从新到旧排列，使用收藏时的课程名。搜索词不影响范围。关闭后重新打开可刷新快照。")
                 }
+                .listRowBackground(AppTheme.card)
                 Section {
-                    Button("写入 ima 知识库") { showingIMA = true }
-                        .accessibilityIdentifier("writeVocabularyIMA")
+                    Button {
+                        showingIMA = true
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "tray.and.arrow.up.fill")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(AppTheme.secondary)
+                                .frame(width: 30, height: 30)
+                                .background(AppTheme.secondarySoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("写入 ima 知识库")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(AppTheme.textPrimary)
+                                Text("独立授权、预览排除字段并回读核对")
+                                    .font(.caption)
+                                    .foregroundStyle(AppTheme.textSecondary)
+                            }
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(AppTheme.textSecondary.opacity(0.6))
+                                .accessibilityHidden(true)
+                        }
+                        .padding(.vertical, 2)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("写入 ima 知识库")
+                    .accessibilityIdentifier("writeVocabularyIMA")
                 } footer: {
                     Text("使用本次收藏快照，单独确认上传权限，无需生成文件。")
                 }
+                .listRowBackground(AppTheme.card)
                 if !materials.isEmpty {
                     Section {
                         ForEach(materials) { material in
@@ -267,46 +321,118 @@ private struct VocabularyExportSheet: View {
                                 if enabled { confirmed.insert(material.id) } else { confirmed.remove(material.id) }
                             })) {
                                 Text(material.title)
+                                    .font(.subheadline)
+                                    .foregroundStyle(AppTheme.textPrimary)
                             }
                             if confirmed.contains(material.id) {
                                 TextField("如需署名，请填写作者及出处", text: Binding(
                                     get: { bylines[material.id] ?? "" },
                                     set: { bylines[material.id] = $0 }
                                 ), axis: .vertical)
+                                .lineLimit(1...4)
                             }
                         }
                     } header: {
-                        Text("我有权导出以下课程的选文和上下文")
+                        HStack(spacing: 6) {
+                            Text("我有权导出以下课程的选文和上下文")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(AppTheme.textSecondary)
+                            Spacer(minLength: 4)
+                            let ready = confirmed.count == materials.count
+                            AppTheme.statusPill(
+                                "\(confirmed.count)/\(materials.count)",
+                                foreground: ready ? AppTheme.secondary : AppTheme.warning,
+                                background: ready ? AppTheme.secondarySoft : AppTheme.warningSoft
+                            )
+                            .fixedSize()
+                        }
                     } footer: {
                         Text("请逐课确认并填写所需署名。仅用于本次导出。")
                     }
+                    .listRowBackground(AppTheme.card)
                 }
                 Section {
+                    let canExport = confirmed.count == materials.count
                     Button { generate(share: false) } label: {
-                        if generating { ProgressView("正在生成…") }
-                        else { Label("存储到文件", systemImage: "folder") }
+                        HStack(spacing: 8) {
+                            if generating {
+                                ProgressView()
+                                    .tint(Color.white)
+                                Text("正在生成…")
+                            } else {
+                                Image(systemName: "folder")
+                                Text("存储到文件")
+                            }
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(canExport ? Color.white : AppTheme.textSecondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(
+                            canExport ? AnyShapeStyle(AppTheme.primaryGradient) : AnyShapeStyle(AppTheme.pillBackground),
+                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        )
                     }
-                    .disabled(confirmed.count != materials.count)
+                    .buttonStyle(.borderless)
+                    .disabled(!canExport)
                     .accessibilityIdentifier("saveVocabularyFile")
+
                     Button { generate(share: true) } label: {
                         Label("系统分享", systemImage: "square.and.arrow.up")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(canExport ? AppTheme.primary : AppTheme.textSecondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(
+                                canExport ? AppTheme.primarySoft : AppTheme.pillBackground,
+                                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            )
                     }
-                    .disabled(confirmed.count != materials.count)
+                    .buttonStyle(.borderless)
+                    .disabled(!canExport)
                     .accessibilityIdentifier("shareVocabularyFile")
-                    if let message { Text(message).font(.footnote) }
+
+                    if let message {
+                        let ok = message == "已存储文件。" || message == "分享已完成。"
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                .font(.footnote)
+                                .foregroundStyle(ok ? AppTheme.secondary : AppTheme.warning)
+                                .accessibilityHidden(true)
+                            Text(message)
+                                .font(.footnote)
+                                .foregroundStyle(AppTheme.textPrimary)
+                        }
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(ok ? AppTheme.secondarySoft : AppTheme.warningSoft,
+                                    in: RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous))
+                    }
                 } footer: {
                     Text("请确认手动输入的内容也可导出，不含敏感信息。CSV 会给可能被识别为公式的文本加前导单引号。")
                 }
+                .listRowBackground(AppTheme.card)
                 if format == .xlsx {
-                    DisclosureGroup("Excel 写入组件与许可") {
-                        Link("libxlsxwriter 1.2.4 源码", destination: URL(string: "https://github.com/jmcnamara/libxlsxwriter/tree/2894634d65cee6021901a165bfc2bb0fad6da193")!)
-                        if let url = Bundle.main.url(forResource: "libxlsxwriter-v1.2.4-License", withExtension: "txt"),
-                           let notice = try? String(contentsOf: url, encoding: .utf8) {
-                            Text(verbatim: notice).font(.caption).textSelection(.enabled)
+                    Section {
+                        DisclosureGroup("Excel 写入组件与许可") {
+                            Link("libxlsxwriter 1.2.4 源码", destination: URL(string: "https://github.com/jmcnamara/libxlsxwriter/tree/2894634d65cee6021901a165bfc2bb0fad6da193")!)
+                                .font(.footnote)
+                            if let url = Bundle.main.url(forResource: "libxlsxwriter-v1.2.4-License", withExtension: "txt"),
+                               let notice = try? String(contentsOf: url, encoding: .utf8) {
+                                Text(verbatim: notice)
+                                    .font(.caption)
+                                    .foregroundStyle(AppTheme.textSecondary)
+                                    .textSelection(.enabled)
+                            }
                         }
+                        .font(.footnote)
                     }
+                    .listRowBackground(AppTheme.card)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(AppTheme.canvas)
+            .scrollDismissesKeyboard(.interactively)
             .disabled(generating)
             .onChange(of: format) { _, _ in message = nil }
             .onChange(of: confirmed) { _, _ in message = nil }
@@ -339,6 +465,7 @@ private struct VocabularyExportSheet: View {
                 file = nil
             }
         }
+        .tint(AppTheme.primary)
     }
 
     private var formatPicker: some View {
