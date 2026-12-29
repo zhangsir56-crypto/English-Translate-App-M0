@@ -13,6 +13,7 @@ struct LearningView: View {
     @State private var originSpans: [VocabularySpan] = []
     @State private var originPage: Int?
     @State private var originHighlights: [PDFSelection] = []
+    @State private var dismissedOriginBanner = false
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var playback = Playback()
@@ -288,6 +289,58 @@ struct LearningView: View {
         }
     }
 
+    private func originContextBanner(_ snapshot: VocabularySnapshot) -> some View {
+        let highlighted = !originSpans.isEmpty || !originHighlights.isEmpty
+        return HStack(spacing: 10) {
+            Image(systemName: "bookmark.fill")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(AppTheme.primary)
+                .frame(width: 28, height: 28)
+                .background(AppTheme.primarySoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(snapshot.item.original)
+                        .font(.subheadline.weight(.semibold))
+                        .fontDesign(.rounded)
+                        .foregroundStyle(AppTheme.textPrimary)
+                        .lineLimit(1)
+                    if highlighted {
+                        AppTheme.statusPill("已标记选文", foreground: AppTheme.secondary, background: AppTheme.secondarySoft)
+                            .fixedSize()
+                    }
+                }
+                Text(snapshot.position)
+                    .font(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(AppTheme.textSecondary)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 4)
+
+            Button {
+                dismissedOriginBanner = true
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppTheme.textSecondary)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("收起收藏来源提示")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(AppTheme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(AppTheme.border, lineWidth: 0.75)
+        )
+    }
+
     private func pdfPageEndBar(title: String) -> some View {
         let status: String
         switch title {
@@ -389,6 +442,10 @@ struct LearningView: View {
             ZStack {
                 VStack(spacing: 10) {
                     readerControls
+                    if let origin, !dismissedOriginBanner {
+                        originContextBanner(origin)
+                            .padding(.horizontal, 16)
+                    }
 
                     ZStack(alignment: .top) {
                         if let document {

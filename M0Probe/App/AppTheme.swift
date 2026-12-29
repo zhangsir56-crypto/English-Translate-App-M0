@@ -32,6 +32,7 @@ enum AppTheme {
 
     static let highlight = Color(uiColor: highlightUIColor)
     static let highlightUIColor = adaptive(light: 0xFDE047, dark: 0xF59E0B, lightAlpha: 0.55, darkAlpha: 0.30)
+    static let originUnderlineUIColor = adaptive(light: 0x4238D1, dark: 0x737EEB)
     static let captionTextUIColor = adaptive(light: 0x111827, dark: 0xF1F4FB)
     static let captionSecondaryUIColor = adaptive(light: 0x374151, dark: 0xCBD5E1)
     static let captionHighlightTextUIColor = adaptive(light: 0x000000, dark: 0xFFFFFF)

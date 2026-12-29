@@ -44,11 +44,56 @@ struct IMAView: View {
     var body: some View {
         NavigationStack {
             Form {
-                if busy { ProgressView("正在处理…") }
-                if let message { Text(message).foregroundStyle(.secondary) }
+                if busy {
+                    Section {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                                .controlSize(.small)
+                            Text("正在处理…")
+                                .font(.subheadline)
+                                .foregroundStyle(AppTheme.textSecondary)
+                        }
+                    }
+                    .listRowBackground(AppTheme.card)
+                }
+                if let message {
+                    let ok = message == "已核对知识库、笔记和本批正文。" || message == "上次写入已回读核实。"
+                    Section {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                .font(.footnote)
+                                .foregroundStyle(ok ? AppTheme.secondary : AppTheme.warning)
+                                .padding(.top, 1)
+                                .accessibilityHidden(true)
+                            Text(message)
+                                .font(.footnote)
+                                .foregroundStyle(AppTheme.textPrimary)
+                        }
+                        .padding(.vertical, 2)
+                    }
+                    .listRowBackground(ok ? AppTheme.secondarySoft : AppTheme.warningSoft)
+                }
                 if let client {
                     Section {
-                        Text("已连接 · \(account.suffix(6))")
+                        HStack(spacing: 10) {
+                            Image(systemName: "checkmark.shield.fill")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(AppTheme.secondary)
+                                .frame(width: 30, height: 30)
+                                .background(AppTheme.secondarySoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("已连接 ima 账号")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(AppTheme.textPrimary)
+                                Text("尾号 · \(account.suffix(6))")
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(AppTheme.textSecondary)
+                            }
+                            Spacer(minLength: 8)
+                            AppTheme.statusPill("已连接", foreground: AppTheme.secondary, background: AppTheme.secondarySoft)
+                                .fixedSize()
+                        }
                         Button("断开并删除本机密钥", role: .destructive) {
                             perform {
                                 try IMAVault.save(nil, as: "key." + account)
@@ -61,14 +106,35 @@ struct IMAView: View {
                             }
                         }
                     }
+                    .listRowBackground(AppTheme.card)
                     if let receipt, receipt.phase != .verified {
                         recovery(receipt, client: client)
                     } else if receipt?.snapshot == batch.id {
-                        Section("已回读核对") {
-                            Text(receipt?.library.label ?? "")
-                            Text(receipt?.title ?? "")
-                            Text("本批已写入一次。关闭后仍可使用同一快照导出文件。")
+                        Section {
+                            HStack(alignment: .top, spacing: 10) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.title3)
+                                    .foregroundStyle(AppTheme.secondary)
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(receipt?.library.label ?? "")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(AppTheme.textPrimary)
+                                    Text(receipt?.title ?? "")
+                                        .font(.subheadline)
+                                        .foregroundStyle(AppTheme.textPrimary)
+                                    Text("本批已写入一次。关闭后仍可使用同一快照导出文件。")
+                                        .font(.caption)
+                                        .foregroundStyle(AppTheme.textSecondary)
+                                }
+                            }
+                            .padding(.vertical, 2)
+                        } header: {
+                            Text("已回读核对")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(AppTheme.textSecondary)
                         }
+                        .listRowBackground(AppTheme.card)
                     } else {
                         destination(client)
                         if library != nil && (!append || noteID != nil) {
@@ -80,6 +146,9 @@ struct IMAView: View {
                     connection
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(AppTheme.canvas)
+            .scrollDismissesKeyboard(.interactively)
             .disabled(busy)
             .interactiveDismissDisabled(busy)
             .navigationTitle("写入 ima 知识库")
@@ -100,6 +169,7 @@ struct IMAView: View {
                 Button("取消", role: .cancel) {}
             }
         }
+        .tint(AppTheme.primary)
     }
 
     private var connection: some View {
@@ -108,7 +178,7 @@ struct IMAView: View {
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 .onChange(of: account) { _, _ in key = "" }
             SecureField("API Key（已保存可留空）", text: $key)
-            Button("连接并读取可写知识库") {
+            Button {
                 perform {
                     let saved = key.isEmpty ? try IMAVault.read("key." + account) : nil
                     let token = saved.map { String(decoding: $0, as: UTF8.self) } ?? key
@@ -122,42 +192,95 @@ struct IMAView: View {
                     libraries = items
                     client = api
                 }
-            }.disabled(account.isEmpty)
+            } label: {
+                let ready = !account.isEmpty
+                Label("连接并读取可写知识库", systemImage: "link")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ready ? Color.white : AppTheme.textSecondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(
+                        ready ? AnyShapeStyle(AppTheme.primaryGradient) : AnyShapeStyle(AppTheme.pillBackground),
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    )
+            }
+            .buttonStyle(.borderless)
+            .disabled(account.isEmpty)
+            .accessibilityLabel("连接并读取可写知识库")
+        } header: {
+            Text("账号授权")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(AppTheme.textSecondary)
         } footer: {
             Text("请使用 ima 的 Agent 接口个人凭据。验证后保存到本机钥匙串。连接只读取列表，确认写入前不会发送收藏内容。")
         }
+        .listRowBackground(AppTheme.card)
     }
 
     private func destination(_ client: IMAClient) -> some View {
-        Section("目标与方式") {
-            if libraries.isEmpty { Text("没有可写知识库，请在 ima 检查权限。") }
-            Menu(library?.label ?? "选择可写个人知识库") {
+        Section {
+            if libraries.isEmpty {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(AppTheme.warning)
+                        .accessibilityHidden(true)
+                    Text("没有可写知识库，请在 ima 检查权限。")
+                        .font(.footnote)
+                        .foregroundStyle(AppTheme.textPrimary)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(AppTheme.warningSoft, in: RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous))
+            }
+            Menu {
                 ForEach(libraries) { item in
-                    Button(item.label) {
+                    Button {
                         resetTarget()
                         library = item
+                    } label: {
+                        if library?.id == item.id {
+                            Label(item.label, systemImage: "checkmark")
+                        } else {
+                            Text(item.label)
+                        }
                     }
                 }
+            } label: {
+                menuFieldLabel(title: "个人知识库", value: library?.label ?? "选择可写个人知识库", placeholder: library == nil)
             }
+            .buttonStyle(.plain)
+            .menuOrder(.fixed)
             if let library {
                 Picker("操作", selection: $append) {
                     Text("新建笔记").tag(false)
                     Text("追加到指定笔记").tag(true)
-                }.pickerStyle(.segmented)
-                    .onChange(of: append) { _, _ in clearSelection() }
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: append) { _, _ in clearSelection() }
                 if append {
-                    Button("读取库内笔记") {
+                    Button {
                         clearSelection()
                         perform {
                             media = try await client.media(in: library.id)
                             if media.isEmpty { message = "没有可追加的笔记，可切换为新建。" }
                         }
+                    } label: {
+                        Label("读取库内笔记", systemImage: "arrow.clockwise")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(AppTheme.primary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background(AppTheme.primarySoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
+                    .buttonStyle(.borderless)
                     if !media.isEmpty {
-                        Text("部分条目需选中后核验笔记类型和本人权限。").font(.footnote)
-                        Menu(selected?.label ?? "选择本人笔记") {
+                        Text("部分条目需选中后核验笔记类型和本人权限。")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.textSecondary)
+                        Menu {
                             ForEach(media) { item in
-                                Button(item.label) {
+                                Button {
                                     noteID = nil
                                     selected = nil
                                     preview = nil
@@ -168,16 +291,58 @@ struct IMAView: View {
                                         selected = item
                                         noteID = id
                                     }
+                                } label: {
+                                    if selected?.id == item.id {
+                                        Label(item.label, systemImage: "checkmark")
+                                    } else {
+                                        Text(item.label)
+                                    }
                                 }
                             }
+                        } label: {
+                            menuFieldLabel(title: "目标笔记", value: selected?.label ?? "选择本人笔记", placeholder: selected == nil)
                         }
+                        .buttonStyle(.plain)
+                        .menuOrder(.fixed)
                     }
                 } else {
                     TextField("笔记名称", text: $title)
                         .onChange(of: title) { _, _ in preview = nil; confirmed = false }
                 }
             }
+        } header: {
+            Text("目标与方式")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(AppTheme.textSecondary)
         }
+        .listRowBackground(AppTheme.card)
+    }
+
+    private func menuFieldLabel(title: String, value: String, placeholder: Bool) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(AppTheme.textSecondary)
+                .fixedSize()
+            Spacer(minLength: 8)
+            Text(value)
+                .font(.subheadline.weight(placeholder ? .regular : .medium))
+                .foregroundStyle(placeholder ? AppTheme.textSecondary : AppTheme.textPrimary)
+                .lineLimit(1)
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(AppTheme.textSecondary)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(AppTheme.elevated, in: RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous)
+                .strokeBorder(AppTheme.border, lineWidth: 0.75)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous))
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous))
     }
 
     private var targetTitle: String {
@@ -185,62 +350,210 @@ struct IMAView: View {
     }
 
     private var authorization: some View {
-        Section {
-            LabeledContent("范围", value: "\(batch.scope) · \(batch.entries.count) 条")
+        let canPreview = !targetTitle.isEmpty && permissions.count == batch.materials.count
+        return Section {
+            HStack(spacing: 8) {
+                Text(batch.scope)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppTheme.textPrimary)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                AppTheme.statusPill("\(batch.entries.count) 条", foreground: AppTheme.primary, background: AppTheme.primarySoft)
+                    .fixedSize()
+            }
             ForEach(batch.materials) { material in
                 Toggle("允许上传选文和上下文 · " + material.title, isOn: Binding(
                     get: { permissions[material.id] != nil },
                     set: { permissions[material.id] = $0 ? "" : nil }
                 ))
+                .font(.subheadline)
                 if permissions[material.id] != nil {
                     TextField("必要的作者与出处", text: Binding(
                         get: { permissions[material.id] ?? "" }, set: { permissions[material.id] = $0 }
                     ))
                 }
             }
-            Button("预览上传内容") {
+            Button {
                 perform {
                     try VocabularyExport.checkSensitive([targetTitle])
                     let snapshot = batch, grants = permissions
                     preview = try await Task.detached { try snapshot.imaPreview(permissions: grants) }.value
                 }
-            }.disabled(targetTitle.isEmpty || permissions.count != batch.materials.count)
+            } label: {
+                Label("预览上传内容", systemImage: "doc.text.magnifyingglass")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(canPreview ? AppTheme.primary : AppTheme.textSecondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(
+                        canPreview ? AppTheme.primarySoft : AppTheme.pillBackground,
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    )
+            }
+            .buttonStyle(.borderless)
+            .disabled(!canPreview)
+            .accessibilityLabel("预览上传内容")
+        } header: {
+            HStack(spacing: 6) {
+                Text("上传范围与授权")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppTheme.textSecondary)
+                if !batch.materials.isEmpty {
+                    Spacer(minLength: 4)
+                    let ready = permissions.count == batch.materials.count
+                    AppTheme.statusPill(
+                        "\(permissions.count)/\(batch.materials.count)",
+                        foreground: ready ? AppTheme.secondary : AppTheme.warning,
+                        background: ready ? AppTheme.secondarySoft : AppTheme.warningSoft
+                    )
+                    .fixedSize()
+                }
+            }
         } footer: {
             Text("上传授权与文件导出分开确认。请先核对课程、手填内容和备注的权限。")
         }
+        .listRowBackground(AppTheme.card)
         .onChange(of: permissions) { _, _ in preview = nil; confirmed = false }
     }
 
     private func review(_ preview: IMAPreview) -> some View {
-        Section("提交前核对") {
-            Text(library?.label ?? "")
-            Text((append ? "追加 · " : "新建 · ") + (selected?.label ?? targetTitle))
-            Text("本次不上传音频、源文件和内部定位数据。正文附有唯一批次标识，用于回读防重。")
+        Section {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    AppTheme.statusPill(append ? "追加" : "新建",
+                                        foreground: append ? AppTheme.secondary : AppTheme.primary,
+                                        background: append ? AppTheme.secondarySoft : AppTheme.primarySoft)
+                        .fixedSize()
+                    Text(selected?.label ?? targetTitle)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppTheme.textPrimary)
+                        .lineLimit(2)
+                }
+                Text(library?.label ?? "")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.textSecondary)
+                Text("本次不上传音频、源文件和内部定位数据。正文附有唯一批次标识，用于回读防重。")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.textSecondary)
+            }
+            .padding(.vertical, 2)
+
             if !preview.omitted.isEmpty {
-                Text("许可待核，已排除 " + preview.omitted.joined(separator: "、")).foregroundStyle(.orange)
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(AppTheme.warning)
+                        .padding(.top, 1)
+                        .accessibilityHidden(true)
+                    Text("许可待核，已排除 " + preview.omitted.joined(separator: "、"))
+                        .font(.footnote)
+                        .foregroundStyle(AppTheme.textPrimary)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(AppTheme.warningSoft, in: RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous))
             }
+
             DisclosureGroup("查看完整正文") {
-                Text(verbatim: preview.body).font(.footnote).textSelection(.enabled)
+                Text(verbatim: preview.body)
+                    .font(.footnote)
+                    .foregroundStyle(AppTheme.textSecondary)
+                    .textSelection(.enabled)
             }
+            .font(.footnote)
+
             Toggle("我确认这是本人的私人库，并有权上传以上内容", isOn: $confirmed)
-            Button(append ? "追加到指定笔记" : "新建笔记并入库") { confirmWrite = true }
-                .disabled(!confirmed)
+                .font(.subheadline)
+
+            Button {
+                confirmWrite = true
+            } label: {
+                Label(append ? "追加到指定笔记" : "新建笔记并入库",
+                      systemImage: append ? "doc.badge.plus" : "square.and.arrow.up")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(confirmed ? Color.white : AppTheme.textSecondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(
+                        confirmed ? AnyShapeStyle(AppTheme.primaryGradient) : AnyShapeStyle(AppTheme.pillBackground),
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    )
+            }
+            .buttonStyle(.borderless)
+            .disabled(!confirmed)
+            .accessibilityLabel(append ? "追加到指定笔记" : "新建笔记并入库")
+        } header: {
+            Text("提交前核对")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(AppTheme.textSecondary)
         }
+        .listRowBackground(AppTheme.card)
     }
 
     private func recovery(_ record: IMAReceipt, client: IMAClient) -> some View {
-        Section("上次写入尚未核实") {
-            Text(record.library.label)
-            Text(record.title)
-            Text(record.marker).font(.caption).textSelection(.enabled)
+        Section {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.subheadline)
+                        .foregroundStyle(AppTheme.warning)
+                        .accessibilityHidden(true)
+                    Text(record.library.label)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppTheme.textPrimary)
+                }
+                Text(record.title)
+                    .font(.subheadline)
+                    .foregroundStyle(AppTheme.textPrimary)
+                Text(record.marker)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(AppTheme.textSecondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(AppTheme.pillBackground, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .textSelection(.enabled)
+            }
+            .padding(.vertical, 2)
+
             if record.phase == .readyToAdd {
                 Text("笔记已创建，尚未加入知识库。请确认上述目标仍是本人的私人库。")
-                Button("仅将已有笔记加入该库") { resume(record, client: client, add: true) }
+                    .font(.footnote)
+                    .foregroundStyle(AppTheme.textSecondary)
+                Button {
+                    resume(record, client: client, add: true)
+                } label: {
+                    Label("仅将已有笔记加入该库", systemImage: "plus.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(AppTheme.primaryGradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("仅将已有笔记加入该库")
             } else {
                 Text("请先回读核对。未能确认时请在 ima 搜索批次标识，切勿重复写入。")
-                Button("只回读，不重新写入") { resume(record, client: client, add: false) }
+                    .font(.footnote)
+                    .foregroundStyle(AppTheme.textSecondary)
+                Button {
+                    resume(record, client: client, add: false)
+                } label: {
+                    Label("只回读，不重新写入", systemImage: "arrow.triangle.2.circlepath")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppTheme.primary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(AppTheme.primarySoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("只回读，不重新写入")
             }
+        } header: {
+            Text("上次写入尚未核实")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(AppTheme.warning)
         }
+        .listRowBackground(AppTheme.card)
     }
 
     private func resetTarget() {
