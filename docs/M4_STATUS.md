@@ -1,6 +1,12 @@
 # M4 开发与验收记录
 
-当前阶段 **M4-7 云验证 #83 通过，待真机与界面整合验收**。接手先读 [独立会话交接第九节](M4_SESSION_HANDOFF.md#九m4-分阶段开发计划固定执行顺序)。M4-8 未开始。M4-5、M4-6 的真机清单仍保留。
+当前阶段 **M4-7 Antigravity UI 本地整合完成，待整合版云验证与真机验收**。接手先读 [独立会话交接第九节](M4_SESSION_HANDOFF.md#九m4-分阶段开发计划固定执行顺序)。M4-8 未开始。M4-5、M4-6 的真机清单仍保留。
+
+## 2026-12-29 · M4-7 Antigravity UI 本地整合
+
+本地合并提交 63b7190 保留父提交 b062f2e 与 [1f28740](https://github.com/zhangsir56-crypto/English-Translate-App-M0/commit/1f2874038c303a1baa8698ed50234ac70efd721f)。双方基于 81e38f9，前者补充 #83 验收文档，后者修改 AppTheme、LearningView、Readers、VocabularyCapture、VocabularyView、VocabularyExportSheet、IMAView。合并无冲突，M0Probe 与 .github 和来源提交完全一致。
+
+本地核对 7 个文件的语法及原有无障碍标识，工程静态检查、107 项 Python 回归、两项 XLSX 自检和 git diff --check 通过。#83 仅覆盖整合前版本。待授权推送及整合版云验证，重点检查 SwiftUI 编译、收藏保存及编辑、删除取消、导出格式切换、ima 页面开关和容量回归。真机另验来源提示、深浅主题、系统字号、VoiceOver 和分享。仍处于 M4-7。
 
 ## 2026-12-28 · M4-7 云验证通过
 
