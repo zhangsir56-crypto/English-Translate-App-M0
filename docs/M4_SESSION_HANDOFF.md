@@ -2,7 +2,11 @@
 
 2026-12-24 建立。适用于新会话和上下文压缩后的恢复。M4-1 已按授权推送 bd7ce74 并通过一次[云验证 #75](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51544912310)。该次授权已执行完毕。M4-2 已推送 f405cfc 并通过[云验证 #76](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51558092372)（第 2 次尝试）。该次授权已执行完毕。M4-3 修复版 ae43856 已通过[云验证 #78](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51706916706)。M4-4 快照、CSV 和 Markdown 已通过[云验证 #79](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/51714499734)，实际存储与重开仍待验收。
 
-## M4-7 当前进度
+## M4-8 当前进度
+
+0.1（24）已完成本地准备。下一步核实构建号，获授权后推送并执行一次内部上传。按 [M4-8 真机验收单](M4_8_DEVICE.md) 从 0.1（23）覆盖更新。尚未签名上传或验收。
+
+## M4-7 历史进度
 
 2026-12-28 修复版 bbf6a2f 已通过[云验证 #82](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/52243382857)，随后开始 M4-7 本地性能、许可与回归工作。81e38f9 已通过[云验证 #83](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/52251268472)，60 课和 1000 条收藏模拟器容量用例通过，2026-12-29 已本地合入 Antigravity 1f28740，合并提交 63b7190 已随 6136af4 通过[整合版云验证 #85](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/52663390416)，真机清单及未决许可见 [当前状态](M4_STATUS.md)。未获授权不启动下一次云验证或发布。
 
@@ -93,7 +97,7 @@
 | M4-7 | 性能、许可、回归、Antigravity 整合 | M1～M3 无回归，容量达标，所有交付阻塞项关闭 |
 | M4-8 | 云验证、TestFlight、真机、PR、预合并 | 复核完整工程，获用户批准后合并 main，创建可恢复新标签 |
 
-M4-1 已通过核心、模拟器宿主、UI 和无签名 Release 检查，实际覆盖安装仍在 M4-8 复验。M4-2 已通过 #76 云验证，5 项新增宿主测试和 3 项 UI 回归通过。M4-3 修复版已通过 #78，含 6 项新增测试及 #77 失败的 Unicode 边界用例。详情跳转、五档原声和中断互斥仍需真机复查。M4-4 的 4d3f51d 已通过 #79，9 项新增 Swift 测试和扩展 UI 路径均通过。实际存储、重开和失败重试仍待验收。M4-5 已通过 #80，待真机验收。M4-6 原版已通过 #81。真实验收发现回读省略列表编号及换行，Windows 工具已完成入库和追加回读，修复版已通过 #82，待真机验收。M4-7 基线已通过 #83，UI 整合版已通过 #85，待真机验收。阶段进度与复验情况以 M4_STATUS.md 为准。每一步分别记录模拟/离线、本地静态、原生编译与测试、真实 API、真机验收。未获相应授权不得执行外部步骤。
+M4-1 已通过核心、模拟器宿主、UI 和无签名 Release 检查，实际覆盖安装仍在 M4-8 复验。M4-2 已通过 #76 云验证，5 项新增宿主测试和 3 项 UI 回归通过。M4-3 修复版已通过 #78，含 6 项新增测试及 #77 失败的 Unicode 边界用例。详情跳转、五档原声和中断互斥仍需真机复查。M4-4 的 4d3f51d 已通过 #79，9 项新增 Swift 测试和扩展 UI 路径均通过。实际存储、重开和失败重试仍待验收。M4-5 已通过 #80，待真机验收。M4-6 原版已通过 #81。真实验收发现回读省略列表编号及换行，Windows 工具已完成入库和追加回读，修复版已通过 #82，待真机验收。M4-7 基线已通过 #83，UI 整合版已通过 #85，待真机验收。M4-8 已启动，见 [TestFlight 准备与真机验收单](M4_8_DEVICE.md)。阶段进度与复验情况以 M4_STATUS.md 为准。每一步分别记录模拟/离线、本地静态、原生编译与测试、真实 API、真机验收。未获相应授权不得执行外部步骤。
 
 ## 十、职责和版本纪律
 
@@ -101,7 +105,7 @@ Codex 负责模型、存储、来源、功能逻辑、导出、ima、安全、�
 
 Antigravity 可从[已通过 #78 的 ae43856](https://github.com/zhangsir56-crypto/English-Translate-App-M0/tree/ae438560ee44a826696a28e4fdba26dcc4bdde03)建立独立 UI 分支，优先处理收藏、详情和来源回溯界面。M4-4 在 VocabularyView 左上工具栏接入 VocabularyExportButton，合并时保留此入口。后续系统分享和 ima 的入口需协调，M4-7 再集中整合。
 
-每阶段从最新稳定 main 建立大版本开发分支，M4 的八个子阶段沿用 codex/m4-vocabulary。前后端、测试及文档同步纳管，先本地验证，云验证和 TestFlight 真机后再开 PR、复核预合并完整工程。公开推送、真实调用、部署、云验证、内测上传、合并及标签按用户授权范围执行。当前签名工作流仍限制 codex/m3-integrated，上传前单独调整。用户需手动运行的 PowerShell 采用本机可见输入，敏感信息不记录、不回传。M4 完成后询问是否开启 M5。
+每阶段从最新稳定 main 建立大版本开发分支，M4 的八个子阶段沿用 codex/m4-vocabulary。前后端、测试及文档同步纳管，先本地验证，云验证和 TestFlight 真机后再开 PR、复核预合并完整工程。公开推送、真实调用、部署、云验证、内测上传、合并及标签按用户授权范围执行。M4 本地签名工作流已限定 codex/m4-vocabulary 手动触发，尚未推送。用户需手动运行的 PowerShell 采用本机可见输入，敏感信息不记录、不回传。M4 完成后询问是否开启 M5。
 
 ## 十一、复核入口
 

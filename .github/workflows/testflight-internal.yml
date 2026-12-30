@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   upload:
-    if: github.ref == 'refs/heads/codex/m3-integrated'
+    if: github.ref == 'refs/heads/codex/m4-vocabulary'
     runs-on: macos-26-intel
     timeout-minutes: 30
     environment: testflight
@@ -74,6 +74,7 @@ jobs:
           prefix=$(read_profile ApplicationIdentifierPrefix:0)
           [[ "$(read_profile Entitlements:application-identifier)" == "$prefix.$bundle" ]]
           [[ "$(read_profile Entitlements:get-task-allow)" == false ]]
+          [[ "$(read_profile Entitlements:aps-environment)" == production ]]
           uuid=$(read_profile UUID)
           [[ "$uuid" =~ ^[A-Fa-f0-9-]{36}$ ]]
           dir="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
@@ -96,8 +97,12 @@ jobs:
             PROVISIONING_PROFILE_SPECIFIER="$uuid" archive
           plist="$work/App.xcarchive/Products/Applications/M0Probe.app/Info.plist"
           [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" == "$bundle" ]]
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist"
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist"
+          for field in CFBundleShortVersionString CFBundleVersion; do
+            expected=$(/usr/libexec/PlistBuddy -c "Print :$field" App/Info.plist)
+            actual=$(/usr/libexec/PlistBuddy -c "Print :$field" "$plist")
+            [[ "$actual" == "$expected" ]]
+            echo "$field=$actual"
+          done
           python3 - "$work/export.plist" "$bundle" "$uuid" "$TEAM" <<'PY'
           import plistlib, sys
           path, bundle, uuid, team = sys.argv[1:]
