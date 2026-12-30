@@ -1,6 +1,16 @@
 # M4 开发与验收记录
 
-当前阶段 **M4-7 Antigravity UI 本地整合完成，待整合版云验证与真机验收**。接手先读 [独立会话交接第九节](M4_SESSION_HANDOFF.md#九m4-分阶段开发计划固定执行顺序)。M4-8 未开始。M4-5、M4-6 的真机清单仍保留。
+当前阶段 **M4-7 Antigravity 整合版通过 #85，待真机验收**。接手先读 [独立会话交接第九节](M4_SESSION_HANDOFF.md#九m4-分阶段开发计划固定执行顺序)。M4-8 未开始。M4-5、M4-6 的真机清单仍保留。
+
+## 2026-12-30 · M4-7 Antigravity 整合版云验证通过
+
+[整合版云验证 #85](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/52663390416) 对应 6136af44614132a090850a1c013cc63eeffb28b3，包含合并提交 63b7190，App 源码与 1f28740 一致。首次因 GitHub macOS ARM64 运行器容量不足未获调度。同一运行[第二次尝试](https://github.com/zhangsir56-crypto/English-Translate-App-M0/actions/runs/52663390416/job/162984922670)的 17 个步骤均成功。
+
+核心 49 项、iOS 18.5 宿主 119 项、UI 3 项零失败。宿主含 6 项 ima 模拟测试，与核心有重复用例。UI 日志确认收藏保存、编辑、删除取消、ima 页开关以及 Markdown、Excel、PDF 切换。无签名 iPhone Release 构建成功。独立合成 XLSX 1000 行，含表头 13013 个文本单元格逐格匹配、零公式。LessonTests.swift 619、620 行仍有原有并发警告。
+
+模拟器 60 课、1000 条收藏测试耗时 2.959 秒。列表读取 152 毫秒，搜索及相关断言 4.54 毫秒，快照与导出行准备 211 毫秒。CSV 19.79 毫秒（207798 字节），Markdown 45.59 毫秒（459516 字节），XLSX 62.15 毫秒（57603 字节），PDF 2.103 秒（1429278 字节）。单次测量不用于判定 UI 改动带来的性能变化。
+
+仍待真机核对视觉布局、来源跳转、深浅主题、大字号、VoiceOver、实际文件打开和分享、ima 编辑与恢复、媒体容量、内存及电量。保留既有许可限制。本轮未调用真实 ima，未启动 M4-8、上传 TestFlight 或合并 main。
 
 ## 2026-12-29 · M4-7 Antigravity UI 本地整合
 
